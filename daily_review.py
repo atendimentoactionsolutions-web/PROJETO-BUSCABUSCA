@@ -39,9 +39,36 @@ def database(root):
          timestamp REAL NOT NULL, editada INTEGER NOT NULL, dados TEXT NOT NULL,
          status TEXT NOT NULL, motivo TEXT NOT NULL,
          PRIMARY KEY (dia, origem, oferta))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS fornecedores_bloqueados
+        (nome TEXT PRIMARY KEY NOT NULL, telefone TEXT NOT NULL DEFAULT '')""")
+    db.execute("CREATE INDEX IF NOT EXISTS fornecedores_bloqueados_telefone ON fornecedores_bloqueados(telefone)")
     db.execute("""CREATE INDEX IF NOT EXISTS mensagens_origem ON mensagens
         (dia, json_extract(dados, '$.remoteJid'), json_extract(dados, '$.messageId'))""")
     return db
+
+
+def load_blocked_suppliers(db):
+    rows = db.execute("SELECT nome, telefone FROM fornecedores_bloqueados").fetchall()
+    return ({name for name, _ in rows}, {phone for _, phone in rows if phone})
+
+
+def supplier_is_blocked(name, phone, blocked_suppliers):
+    names, phones = blocked_suppliers
+    name_key = " ".join(str(name or "").split()).casefold()
+    phone_key = re.sub(r"\D", "", str(phone or ""))
+    return name_key in names or bool(phone_key and phone_key in phones)
+
+
+def block_supplier(root, name, phone=""):
+    name_key = " ".join(str(name or "").split()).casefold()
+    if not name_key:
+        raise ValueError("O nome do fornecedor é obrigatório.")
+    phone_key = re.sub(r"\D", "", str(phone or ""))
+    with closing(database(root)) as db, db:
+        db.execute(
+            "INSERT OR REPLACE INTO fornecedores_bloqueados(nome, telefone) VALUES (?, ?)",
+            (name_key, phone_key),
+        )
 
 
 def _image_text_score(text, msg_timestamp):
@@ -304,7 +331,12 @@ def _evidence_color_matches(row, matched, lines, raw_lines=None):
     return expected in observed_colors
 
 
-def review_message(db, day, message_id, msg, offer_key, stats, pending):
+def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_suppliers=None):
+    if blocked_suppliers is None:
+        blocked_suppliers = load_blocked_suppliers(db)
+    if supplier_is_blocked(msg.get("supplierName"), msg.get("supplierPhone"), blocked_suppliers):
+        stats["fornecedores_bloqueados"] += 1
+        return {}
     offers = {}
     sources = []
     image = msg.get("imageBase64")
@@ -388,6 +420,7 @@ def run(root, offer_key, apply, *, live=False, pace=0):
     latest = {}
     pending = []
     with closing(database(root)) as db:
+        blocked_suppliers = load_blocked_suppliers(db)
         if live:
             keys = db.execute("""SELECT chave FROM revisoes_ao_vivo
                 WHERE dia=? AND concluida IS NULL ORDER BY rowid LIMIT 8""", (day,)).fetchall()
@@ -412,7 +445,8 @@ def run(root, offer_key, apply, *, live=False, pace=0):
             if origin and current_keys.get(origin) != message_id:
                 continue
             stats["mensagens_relidas"] += 1
-            offers = review_message(db, day, message_id, msg, offer_key, stats, pending)
+            offers = review_message(db, day, message_id, msg, offer_key, stats, pending,
+                                    blocked_suppliers)
             ts = msg["timestamp"]
             for key, item in offers.items():
                 if key not in latest or ts > latest[key][0]:

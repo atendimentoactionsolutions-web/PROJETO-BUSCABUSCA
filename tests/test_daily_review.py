@@ -48,6 +48,41 @@ class ReviewCycleTests(unittest.TestCase):
             daily_review.run(folder, painel.offer_key, apply, live=True)
             self.assertEqual(prices, [6100, 6050])
 
+    def test_removed_supplier_is_not_saved_or_replayed(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(painel, "BASE_DIR", folder), \
+                patch.object(painel, "PRODUTOS_FILE", folder + "/offers.json"):
+            day = time.localtime()
+            timestamp = time.mktime((*day[:3], 10, 0, 0, *day[6:]))
+            msg = {
+                "remoteJid": "supplier-group@g.us",
+                "messageId": "removed-supplier-message",
+                "timestamp": timestamp,
+                "text": "Mac mini M4 16/512GB PRATA R$ 6.100",
+                "supplierName": "Bob Cell",
+                "supplierPhone": "5511999999999",
+            }
+            daily_review.save_message(folder, msg)
+            daily_review.block_supplier(folder, "Bob Cell", "5511999999999")
+
+            rows = painel.parse_supplier_message(
+                msg["text"], msg["supplierName"], msg["supplierPhone"],
+                msg_timestamp=timestamp,
+            )
+            daily_review.attach_message_source(rows, msg)
+            self.assertEqual(painel.upsert_parsed_products(rows), 0)
+            self.assertEqual(painel.load_produtos(), [])
+
+            report = daily_review.run(folder, painel.offer_key, painel.apply_reviewed_offers)
+            self.assertEqual(report["fornecedores_bloqueados"], 1)
+            self.assertEqual(report["ofertas_confirmadas"], 0)
+            self.assertEqual(painel.load_produtos(), [])
+            outcomes = daily_review.load_capture_outcomes(
+                folder, time.strftime("%Y-%m-%d", time.localtime(timestamp))
+            )
+            self.assertEqual([(row["status"], row["reason"]) for row in outcomes],
+                             [("held", "fornecedor_removido")])
+
     def test_noon_update_survives_delayed_delivery_and_full_review(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(painel, "PRODUTOS_FILE", folder + "/offers.json"):
             day = time.localtime()

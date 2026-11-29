@@ -332,6 +332,8 @@ def upsert_parsed_products(new_items):
         pending = None
         source_current = {}
         capture_outcomes = []
+        with closing(daily_review.database(BASE_DIR)) as db:
+            blocked_suppliers = daily_review.load_blocked_suppliers(db)
 
         def capture_outcome(raw_item, status, reason=""):
             if not raw_item.get("mensagemOrigem"):
@@ -344,6 +346,10 @@ def upsert_parsed_products(new_items):
             })
 
         for raw_item in new_items:
+            if daily_review.supplier_is_blocked(
+                    raw_item.get("fornecedor"), raw_item.get("telefone"), blocked_suppliers):
+                capture_outcome(raw_item, "held", "fornecedor_removido")
+                continue
             source_key = (raw_item.get("mensagemOrigem"), raw_item.get("mensagemTimestamp", 0), raw_item.get("mensagemEditada", False))
             if source_key[0]:
                 if source_key not in source_current:

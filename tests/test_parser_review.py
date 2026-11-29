@@ -73,6 +73,33 @@ class ReviewTests(unittest.TestCase):
         conflict = dict(rows[-1], contextoOriginal="12C CPU / 12C GPU")
         self.assertFalse(validate_product(conflict, log_anomalies=False)[0])
 
+    def test_mac_mini_m6_ram_shorthand_and_single_color_are_recovered(self):
+        from price_guardian import validate_product
+
+        rows = self.parse("✅MAC MINI M6 16 RAM 256💰6,300", include_non_new=True)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["capacidade"], "16/256GB")
+        ok, reason, item = validate_product(dict(rows[0]), allow_seminovo=True, log_anomalies=False)
+        self.assertTrue(ok, reason)
+        self.assertEqual(item["cor"], "PRATA")
+        self.assertEqual(item["condicao"], "Condição não informada")
+
+        used = self.parse("SEMINOVOS\nMAC MINI M6 16/512GB\nR$ 8.000", include_non_new=True)
+        self.assertEqual(len(used), 1)
+        self.assertEqual(used[0]["condicao"], "Seminovo")
+        used_ok, used_reason, used_item = validate_product(
+            dict(used[0]), allow_seminovo=True, log_anomalies=False
+        )
+        self.assertTrue(used_ok, used_reason)
+        self.assertEqual(used_item["condicao"], "Seminovo")
+
+        invalid_color = dict(rows[0], cor="ROSA")
+        color_ok, color_reason, _ = validate_product(
+            invalid_color, allow_seminovo=True, log_anomalies=False
+        )
+        self.assertFalse(color_ok)
+        self.assertIn("COR_INEXISTENTE_NO_MODELO", color_reason)
+
     def test_standalone_color_is_kept_for_following_price(self):
         items=self.parse('LACRADOS\nIPHONE 17 PRO MAX 256GB\nLARANJA\nR$ 7.300')
         self.assertEqual(items[0]['cor'], 'LARANJA')

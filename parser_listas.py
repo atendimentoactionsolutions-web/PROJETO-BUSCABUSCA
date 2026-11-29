@@ -540,6 +540,13 @@ def mac_mini_capacity(line):
             return f"{reverse[3]}/{ssd}"
         ssd = f"{reverse[4]}GB" if reverse[4] else f"{reverse[5]}TB"
         return f"{reverse[6]}/{ssd}"
+    ram_labeled = re.search(
+        r"\b(8|16|18|24|32|36|48|64|96|128)\s*(?:GB\s*)?RAM\s*[/:-]?\s*"
+        r"(128|256|512|1024)(?:\s*GB)?\b",
+        text,
+    )
+    if ram_labeled:
+        return f"{ram_labeled[1]}/{ram_labeled[2]}GB"
     pair = re.search(
         r"\b(8|16|18|24|32|36|48|64|96|128)\s*(?:G(?:B)?(?:\s*RAM)?|RAM)?[\s-]+(?:(128|256|512|1024)\s*GB|([1248])\s*TB?)\b",
         text,

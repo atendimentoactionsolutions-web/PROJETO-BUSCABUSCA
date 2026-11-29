@@ -747,8 +747,8 @@ def _check_completeness(product, raw_model):
         and not is_cpo
     )
     if is_missing_color:
-        if u_model in ("MAC MINI M4", "MAC MINI M4 PRO"):
-            product["cor"] = "PRATA"  # Único acabamento na ficha Apple 121555.
+        if u_model in ("MAC MINI M4", "MAC MINI M4 PRO", "MAC MINI M6"):
+            product["cor"] = "PRATA"
         elif is_single_color_accessory:
             product["cor"] = "BRANCO"
         else:
