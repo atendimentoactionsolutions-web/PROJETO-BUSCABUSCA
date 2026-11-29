@@ -49,7 +49,7 @@ O arquivamento de grupos não bloqueia a entrega das listas ao painel. Repetiç�
 
 Os endpoints, telas e lógica de envio/campanha foram removidos. Arquivos antigos como `config.json`, `historico_envios.json`, `historico_eventos.jsonl` e `respostas_fornecedores.json` não são apagados nem alterados por essa mudança; são dados históricos inativos. A captura de ofertas recebidas, o reconhecimento de fornecedores e a gestão de convites/grupos continuam separados desse histórico. Preserve esses arquivos em deploys se existirem.
 
-Ofertas retiradas na virada do dia são arquivadas em `catalogo_arquivo/`; os robôs mantêm os intervalos de 3, 5 e 10 minutos para não aumentar a carga da VPS.
+Ofertas retiradas na virada do dia são arquivadas em `catalogo_arquivo/`; todos os robôs periódicos executam a cada 5 minutos.
 
 ## Convites de fornecedores
 

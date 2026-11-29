@@ -1093,20 +1093,20 @@ def cleanup_old_products_on_start():
 catalog_monitor = {"checked": None, "issues": {}, "examples": [], "offers": 0}
 capture_monitor = {"checked": None, "status": "AGUARDANDO", "issues": [], "examples": []}
 ROBOT_INTERVALS = {
-    "colors": "3 min",
+    "colors": "5 min",
     "price": "5 min",
     "catalog": "5 min",
     "capture": "5 min",
-    "daily": "10 min",
-    "coverage": "10 min",
+    "daily": "5 min",
+    "coverage": "5 min",
 }
 ROBOT_INTERVAL_SECONDS = {
-    "colors": 180,
+    "colors": 300,
     "price": 300,
     "catalog": 300,
     "capture": 300,
-    "daily": 600,
-    "coverage": 600,
+    "daily": 300,
+    "coverage": 300,
 }
 _robot_health_lock = threading.Lock()
 _robot_health = {}
@@ -1414,7 +1414,7 @@ def daily_review_worker():
         except Exception as exc:
             record_robot_health("daily", error=exc)
             print(f"[RELEITURA] {type(exc).__name__}: {exc}", flush=True)
-        time.sleep(600)
+        time.sleep(ROBOT_INTERVAL_SECONDS["daily"])
 
 
 def catalog_monitor_worker():
@@ -1440,7 +1440,7 @@ def catalog_monitor_worker():
             atomic_json_write(os.path.join(BASE_DIR, "monitor_catalogo_interno.json"), report)
         except OSError as exc:
             print(f"[MONITOR] Falha ao gravar relatório interno: {type(exc).__name__}", flush=True)
-        time.sleep(300)
+        time.sleep(ROBOT_INTERVAL_SECONDS["catalog"])
 
 
 API_V1_KEY_FILE = os.path.join(BASE_DIR, "api_v1_key.txt")
@@ -1572,7 +1572,7 @@ def build_api_v1_suppliers():
     }
 
 
-GUARDIAN_SWEEP_INTERVAL_SECONDS = 300
+GUARDIAN_SWEEP_INTERVAL_SECONDS = ROBOT_INTERVAL_SECONDS["price"]
 last_guardian_sweep = {"checked": None, "analyzed": 0, "validAfter": 0, "removed": 0, "reclassified": 0, "deduplicated": 0, "actions": []}
 _guardian_quarantine = {"date": "", "sigs": set()}
 
@@ -1699,7 +1699,7 @@ def guardian_sweep_worker():
         time.sleep(GUARDIAN_SWEEP_INTERVAL_SECONDS)
 
 
-COLOR_AUDIT_INTERVAL_SECONDS = 180
+COLOR_AUDIT_INTERVAL_SECONDS = ROBOT_INTERVAL_SECONDS["colors"]
 last_color_audit = {"checked": None, "analyzed": 0, "validAfter": 0, "corrected": 0, "removed": 0, "deduplicated": 0, "learnedModels": [], "actions": []}
 
 
@@ -1755,7 +1755,7 @@ def perform_color_guardian_audit(log_anomalies=True, allow_learn=True):
 
 
 def color_guardian_worker():
-    """Robô autônomo dedicado a auditar e aprender cores oficiais a cada 3 minutos."""
+    """Robô autônomo dedicado a auditar e aprender cores oficiais a cada 5 minutos."""
     time.sleep(8)
     while True:
         record_robot_start("colors")
@@ -1767,7 +1767,7 @@ def color_guardian_worker():
         time.sleep(COLOR_AUDIT_INTERVAL_SECONDS)
 
 
-COVERAGE_AUDIT_INTERVAL_SECONDS = 600  # 10 minutos (super leve)
+COVERAGE_AUDIT_INTERVAL_SECONDS = ROBOT_INTERVAL_SECONDS["coverage"]
 last_coverage_audit = {"checked": None, "status": "AGUARDANDO", "monitoredTotal": 0, "issues": []}
 
 
@@ -1803,7 +1803,7 @@ def perform_coverage_audit(allow_recovery=True):
 
 
 def coverage_guardian_worker():
-    """Robô autônomo dedicado a garantir leitura de 100% das comunidades, canais e contatos (a cada 10 min)."""
+    """Robô autônomo dedicado a garantir leitura de 100% das comunidades, canais e contatos a cada 5 min."""
     time.sleep(25)
     while True:
         record_robot_start("coverage")

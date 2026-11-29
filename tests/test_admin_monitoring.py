@@ -91,6 +91,11 @@ class AdminMonitoringTests(unittest.TestCase):
         self.assertEqual(robot["status"], "ERRO")
         self.assertIn("audit failed", robot["lastError"])
 
+    def test_all_periodic_robots_report_five_minute_intervals(self):
+        robots = painel.robot_dashboard_state()
+        self.assertEqual(set(robots), {"colors", "price", "catalog", "capture", "daily", "coverage"})
+        self.assertTrue(all(robot["intervalLabel"] == "5 min" for robot in robots.values()))
+
     def test_group_list_is_cached_and_refresh_errors_are_explicit(self):
         groups = [{"id": "supplier@g.us", "monitored": True}]
         with patch.dict(painel._panel_groups_cache, {"at": 0.0, "groups": []}), \
@@ -114,7 +119,7 @@ class AdminMonitoringTests(unittest.TestCase):
             "colors": {
                 "status": "EXECUTANDO",
                 "inProgress": True,
-                "startedAtEpoch": time.time() - 361,
+                "startedAtEpoch": time.time() - (painel.ROBOT_INTERVAL_SECONDS["colors"] * 2 + 1),
             },
         }, clear=True):
             robot = painel.robot_dashboard_state()["colors"]
