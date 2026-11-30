@@ -794,6 +794,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             "/showcase-ui.js": "text/javascript; charset=utf-8",
             "/export.js": "text/javascript; charset=utf-8",
             "/messages.js": "text/javascript; charset=utf-8",
+            "/simulator.js": "text/javascript; charset=utf-8",
         }
         if parsed.path in assets:
             body = (Path(BASE_DIR) / "web" / parsed.path[1:]).read_bytes()

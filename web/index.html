@@ -21,7 +21,7 @@
         <button type="button" class="mode-btn active" data-mode="cost" aria-pressed="true" title="Ver preço de custo dos fornecedores">Custo</button>
         <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false" title="Ver preço final da sua loja física (custo + margem)">Loja física</button>
       </div>
-      <button type="button" class="topbar-btn" id="btnQuote" title="Simulador de parcelamento">Simulador<span class="quote-count" id="quoteCount" hidden></span></button>
+      <button type="button" class="topbar-btn calc-btn" id="btnQuote" title="Calculadora de taxas do cartão"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M8 6h8v4H8z"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg><span>Calculadora<span class="hide-mobile"> de taxas</span></span></button>
       <button type="button" class="topbar-btn" id="btnExport" title="Exportar valores (tudo, categoria ou selecionados)">Exportar</button>
       <button type="button" class="topbar-btn" id="btnRefresh" title="Atualizar cotações agora">Atualizar</button>
       <span class="user-pill" id="userBadge" hidden></span>
@@ -52,29 +52,6 @@
     <button type="button" class="primary-btn" id="selectionExport">Exportar<span class="hide-mobile"> selecionados</span></button>
     <button type="button" class="topbar-btn" id="selectionDone">Concluir</button>
   </div>
-  <dialog id="quoteDialog" class="export-dialog quote-dialog" aria-labelledby="quoteTitle">
-    <div class="modal-header"><div><h2 id="quoteTitle">Simulador de parcelamento</h2><p class="modal-subtitle">Adicione produtos pelo ícone de cartão na Loja física. Entrada e troca não pagam taxa de cartão.</p></div><button class="close-button" data-close="quoteDialog" aria-label="Fechar simulador"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-    <div class="modal-body export-form">
-      <div id="quoteItems" class="quote-items"></div>
-      <fieldset class="export-block quote-grid">
-        <legend>Ajustes</legend>
-        <label class="quote-field">Desconto<span class="rule-input"><input type="number" id="quoteDiscount" min="0" step="0.01" inputmode="decimal" placeholder="0"><select id="quoteDiscountType" aria-label="Tipo de desconto"><option value="fixed">R$</option><option value="percent">%</option></select></span></label>
-        <label class="quote-field">Entrada em PIX (R$)<input type="number" id="quoteEntry" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
-        <label class="switch-row"><span class="toggle"><input type="checkbox" id="quoteTradeOn"><span class="toggle-track"></span></span> Aparelho na troca</label>
-        <div class="quote-trade" id="quoteTrade" hidden>
-          <label class="quote-field">Aparelho<input type="text" id="quoteTradeLabel" maxlength="80" placeholder="Ex.: IPHONE 14 PRO 128GB"></label>
-          <label class="quote-field">Valor avaliado (R$)<input type="number" id="quoteTradeValue" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
-        </div>
-      </fieldset>
-      <div class="quote-summary" id="quoteSummary"></div>
-      <div class="quote-options" id="quoteOptions"></div>
-      <div class="export-actions">
-        <span id="quoteStatus" role="status"></span>
-        <button type="button" class="topbar-btn" id="quoteClear">Limpar</button>
-        <button type="button" class="primary-btn" id="quoteCopy">Copiar mensagem</button>
-      </div>
-    </div>
-  </dialog>
   <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportTitle">
     <div class="modal-header"><div><h2 id="exportTitle">Exportar valores</h2><p class="modal-subtitle">Escolha o que enviar e como. Os valores saem exatamente como aparecem no catálogo.</p></div><button class="close-button" data-close="exportDialog" aria-label="Fechar exportação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="modal-body export-form">

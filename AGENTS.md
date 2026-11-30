@@ -109,6 +109,7 @@ Este arquivo é carregado automaticamente em **todas as sessões** e auditorias 
 
 ---
 30. **Parcelas sem total (30/11/2026):** em todo lugar que mostra cartão (janela do cartão na Loja física e no link público, simulador, mensagem copiada, lista com parcela, planilha exportada e engrenagem), o 1x aparece como **“Crédito à vista: R$ X”** e do 2x em diante como **“2x de R$ X”**. **Nunca** mostrar o total parcelado (nada de “total R$ …” embaixo da parcela, nem coluna “Total parcelado”). O “Valor Total À Vista (PIX)” da simulação continua.
+31. **Loja física no estilo da vitrine (30/11/2026):** cada card mostra nome, capacidade, botão **Ver** (abre todas as cores com o valor à vista; tocar numa cor abre a simulação) e cada cor com **“À VISTA”** e o preço em verde, mais o ícone de cartão. No login, o cartão abre o **Simulador de Parcelamento no Cartão** (`web/simulator.js`): produto e cor, **Adicionar outro produto** (busca no catálogo da Loja física; valor unitário, quantidade, subtotal e remover; “Total dos produtos”), preço unitário editável, quantidade −/+, desconto total em R$ ou %, entrada no PIX, saldo no cartão, aparelho na troca (modelo, capacidade e avaliação) e a tabela de parcelas; botões **Copiar texto WhatsApp** e **Copiar card**. O botão **Calculadora de taxas** no topo abre o mesmo simulador vazio para digitar um valor; a mensagem desse valor avulso não leva rodapé de garantia. O link público continua só com a tabela de pagamento (sem desconto/troca).
 
 ## 5. Checklist de Auditoria Diária Obrigatória
 

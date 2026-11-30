@@ -72,6 +72,7 @@ function itemDetails(line, { unitLabel }) {
   return out;
 }
 function productHeading(line) {
+  if (!line.model) return 'VALOR AVULSO';
   const { storage } = splitCapacity(line.capacity);
   return `${String(line.model || '').toUpperCase()}${storage ? ` (${storage})` : ''}`;
 }
@@ -80,7 +81,12 @@ export function simulationMessage(quote) {
   const out = ['SIMULAÇÃO DE PARCELAMENTO', ''];
   if (quote.lines.length === 1) {
     const line = quote.lines[0];
-    out.push(`Produto: ${productHeading(line)}`, ...itemDetails(line, { unitLabel: line.qty > 1 ? 'Preço Unitário' : '' }));
+    if (!line.model) {   // calculadora de taxas: valor digitado, sem produto do catálogo
+      if (line.qty > 1) out.push(`Quantidade: ${line.qty} unidades`, `Valor unitário: ${brl(line.price)}`);
+      else out.push(`Valor: ${brl(line.price)}`);
+    } else {
+      out.push(`Produto: ${productHeading(line)}`, ...itemDetails(line, { unitLabel: line.qty > 1 ? 'Preço Unitário' : '' }));
+    }
   } else {
     out.push('PRODUTOS DA COTAÇÃO:', '');
     quote.lines.forEach((line, i) => {
@@ -90,7 +96,7 @@ export function simulationMessage(quote) {
   }
   if (quote.discountValue > 0) {
     const pct = quote.discountPct !== null ? ` (${String(quote.discountPct).replace('.', ',')}%)` : '';
-    out.push(`Desconto: - ${brl(quote.discountValue)}${pct}`);
+    out.push('', `Desconto: - ${brl(quote.discountValue)}${pct}`);   // linha em branco antes, como na vitrine
   }
   out.push('', `Valor Total À Vista (PIX): ${brl(quote.total)}`);
   if (quote.tradeActive && quote.tradeValue > 0) {
@@ -103,10 +109,13 @@ export function simulationMessage(quote) {
     out.push('', 'OPÇÕES DE PARCELAMENTO NO CARTÃO:', '');
     for (const o of quote.options) out.push(installmentText(o));
   }
-  const used = quote.lines.map(l => isUsed(l.category));
-  if (!used.some(Boolean)) {
+  const products = quote.lines.filter(l => l.category !== 'avulso');   // valor avulso não leva rodapé de garantia
+  const used = products.map(l => isUsed(l.category));
+  if (!products.length) {
+    // sem rodapé
+  } else if (!used.some(Boolean)) {
     out.push('', 'Produto novo lacrado com 1 ano de garantia Apple.', 'Emitimos nota fiscal.');
-  } else if (quote.lines.length > 1) {
+  } else if (products.length > 1) {
     out.push('', 'Garantia: 1 ano Apple para produtos novos lacrados e 90 dias da loja para seminovos.', 'Emitimos nota fiscal.');
   }
   return out.join('\n');

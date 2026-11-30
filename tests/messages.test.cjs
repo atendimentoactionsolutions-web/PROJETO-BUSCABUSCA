@@ -36,7 +36,7 @@ test('simulation message follows the agreed template and hides internal numbers'
   assert.ok(!/garantia|nota fiscal/i.test(simulationMessage(computeQuote({items:[used],fees}))));
   const many=simulationMessage(computeQuote({items:[{...iphone,qty:2},used],discount:{type:'fixed',value:100},entry:500,fees}));
   assert.match(many,/PRODUTOS DA COTAÇÃO:\n\n1\. IPHONE 17 PRO MAX \(256GB\)\nQuantidade: 2 unidades\nCor: Laranja\nPreço unitário: R\$\s8\.200,00\nSubtotal: R\$\s16\.400,00/);
-  assert.match(many,/Desconto: - R\$\s100,00\n\nValor Total À Vista \(PIX\): R\$\s19\.450,00\n\nEntrada em PIX: - R\$\s500,00\n\nSaldo a Parcelar no Cartão: R\$\s18\.950,00/);
+  assert.match(many,/\n\nDesconto: - R\$\s100,00\n\nValor Total À Vista \(PIX\): R\$\s19\.450,00\n\nEntrada em PIX: - R\$\s500,00\n\nSaldo a Parcelar no Cartão: R\$\s18\.950,00/);
   assert.ok(many.endsWith('Garantia: 1 ano Apple para produtos novos lacrados e 90 dias da loja para seminovos.\nEmitimos nota fiscal.'));
 });
 test('card and price lists use the agreed format; cost list has no commercial footer',async()=>{

@@ -111,16 +111,87 @@ export function selectBox(group, variant, selection, row) {
   return box;
 }
 
-// Cartão do produto: somente nome, armazenamento, cor, valor e o botão de simulação.
-export function showcaseCard(group, { fees = null, emptyHint = '', selection = null, actionsFor = null } = {}) {
+const EYE_ICON = ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'];
+function eyeIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of EYE_ICON) { const p = document.createElementNS(svg.namespaceURI, 'path'); p.setAttribute('d', d); svg.append(p); }
+  return svg;
+}
+function capacityLabel(capacity) {
+  const text = String(capacity || '');
+  return text.includes('·') ? text : text.replace(/\s+/g, '');
+}
+function conditionLabel(group) {
+  return group.category === 'seminovos' || group.category === 'cpo' ? 'Seminovo' : 'Produto Novo Lacrado';
+}
+
+// "Ver": todas as cores e valores à vista do modelo; tocar numa cor abre a simulação no cartão.
+let viewDialog = null;
+export function openColorsView(group, onCard) {
+  if (!viewDialog) {
+    viewDialog = element('dialog', 'view-dialog');
+    viewDialog.setAttribute('aria-labelledby', 'viewTitle');
+    viewDialog.addEventListener('click', event => {
+      if (event.target !== viewDialog) return;
+      const r = viewDialog.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) viewDialog.close();
+    });
+    document.body.append(viewDialog);
+  }
+  const head = element('div', 'view-header');
+  const badge = element('span', 'view-badge');
+  badge.append(eyeIcon());
+  const titles = element('div', 'view-titles');
+  const title = element('h2', '', [String(group.model || '').toUpperCase(), capacityLabel(group.capacity)].filter(Boolean).join(' '));
+  title.id = 'viewTitle';
+  titles.append(title, element('p', '', `${conditionLabel(group)} • Preços válidos à vista e simulação no cartão`));
+  const close = element('button', 'sim-close');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Fechar');
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  close.addEventListener('click', () => viewDialog.close());
+  head.append(badge, titles, close);
+  const list = element('div', 'view-list');
+  for (const variant of group.variants || []) {
+    const row = element('button', 'view-row');
+    row.type = 'button';
+    row.title = 'Simular no cartão';
+    const color = element('span', 'view-color');
+    const dot = element('span', 'color-dot');
+    dot.style.backgroundColor = swatch(variant.key);
+    dot.setAttribute('aria-hidden', 'true');
+    color.append(dot, element('span', '', String(variant.color || '')));
+    const price = element('span', 'view-price');
+    price.append(element('small', '', 'À vista'), element('strong', '', brl(variant.minimum)));
+    const card = element('span', 'view-card');
+    card.append(cardIcon());
+    row.append(color, price, card);
+    row.addEventListener('click', () => { viewDialog.close(); onCard(group, variant); });
+    list.append(row);
+  }
+  viewDialog.replaceChildren(head, list);
+  if (!viewDialog.open) viewDialog.showModal();
+}
+
+// Cartão do produto: nome, armazenamento, cores, valor à vista, "Ver" e o botão de simulação. Nunca custo.
+// onCard(group, variant): o que o ícone de cartão abre (padrão: tabela de pagamento simples).
+export function showcaseCard(group, { fees = null, emptyHint = '', selection = null, onCard = null } = {}) {
+  const openCard = onCard || ((g, v) => openPaymentSimulation(g, v, fees, { emptyHint }));
   const article = element('article', 'product-card showcase-card');
   const header = element('div', 'card-head');
+  const titles = element('div', 'showcase-titles');
   const title = element('h2', 'product-name', String(group.model || '').toUpperCase());
   title.title = title.textContent;
-  header.append(title);
-  if (group.capacity) {
-    header.append(element('span', 'capacity', group.capacity.includes('·') ? group.capacity : group.capacity.replace(/\s+/g, '')));
-  }
+  titles.append(title);
+  if (group.capacity) titles.append(element('span', 'capacity-chip', capacityLabel(group.capacity)));
+  const view = element('button', 'view-button');
+  view.type = 'button';
+  view.append(eyeIcon(), document.createTextNode('Ver'));
+  view.setAttribute('aria-label', `Ver todas as cores de ${group.model} ${group.capacity || ''}`);
+  view.addEventListener('click', event => { event.stopPropagation(); openColorsView(group, openCard); });
+  header.append(titles, view);
   article.append(header);
   for (const variant of group.variants || []) {
     const row = element('div', 'variant-row');
@@ -132,13 +203,13 @@ export function showcaseCard(group, { fees = null, emptyHint = '', selection = n
     color.append(dot, element('span', 'color-name', String(variant.color || '').toUpperCase()));
     const actions = element('div', 'variant-actions');
     const pricing = element('div', 'price-stack');
-    pricing.append(element('strong', 'price', money(variant.minimum)));
+    pricing.append(element('span', 'price-label', 'À vista'), element('strong', 'price', money(variant.minimum)));
     const button = element('button', 'eye-button card-button');
     button.type = 'button';
     button.append(cardIcon());
     button.title = 'Simular pagamento no cartão';
     button.setAttribute('aria-label', `Simular pagamento de ${group.model} ${variant.color}`);
-    button.addEventListener('click', event => { event.stopPropagation(); openPaymentSimulation(group, variant, fees, { emptyHint, actions: actionsFor ? actionsFor(group, variant) : [] }); });
+    button.addEventListener('click', event => { event.stopPropagation(); openCard(group, variant); });
     actions.append(pricing, button);
     row.append(color, actions);
     article.append(row);

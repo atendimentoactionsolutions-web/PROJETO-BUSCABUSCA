@@ -40,7 +40,7 @@ function renderCatalog(error = false) {
     const head = element('div', 'model-section-head');
     head.append(element('h2', 'model-section-title', section.family),
       element('span', 'model-section-count', `${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}`));
-    const grid = element('div', 'catalog-grid');
+    const grid = element('div', 'catalog-grid showcase-grid');
     grid.append(...section.items.map(g => showcaseCard(g, { fees })));
     wrap.append(head, grid);
     return wrap;

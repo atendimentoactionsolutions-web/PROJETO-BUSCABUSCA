@@ -2,7 +2,8 @@ import { CATEGORIES, groupProducts, sortCatalogForDisplay, catalogSections, supp
 import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
 import { showcaseCard, selectBox } from './showcase-ui.js';
 import { exportRows, exportText, exportCsv, variantId } from './export.js';
-import { computeQuote, simulationMessage, cardMessage, priceListMessage, brl } from './messages.js';
+import { priceListMessage } from './messages.js';
+import { createSimulator } from './simulator.js';
 
 const $ = id => document.getElementById(id);
 const eyePaths = ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z','M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'];
@@ -123,7 +124,8 @@ function renderCatalog(error = false) {
         element('span', 'model-section-count', `${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}`)
       );
       const grid = element('div', 'catalog-grid');
-      grid.append(...section.items.map(item => viewMode === 'showcase' ? showcaseCard(item, { fees: storeSettings?.fees, selection: picks, actionsFor: cardActions, emptyHint: 'Configure as taxas da maquininha na engrenagem ⚙ para simular o cartão.' }) : card(item)));
+      if (viewMode === 'showcase') grid.classList.add('showcase-grid');
+      grid.append(...section.items.map(item => viewMode === 'showcase' ? showcaseCard(item, { fees: storeSettings?.fees, selection: picks, onCard: openSimulator }) : card(item)));
       wrap.append(head, grid);
       return wrap;
     });
@@ -533,16 +535,7 @@ if ($('marginsForm')) $('marginsForm').addEventListener('submit', async event =>
   }
 });
 
-// ===== Simulador de parcelamento =====
-// Guarda só identificação e quantidade; o preço é sempre o da Loja física no momento.
-let quoteItems = [];
-try { quoteItems = JSON.parse(localStorage.getItem('ofQuote') || '[]').filter(i => i && i.id && i.qty > 0); } catch (_) { quoteItems = []; }
-function saveQuote() {
-  try { localStorage.setItem('ofQuote', JSON.stringify(quoteItems)); } catch (_) {}
-  const n = quoteItems.reduce((sum, i) => sum + i.qty, 0);
-  $('quoteCount').hidden = !n;
-  $('quoteCount').textContent = n ? ` (${n})` : '';
-}
+// ===== Simulador de parcelamento (ícone de cartão) e calculadora de taxas =====
 async function copyText(text, statusEl, okText) {
   try { await navigator.clipboard.writeText(text); statusEl.textContent = okText; }
   catch (_) {
@@ -551,105 +544,25 @@ async function copyText(text, statusEl, okText) {
     area.remove();
   }
 }
-function cardActions(group, variant) {
-  return [
-    { label: 'Copiar card', onClick: async (dialog, button) => {
-      const status = dialog.querySelector('.payment-status') || dialog.querySelector('.payment-actions').appendChild(element('span', 'payment-status'));
-      await copyText(cardMessage(group), status, 'Card copiado.');
-    } },
-    { label: 'Adicionar à simulação', primary: true, onClick: dialog => {
-      const id = variantId(group, variant);
-      const found = quoteItems.find(i => i.id === id);
-      if (found) found.qty += 1; else quoteItems.push({ id, qty: 1 });
-      saveQuote();
-      dialog.close();
-      openQuote();
-    } },
-  ];
+// Itens da Loja física (preço final) para "Adicionar outro produto", na ordem das categorias.
+function simulatorItem(group, variant) {
+  return { id: variantId(group, variant), model: group.model, capacity: group.capacity, color: variant.color, colorKey: variant.key,
+    category: group.category, price: variant.minimum, group };
 }
-function quoteLookup() {
-  const map = new Map();
-  for (const group of showcaseSource()) for (const v of group.variants) {
-    map.set(variantId(group, v), { model: group.model, capacity: group.capacity, color: v.color, category: group.category, price: v.minimum });
-  }
-  return map;
-}
-function quoteInputs() {
-  return {
-    discount: { type: $('quoteDiscountType').value, value: Number($('quoteDiscount').value.replace?.(',', '.') ?? $('quoteDiscount').value) || 0 },
-    entry: Number($('quoteEntry').value) || 0,
-    trade: { active: $('quoteTradeOn').checked, label: $('quoteTradeLabel').value, value: Number($('quoteTradeValue').value) || 0 },
-  };
-}
-function currentQuote() {
-  const lookup = quoteLookup();
+function simulatorCatalog() {
+  const order = new Map(CATEGORIES.map(([id], i) => [id, i]));
+  const groups = sortCatalogForDisplay(showcaseSource()).sort((a, b) => (order.get(a.category) ?? 99) - (order.get(b.category) ?? 99));
   const items = [];
-  for (const item of quoteItems) {
-    const info = lookup.get(item.id);
-    if (info) items.push({ ...info, qty: item.qty, id: item.id });
-  }
-  return computeQuote({ items, ...quoteInputs(), fees: storeSettings?.fees });
+  for (const group of groups) for (const variant of group.variants) if (variant.minimum > 0) items.push(simulatorItem(group, variant));
+  return items;
 }
-function renderQuote() {
-  const quote = currentQuote();
-  const missing = quoteItems.length - quote.lines.length;
-  $('quoteItems').replaceChildren(...(quote.lines.length ? quote.lines.map(line => {
-    const row = element('div', 'quote-item');
-    const info = element('div', 'quote-item-info');
-    info.append(element('strong', '', `${String(line.model).toUpperCase()} ${line.capacity ? '· ' + line.capacity.replace(/\s+/g, '') : ''}`),
-      element('span', '', `${line.color} · ${brl(line.price)}`));
-    const qty = element('input', 'quote-qty');
-    qty.type = 'number'; qty.min = '1'; qty.step = '1'; qty.value = String(line.qty);
-    qty.setAttribute('aria-label', `Quantidade de ${line.model}`);
-    qty.addEventListener('change', () => {
-      const it = quoteItems.find(i => i.id === line.id);
-      if (it) it.qty = Math.max(1, Math.floor(Number(qty.value) || 1));
-      saveQuote(); renderQuote();
-    });
-    const remove = element('button', 'topbar-btn', 'Remover'); remove.type = 'button';
-    remove.addEventListener('click', () => { quoteItems = quoteItems.filter(i => i.id !== line.id); saveQuote(); renderQuote(); });
-    row.append(info, qty, element('strong', 'quote-subtotal', brl(line.subtotal)), remove);
-    return row;
-  }) : [element('p', 'hint', 'Nenhum produto ainda. Na Loja física, clique no ícone de cartão de um produto e em “Adicionar à simulação”.')]));
-  if (missing > 0) $('quoteItems').append(element('p', 'hint', `${missing} produto(s) saíram do catálogo de hoje e não entram na conta.`));
-  const lines = [['Total à vista (PIX)', brl(quote.total)]];
-  if (quote.discountValue > 0) lines.unshift(['Desconto', '- ' + brl(quote.discountValue)]);
-  if (quote.tradeValue > 0) lines.push(['Troca', '- ' + brl(quote.tradeValue)]);
-  if (quote.entryValue > 0) lines.push(['Entrada em PIX', '- ' + brl(quote.entryValue)]);
-  if (quote.tradeValue > 0 || quote.entryValue > 0) lines.push(['Saldo no cartão', brl(quote.balance)]);
-  $('quoteSummary').replaceChildren(...lines.map(([k, v]) => { const r = element('div', 'payment-row'); r.append(element('span', '', k), element('strong', '', v)); return r; }));
-  $('quoteOptions').replaceChildren(...(quote.options.length ? quote.options.map(o => {
-    const r = element('div', 'payment-row');
-    r.append(element('span', '', o.n === 1 ? 'Crédito à vista' : `${o.n}x`), element('strong', '', o.n === 1 ? brl(o.each) : `${o.n}x de ${brl(o.each)}`));
-    return r;
-  }) : [element('p', 'hint', quote.balance > 0 ? 'Configure as taxas da maquininha na engrenagem ⚙.' : (quote.lines.length ? 'Sem saldo para parcelar.' : ''))]));
-  $('quoteStatus').textContent = '';
-  return quote;
+let simulator = null;
+function getSimulator() {
+  if (!simulator) simulator = createSimulator({ catalog: simulatorCatalog, fees: () => storeSettings?.fees, copy: copyText });
+  return simulator;
 }
-function openQuote() {
-  renderQuote();
-  if (!$('quoteDialog').open) $('quoteDialog').showModal();
-}
-if ($('btnQuote')) {
-  saveQuote();
-  $('btnQuote').addEventListener('click', openQuote);
-  for (const id of ['quoteDiscount', 'quoteDiscountType', 'quoteEntry', 'quoteTradeOn', 'quoteTradeLabel', 'quoteTradeValue']) {
-    $(id).addEventListener('input', renderQuote);
-    $(id).addEventListener('change', renderQuote);
-  }
-  $('quoteTradeOn').addEventListener('change', () => { $('quoteTrade').hidden = !$('quoteTradeOn').checked; });
-  $('quoteClear').addEventListener('click', () => {
-    quoteItems = []; saveQuote();
-    for (const id of ['quoteDiscount', 'quoteEntry', 'quoteTradeLabel', 'quoteTradeValue']) $(id).value = '';
-    $('quoteTradeOn').checked = false; $('quoteTrade').hidden = true;
-    renderQuote();
-  });
-  $('quoteCopy').addEventListener('click', async () => {
-    const quote = renderQuote();
-    if (!quote.lines.length) { $('quoteStatus').textContent = 'Adicione um produto primeiro.'; return; }
-    await copyText(simulationMessage(quote), $('quoteStatus'), 'Mensagem copiada. Cole no WhatsApp.');
-  });
-}
+function openSimulator(group, variant) { getSimulator().openForProduct(simulatorItem(group, variant)); }
+if ($('btnQuote')) $('btnQuote').addEventListener('click', () => getSimulator().openCalculator());
 
 // ===== Exportar valores =====
 function updateSelectionBar() {
