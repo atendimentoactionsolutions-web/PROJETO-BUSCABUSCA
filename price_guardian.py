@@ -16,7 +16,9 @@ import time
 import unicodedata
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ANOMALY_LOG_FILE = os.environ.get("BUSCABUSCA_ANOMALY_LOG_FILE", os.path.join(BASE_DIR, "anomalias_detectadas.json"))
+# Testes e ferramentas locais podem redirecionar o log para não poluir a auditoria real.
+ANOMALY_LOG_FILE = os.environ.get("BUSCABUSCA_ANOMALY_LOG_FILE") or os.path.join(BASE_DIR, "anomalias_detectadas.json")
+
 
 def _is_seminovo_condition(cond, cat=""):
     c = f"{cond} {cat}".lower()
@@ -155,7 +157,11 @@ NON_ORIGINAL_RE = re.compile(
     r"premium\s+1|top\s*line|qualidade\s+original|tipo\s+original|igual\s+(?:ao\s+)?original|"
     r"id[eê]ntic[oa]|original\s+china|super\s*clone|clones?|aaa\+?|r[eé]plicas?|paralel[oa]s?|"
     r"similares?|similar|gen[eé]ric[oa]s?|oem|c[oó]pias?|fakes?|fals[oa]s?|foxconn|"
-    r"n[aã]o\s+origina(?:l|is))\b",
+    r"n[aã]o\s+origina(?:l|is)|"
+    # Aparelhos com defeito declarado (peça não genuína, Face ID off etc.) nunca entram no catálogo.
+    r"n[aã]o\s+genu[ií]n[ao]s?|pe[cç]as?\s+desconhecid[ao]s?|"
+    r"face\s*id\s+(?:indispon[ií]vel|off|inoperante|n[aã]o\s+funciona)|sem\s+face\s*id|"
+    r"true\s*tone\s+(?:off|indispon[ií]vel)|tela\s+trocad[ao]|com\s+defeitos?|defeituos[oa]s?)\b",
     re.I,
 )
 

@@ -538,7 +538,7 @@ def bridge_status_lite():
         return {}
 
 
-def bridge_post(path, payload):
+def bridge_post(path, payload, timeout=30):
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         f"{BRIDGE_URL}{path}",
@@ -546,7 +546,7 @@ def bridge_post(path, payload):
         headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -1193,6 +1193,12 @@ def robot_dashboard_state():
                 detail += f" · {report['queuedMessages']} mensagens na fila"
             if report.get("reviewPendingMessages"):
                 detail += f" · {report['reviewPendingMessages']} fontes aguardam revisão"
+                reasons = report.get("reviewPendingReasons") or []
+                if reasons:
+                    detail += " (" + ", ".join(
+                        f"{PENDING_REASON_LABELS.get(reason, reason.replace('_', ' '))}: {count}"
+                        for reason, count in reasons[:6]
+                    ) + ")"
         elif analyzed_key:
             detail = f"{report.get(analyzed_key, 0)} verificados"
             if valid_key:
@@ -1282,15 +1288,17 @@ def audit_capture_completeness():
         ).fetchone()[0]
 
     review_pending = 0
+    review_reasons = []
     review_path = Path(BASE_DIR) / "revisao_listas" / "ultima_revisao.json"
     if review_path.exists():
         review_report = json.loads(review_path.read_text(encoding="utf-8"))
         if review_report.get("dia") == today_key:
-            review_pending = len({
-                str(pending[0])
-                for pending in review_report.get("pendencias", [])
+            pending_rows = [
+                pending for pending in review_report.get("pendencias", [])
                 if isinstance(pending, list) and pending
-            })
+            ]
+            review_pending = len({str(pending[0]) for pending in pending_rows})
+            review_reasons = pending_reason_counts(pending_rows)
 
     issues = []
     if missing:
@@ -1308,9 +1316,37 @@ def audit_capture_completeness():
         "missing": missing,
         "queuedMessages": queued,
         "reviewPendingMessages": review_pending,
+        "reviewPendingReasons": review_reasons,
         "issues": issues,
         "examples": examples,
     }
+
+
+PENDING_REASON_LABELS = {
+    "linha_com_preco_a_conferir": "linha com preço não lida",
+    "imagem_ocr_confuso": "imagem ilegível",
+    "imagem_sem_texto_legivel": "imagem sem texto",
+    "imagem_sem_original": "imagem não baixada",
+    "imagem_sem_cotacao_confirmada_no_texto": "imagem sem preço confirmado",
+    "precos_divergentes_na_mensagem": "preços divergentes",
+    "vinculo_com_a_mensagem_inconclusivo": "oferta sem linha de origem",
+    "modelo_sem_confirmacao": "modelo não confirmado",
+}
+
+
+def pending_reason_counts(pending_rows):
+    """Motivos das pendências, contando cada mensagem uma vez por motivo."""
+    seen = set()
+    counts = {}
+    for pending in pending_rows:
+        reason = str(pending[3]) if len(pending) > 3 and pending[3] else "motivo_nao_informado"
+        reason = reason.split(":", 1)[0].strip() or "motivo_nao_informado"
+        marker = (str(pending[0]), reason)
+        if marker in seen:
+            continue
+        seen.add(marker)
+        counts[reason] = counts.get(reason, 0) + 1
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
 
 
 def capture_monitor_worker():
@@ -1771,13 +1807,36 @@ COVERAGE_AUDIT_INTERVAL_SECONDS = ROBOT_INTERVAL_SECONDS["coverage"]
 last_coverage_audit = {"checked": None, "status": "AGUARDANDO", "monitoredTotal": 0, "issues": []}
 
 
+COVERAGE_GROUPS_MAX_AGE_SECONDS = 15 * 60
+COVERAGE_RECOVERY_TIMEOUT_SECONDS = 120
+
+
+def coverage_bridge_get(path):
+    """Consulta do auditor de cobertura.
+
+    A lista de grupos reaproveita o cache compartilhado da Central (uma única
+    consulta pesada ao WhatsApp por minuto). Uma lentidão momentânea do
+    WhatsApp não deixa o auditor cego: aceita a última lista válida com até
+    15 minutos; acima disso, a falha continua sendo reportada.
+    """
+    if path.split("?", 1)[0] != "/api/groups":
+        return bridge_get(path, timeout=8)
+    groups, _checked_at, error = panel_groups_snapshot()
+    with _panel_groups_lock:
+        cached_at = _panel_groups_cache["at"]
+    fresh = bool(cached_at) and (time.time() - cached_at) <= COVERAGE_GROUPS_MAX_AGE_SECONDS
+    if fresh and isinstance(groups, list) and groups:
+        return {"ok": True, "groups": groups, "stale": bool(error)}
+    raise TimeoutError(error or "Lista de grupos indisponível")
+
+
 def perform_coverage_audit(allow_recovery=True):
     """Robô autônomo que confere se TODAS as comunidades, canais e contatos estão sendo lidos."""
     global last_coverage_audit
     report = coverage_guardian.run_coverage_audit(
         base_dir=BASE_DIR,
-        bridge_get_fn=lambda p: bridge_get(p, timeout=25 if "groups" in p else 8),
-        bridge_post_fn=bridge_post,
+        bridge_get_fn=coverage_bridge_get,
+        bridge_post_fn=lambda path, payload: bridge_post(path, payload, timeout=COVERAGE_RECOVERY_TIMEOUT_SECONDS),
         produtos_today=load_produtos(),
         fornecedores=load_fornecedores(),
         allow_recovery=allow_recovery,
