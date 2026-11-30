@@ -1,4 +1,3 @@
-import _runtime_isolation  # noqa: F401  (deve vir antes de painel/price_guardian)
 import unittest
 from unittest.mock import patch
 import parser_listas as parser
