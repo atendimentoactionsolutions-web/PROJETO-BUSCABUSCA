@@ -83,6 +83,40 @@ class ReviewCycleTests(unittest.TestCase):
             self.assertEqual([(row["status"], row["reason"]) for row in outcomes],
                              [("held", "fornecedor_removido")])
 
+    def test_blocked_supplier_purge_in_guardian_sweep(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(painel, "BASE_DIR", folder), \
+                patch.object(painel, "PRODUTOS_FILE", folder + "/offers.json"):
+            day = time.localtime()
+            timestamp = time.mktime((*day[:3], 10, 41, 42, *day[6:]))
+            today_str = painel.get_today_str()
+            seed_item = {
+                "modelo": "IPHONE DUO",
+                "capacidade": "256GB",
+                "cor": "NIGHT SKY",
+                "categoria": "iPhones",
+                "condicao": "Condição não informada",
+                "preco": 14100.0,
+                "fornecedor": "AFZ ELETRONICOS 1926",
+                "telefone": "96176821926",
+                "data": today_str,
+                "hora": "10:41:42",
+                "mensagemOrigem": '["120363317442319205@g.us", "afz-duo"]',
+                "mensagemTimestamp": timestamp,
+                "mensagemEditada": False,
+            }
+            painel.save_produtos([seed_item])
+            report = painel.perform_guardian_sweep(log_anomalies=False)
+            self.assertTrue(report["changed"])
+            self.assertEqual(report["removed"], 1)
+            self.assertEqual(painel.load_produtos(), [])
+            outcomes = daily_review.load_capture_outcomes(
+                folder, time.strftime("%Y-%m-%d", time.localtime(timestamp))
+            )
+            self.assertEqual([(row["status"], row["reason"]) for row in outcomes],
+                             [("held", "fornecedor_removido")])
+            self.assertEqual(painel.upsert_parsed_products([seed_item]), 0)
+
     def test_noon_update_survives_delayed_delivery_and_full_review(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(painel, "PRODUTOS_FILE", folder + "/offers.json"):
             day = time.localtime()

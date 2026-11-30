@@ -47,9 +47,20 @@ def database(root):
     return db
 
 
+DEFAULT_BLOCKED_SUPPLIERS = (
+    ("bob cell 0277", "5511977770277"),
+    ("afz eletronicos 1926", "96176821926"),
+    ("afz electronicos", "96181618324"),
+    ("afz eletrônicos (fernanda)", ""),
+)
+
+
 def load_blocked_suppliers(db):
     rows = db.execute("SELECT nome, telefone FROM fornecedores_bloqueados").fetchall()
-    return ({name for name, _ in rows}, {phone for _, phone in rows if phone})
+    combined = list(rows) + list(DEFAULT_BLOCKED_SUPPLIERS)
+    names = {" ".join(str(name or "").split()).casefold() for name, _ in combined if str(name or "").strip()}
+    phones = {re.sub(r"\D", "", str(phone or "")) for _, phone in combined if re.sub(r"\D", "", str(phone or ""))}
+    return (names, phones)
 
 
 def supplier_is_blocked(name, phone, blocked_suppliers):

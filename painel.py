@@ -1699,7 +1699,31 @@ def perform_guardian_sweep(log_anomalies=True):
             record_robot_health("price", report=report)
             return report
 
-        healed, report = run_guardian_sweep(atuais, offer_key_fn=offer_key, log_anomalies=log_anomalies)
+        with closing(daily_review.database(BASE_DIR)) as db:
+            blocked_suppliers = daily_review.load_blocked_suppliers(db)
+        kept_atuais = []
+        blocked_outcomes = []
+        blocked_removed = 0
+        for item in atuais:
+            if daily_review.supplier_is_blocked(item.get("fornecedor"), item.get("telefone"), blocked_suppliers):
+                blocked_removed += 1
+                if item.get("mensagemOrigem"):
+                    blocked_outcomes.append({
+                        "item": item,
+                        "offerKey": json.dumps(offer_key(item), ensure_ascii=False),
+                        "status": "held",
+                        "reason": "fornecedor_removido",
+                    })
+                continue
+            kept_atuais.append(item)
+        if blocked_outcomes:
+            daily_review.record_capture_outcomes(BASE_DIR, blocked_outcomes)
+
+        healed, report = run_guardian_sweep(kept_atuais, offer_key_fn=offer_key, log_anomalies=log_anomalies)
+        if blocked_removed:
+            report["changed"] = True
+            report["analyzed"] = len(atuais)
+            report["removed"] = int(report.get("removed", 0)) + blocked_removed
         if report.get("removedItems"):
             _record_guardian_quarantine(report["removedItems"])
         if report["changed"]:

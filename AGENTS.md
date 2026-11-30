@@ -90,6 +90,7 @@ Este arquivo é carregado automaticamente em **todas as sessões** e auditorias 
     - `looks_like_product_header()` usa word boundary em `IP`/`IPH` (`\b(?:IP|IPH)\s+`) para nunca confundir `(CHIP VIRTUAL)` com modelo, e linhas puras de SIM/região abaixo do modelo ficam anexadas à evidência.
     - Linhas de especificação explícita RAM+SSD (`16GB RAM 512GB SSD`) abaixo de MacBook Air/Pro atualizam `capacidade` de qualquer `_is_mac_model()`, `is_shorthand_iphone_line()` limpa `$` no final do preço (`DUO 512G 16.150$`, `18 PRO MAX 256G 9.050$`), `expand_watch_price_blocks()` preserva `original_blocks` para evidência (`S12 42MM`), e `COLOR_ALIASES` mapeia `GRAY`/`GREY` → `CINZA ESPACIAL`.
 30. **DFU do iPhone Duo (+R$ 200, 30/11/2026):** `price_guardian.compute_dfu_delta()` e `web/catalog.js` `getDfuDelta()` aplicam **+R$ 200** para `IPHONE DUO` (Novos/Lacrados, inclusive `Condição não informada`), mantendo +R$ 100 para os demais iPhones Novos e +R$ 0 para Seminovos/CPO (sempre restrito ao usuário `admin`).
+31. **Bloqueio permanente de `AFZ ELETRONICOS 1926` (30/11/2026):** `daily_review.DEFAULT_BLOCKED_SUPPLIERS` mantém bloqueados `bob cell 0277` (`5511977770277`) e `afz eletronicos 1926` (`96176821926` / `96181618324` / `afz eletrônicos (fernanda)`) em `load_blocked_suppliers()`, e `painel.perform_guardian_sweep()` também limpa ofertas já publicadas de fornecedores bloqueados registrando `("held", "fornecedor_removido")` em `resultados_captura`.
 
 
 ---
