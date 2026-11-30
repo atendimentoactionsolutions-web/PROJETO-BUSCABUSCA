@@ -62,5 +62,37 @@ class IPhone17ColorNamesTest(unittest.TestCase):
             self.assertTrue(ok, reason)
 
 
+class HsoAsisSeminovoTest(unittest.TestCase):
+    def test_zoi_cell_hso_and_asis_are_seminovos_within_allowed_range(self):
+        text = """📱 IPHONES ZOI CELL
+ 18 PRO MAX — 512GB (HSO)🇺🇸
+*(COM GARANTIA APPLE)*
+▫️BURGUNDY —💲10.100,00
+ 17 PRO MAX — 256GB (HSO)🇺🇸
+*(COM GARANTIA APPLE)*
+▫️AZUL —💲7.100,00
+ 17 — 256GB (HSO)🇺🇸
+*(COM GARANTIA ATE 23 DE AGOSTO 2027)*
+▫️LAVANDER —💲4.850,00
+ 17 PRO MAX — 512GB (ASIS)🇺🇸
+▫️LARANJA —💲7.400,00"""
+        accepted = []
+        for row in parse(text):
+            ok, reason, item = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+            if ok:
+                accepted.append((item["modelo"], item["capacidade"], item["cor"], item["preco"]))
+                self.assertTrue(price_guardian_is_seminovo(item), item)
+        self.assertEqual(sorted(accepted), sorted([
+            ("IPHONE 17 PRO MAX", "256GB", "AZUL", 7100.0),
+            ("IPHONE 17", "256GB", "LAVANDA", 4850.0),
+            ("IPHONE 17 PRO MAX", "512GB", "LARANJA", 7400.0),
+        ]))
+
+
+def price_guardian_is_seminovo(item):
+    import price_guardian
+    return price_guardian._is_seminovo_condition(item.get("condicao"), item.get("categoria", ""))
+
+
 if __name__ == "__main__":
     unittest.main()

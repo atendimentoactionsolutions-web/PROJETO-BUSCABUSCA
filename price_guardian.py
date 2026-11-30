@@ -22,7 +22,7 @@ ANOMALY_LOG_FILE = os.environ.get("BUSCABUSCA_ANOMALY_LOG_FILE") or os.path.join
 
 def _is_seminovo_condition(cond, cat=""):
     c = f"{cond} {cat}".lower()
-    return bool(re.search(r"\b(?:semi[\s-]*nov[oa]s?|vitrine|swap|usad[oa]s?|grade\s*[ab]\+?|as\s*is|asis|[aá]sis|ativad[oa]s?|deslacrad[oa]s?|open\s*box|caixa\s*aberta|recondicionad[oa]s?)\b", c))
+    return bool(re.search(r"\b(?:semi[\s-]*nov[oa]s?|vitrine|swap|usad[oa]s?|grade\s*[ab]\+?|as\s*is|asis|[aá]sis|hso|ativad[oa]s?|deslacrad[oa]s?|open\s*box|caixa\s*aberta|recondicionad[oa]s?)\b", c))
 
 
 def _is_allowed_seminovo_iphone(model_name):
@@ -1022,7 +1022,7 @@ def _has_hidden_seminovo_signal(item):
         "NFKC",
         f"{item.get('contextoOriginal') or ''} {item.get('linhaOriginal') or ''} {item.get('condicao') or ''}",
     ).upper()
-    if re.search(r"\b(?:SEMI[\s-]*NOV[OA]S?|VITRINE|SWAP|USAD[OA]S?|GRADE\s*[AB]\+?|[AÁ]S\s*IS|ASIS|ATIVAD[OA]S?|DESLACRAD[OA]S?|OPEN\s*BOX|RECONDICIONAD[OA]S?|BATERIA\s*\d|CICLOS?|(?:30|60|90)\s*DIAS\s*(?:DE\s*)?GARANTIA|GARANTIA\s*(?:DE\s*)?(?:1\s*M[ÊE]S|PELA\s+LOJA|COM\s+FORNECEDOR))\b", raw):
+    if re.search(r"\b(?:SEMI[\s-]*NOV[OA]S?|VITRINE|SWAP|USAD[OA]S?|GRADE\s*[AB]\+?|[AÁ]S\s*IS|ASIS|HSO|ATIVAD[OA]S?|DESLACRAD[OA]S?|OPEN\s*BOX|RECONDICIONAD[OA]S?|BATERIA\s*\d|CICLOS?|(?:30|60|90)\s*DIAS\s*(?:DE\s*)?GARANTIA|GARANTIA\s*(?:DE\s*)?(?:1\s*M[ÊE]S|PELA\s+LOJA|COM\s+FORNECEDOR))\b", raw):
         if not re.search(r"N[ÃA]O\s+(?:A\s+PARTIR\s+DO\s+MOMENTO\s+EM\s+QUE\s+FOI\s+)?ATIVAD[OA]", raw):
             return True
     if re.search(r"(?:^|\s)(?:8\d|9\d)\s*%", raw):

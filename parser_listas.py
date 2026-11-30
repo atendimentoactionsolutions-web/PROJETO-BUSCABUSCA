@@ -156,7 +156,7 @@ COLOR_ALIASES = {
 SEMINOVO_KEYWORDS = [
     "SEMINOVO", "SEMINOVOS", "SEMI NOVO", "SEMI-NOVO", "SEMI NOVOS", "SEMI-NOVOS",
     "VITRINE", "MOSTRUARIO", "MOSTRUÁRIO", "SWAP",
-    "USADO", "USADOS", "AS IS", "ASIS", "ÁSIS", "GRADE A", "GRADE A+", "GRADE B", "RECONDICIONADO",
+    "USADO", "USADOS", "AS IS", "ASIS", "ÁSIS", "HSO", "(HSO)", "GRADE A", "GRADE A+", "GRADE B", "RECONDICIONADO",
     "ABERTO", "CAIXA ABERTA", "OPEN BOX", "DESLACRADO", "DESLACRADOS", "SEM LACRE",
     "ATIVADO", "ATIVADOS", "SEM CAIXA", "S/ CAIXA", "C/ CAIXA", "COM CAIXA", "DETALHE", "MARCA DE USO",
     "COM MENSAGEM GENU", "MENSAGEM GENUINA", "MENSAGEM GENUÍNA",
@@ -673,7 +673,7 @@ def condition_from_text(text):
         (r"(?<![A-Z])CPO\b", "CPO"),
         (r"\b(?:DESLACRAD[OA]S?|ABERT[OA]S?|CAIXA\s+ABERTA|OPEN\s*BOX|SEM\s+LACRE|N[ÃA]O\s+LACRAD[OA]S?)\b", "Deslacrado"),
         (r"\bATIVAD[OA]S?\b", "Ativado"),
-        (r"\b(?:SEMI[ -]?NOV[OA]S?|USAD[OA]S?|VITRINE|MOSTRU[AÁ]RIO|SWAP|GRADE\s*[AB]\+?|RECONDICIONAD[OA]|COM\s+MENSAGEM\s+GENU[IÍ]NA|(?:30|60|90)\s*DIAS\s*(?:DE\s*)?GARANTIA|GARANTIA\s*(?:DE\s*)?(?:1\s*M[ÊE]S|(?:30|60|90)\s*DIAS|PELA\s+LOJA|COM\s+(?:A\s+)?LOJA|COM\s+FORNECEDOR)|PREMIUM\s+1|1[ªA]\s+LINHA|PRIMEIRA\s+LINHA|LINHA\s+PREMIUM|ORIGINAL\s+CHINA)\b", "Seminovo"),
+        (r"\b(?:SEMI[ -]?NOV[OA]S?|HSO|USAD[OA]S?|VITRINE|MOSTRU[AÁ]RIO|SWAP|GRADE\s*[AB]\+?|RECONDICIONAD[OA]|COM\s+MENSAGEM\s+GENU[IÍ]NA|(?:30|60|90)\s*DIAS\s*(?:DE\s*)?GARANTIA|GARANTIA\s*(?:DE\s*)?(?:1\s*M[ÊE]S|(?:30|60|90)\s*DIAS|PELA\s+LOJA|COM\s+(?:A\s+)?LOJA|COM\s+FORNECEDOR)|PREMIUM\s+1|1[ªA]\s+LINHA|PRIMEIRA\s+LINHA|LINHA\s+PREMIUM|ORIGINAL\s+CHINA)\b", "Seminovo"),
         (r"\b(?:LACRAD[OA]S?|LINHA\s+LACRADA)\b", "Novo / Lacrado"),
         (r"\bNOV[OA]S?\b", "Novo — lacre não informado"),
     ]
@@ -751,7 +751,7 @@ def is_shorthand_iphone_line(line):
     for alias in sorted(COLOR_ALIASES.keys(), key=len, reverse=True):
         u = re.sub(r"\b" + re.escape(alias) + r"\b", " ", u)
     u = re.sub(
-        r"\b(?:(?:LL|HN|AH|CH|ZA|ZP|JA|BR|BZ|BE|VC|QL|ZD|LZ|KH|TH|TA|AE|AA)(?:/A)?|E-SIM|ESIM|ANATEL|VIRTUAL|F[IÍ]SICO|FISICO|NANO[\s-]*SIM|DUAL[\s-]*SIM|COM\s+CHIP|SEM\s+CHIP|1\s*CHIP(?:\s*\+\s*1)?|CHIP|LACRAD[OA]S?|NOV[OA]S?|ATIVAD[OA]S?|SEMINOV[OA]S?|CPO|202[0-9]|BAT(?:ERIA)?|GARANTIA|\d{2,3}\s*[%+])\b",
+        r"\b(?:(?:LL|HN|AH|CH|ZA|ZP|JA|BR|BZ|BE|VC|QL|ZD|LZ|KH|TH|TA|AE|AA)(?:/A)?|E-SIM|ESIM|ANATEL|VIRTUAL|F[IÍ]SICO|FISICO|NANO[\s-]*SIM|DUAL[\s-]*SIM|COM\s+CHIP|SEM\s+CHIP|1\s*CHIP(?:\s*\+\s*1)?|CHIP|LACRAD[OA]S?|NOV[OA]S?|ATIVAD[OA]S?|SEMINOV[OA]S?|HSO|[AÁ]S\s*IS|ASIS|CPO|202[0-9]|BAT(?:ERIA)?|GARANTIA|\d{2,3}\s*[%+])\b",
         " ",
         u,
     )
@@ -1478,6 +1478,12 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 else:
                     current_header_color = colors_to_apply[0]
                     evidence_lines = evidence_lines[:1] + [line]
+            elif current_header_model and re.fullmatch(
+                r"\(?\s*(?:COM\s+|C/\s*)?GARANTIA(?:\s+(?:DA\s+)?APPLE)?\s*\)?", u.strip(" *.-")
+            ):
+                # "(COM GARANTIA APPLE)" logo abaixo do modelo é só um aviso: não muda a
+                # condição declarada no cabeçalho nem encerra o bloco (ZOI CELL, 30/11/2026).
+                evidence_lines.append(line)
             elif re.search(r"[A-Z]{2}", u) and not re.fullmatch(r"(?:VALOR|PRE[CÇ]O|POR|R\$)[ .:]*", u):
                 # Um título desconhecido encerra a oferta. O próximo preço isolado
                 # não pode herdar o modelo da seção anterior.
