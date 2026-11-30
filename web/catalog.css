@@ -974,3 +974,11 @@ input, select, textarea { color: inherit; }
   .topbar:has(#modeSwitch) #btnQuote, .topbar:has(#modeSwitch) #btnExport { flex: 1 1 auto; justify-content: center; }
   .topbar:has(#modeSwitch) #btnLogout { height: 32px; }
 }
+
+/* Telas médias: espaço garantido entre a marca e as ações */
+.topbar { column-gap: 20px; }
+.brand { flex-shrink: 0; }
+@media (max-width: 1024px) and (min-width: 641px) {
+  #userBadge { display: none; }
+  .topbar-actions { gap: 6px; }
+}
