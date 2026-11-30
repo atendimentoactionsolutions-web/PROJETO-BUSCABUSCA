@@ -8,7 +8,7 @@ export const MAX_PERCENT = 1000;
 export const MAX_FIXED = 1000000;
 export const MAX_MODEL_RULES = 500;
 export const MAX_FEE_PERCENT = 30;
-export const MAX_INSTALLMENTS = 12;
+export const MAX_INSTALLMENTS = 21;
 
 export function modelRuleKey(model) {
   return normalize(model).replace(/\s+/g, ' ').trim();
@@ -39,20 +39,37 @@ export function sanitizeRules(rules) {
   return out;
 }
 
-// Taxas da maquininha (%): débito e crédito de 1x a 12x. Parcela sem taxa informada não é oferecida.
+// Taxas da maquininha (%): débito e crédito de 1x a 21x, cada um com liga/desliga.
+// Formato salvo: { debit: {rate, on} | null, credit: { "n": {rate, on} } }.
+// Aceita também o formato antigo (número = taxa ativa). Desligar mantém a taxa guardada.
 function feeRate(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0 || n > MAX_FEE_PERCENT) return null;
   return Math.round(n * 100) / 100;
 }
+function feeEntry(value) {
+  if (value && typeof value === 'object') {
+    const rate = feeRate(value.rate);
+    return rate === null ? null : { rate, on: value.on !== false };
+  }
+  const rate = feeRate(value);
+  return rate === null ? null : { rate, on: true };
+}
 export function sanitizeFees(fees) {
   const src = fees && typeof fees === 'object' ? fees : {};
-  const out = { debit: feeRate(src.debit), credit: {} };
+  const out = { debit: feeEntry(src.debit), credit: {} };
   for (let n = 1; n <= MAX_INSTALLMENTS; n++) {
-    const rate = feeRate(src.credit?.[n] ?? src.credit?.[String(n)]);
-    if (rate !== null) out.credit[String(n)] = rate;
+    const entry = feeEntry(src.credit?.[n] ?? src.credit?.[String(n)]);
+    if (entry) out.credit[String(n)] = entry;
   }
+  return out;
+}
+// Somente as formas ligadas (para cálculo e para o link público).
+export function activeFees(fees) {
+  const clean = sanitizeFees(fees);
+  const out = { debit: clean.debit?.on ? clean.debit : null, credit: {} };
+  for (const [n, entry] of Object.entries(clean.credit)) if (entry.on) out.credit[n] = entry;
   return out;
 }
 // Repasse da taxa: o lojista recebe o mesmo valor do preço à vista.
@@ -62,11 +79,11 @@ export function cardTotal(price, rate) {
   return Math.round((p / (1 - r / 100)) * 100) / 100;
 }
 export function bestInstallment(price, fees) {
-  const credit = sanitizeFees(fees).credit;
+  const credit = activeFees(fees).credit;
   const counts = Object.keys(credit).map(Number).sort((a, b) => b - a);
   if (!counts.length) return null;
   const n = counts[0];
-  const total = cardTotal(price, credit[String(n)]);
+  const total = cardTotal(price, credit[String(n)].rate);
   return { n, total, each: Math.round((total / n) * 100) / 100 };
 }
 

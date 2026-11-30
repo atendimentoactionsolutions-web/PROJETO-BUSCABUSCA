@@ -69,16 +69,20 @@ class StorePricingTests(unittest.TestCase):
         for user, pct in (("cledson", 7), ("admin", 9), ("joao", 11)):
             access_control.save_store_settings(user, {
                 "rules": {"default": {"type": "percent", "value": pct}},
-                "fees": {"debit": 1.5, "credit": {"1": 3.2, "12": 15.9, "13": 4, "2": 99}},
+                "fees": {"debit": 1.5, "credit": {"1": 3.2, "12": {"rate": 15.9, "on": False}, "21": {"rate": 22.5, "on": True}, "22": 4, "2": 99}},
             })
         access_control.init_db()  # novo deploy / reinício
         for user, pct in (("cledson", 7), ("admin", 9), ("joao", 11)):
             st = access_control.get_store_settings(user)
             self.assertEqual(st["rules"]["default"]["value"], float(pct))
-            self.assertEqual(st["fees"], {"debit": 1.5, "credit": {"1": 3.2, "12": 15.9}})
+            self.assertEqual(st["fees"], {"debit": {"rate": 1.5, "on": True}, "credit": {
+                "1": {"rate": 3.2, "on": True}, "12": {"rate": 15.9, "on": False}, "21": {"rate": 22.5, "on": True}}})
+        # Desligado continua guardado, mas não vai para o público
+        self.assertEqual(access_control.active_store_fees(access_control.get_store_settings("joao")["fees"])["credit"],
+                         {"1": {"rate": 3.2, "on": True}, "21": {"rate": 22.5, "on": True}})
         # Salvar só as margens nunca apaga as taxas já gravadas
         access_control.save_store_settings("joao", {"rules": {"default": {"type": "fixed", "value": 200}}})
-        self.assertEqual(access_control.get_store_settings("joao")["fees"]["credit"]["12"], 15.9)
+        self.assertEqual(access_control.get_store_settings("joao")["fees"]["credit"]["12"], {"rate": 15.9, "on": False})
 
     def test_old_store_table_is_migrated_without_losing_margins(self):
         import sqlite3
@@ -143,7 +147,7 @@ class StorePricingTests(unittest.TestCase):
             "rules": {"default": {"type": "percent", "value": 10},
                       "categories": {"iphone": {"type": "fixed", "value": 300}},
                       "models": {"IPHONE 17 PRO MAX": {"type": "percent", "value": 5}}},
-            "fees": {"credit": {"10": 10}},
+            "fees": {"credit": {"10": 10, "18": {"rate": 20, "on": False}}},
         })
         server = ThreadingHTTPServer(("127.0.0.1", 0), painel.PanelHandler)
         port = server.server_address[1]
@@ -171,7 +175,7 @@ class StorePricingTests(unittest.TestCase):
             self.assertEqual(data["storeName"], "Loja do João")
             cards = {g["model"]: g["variants"][0]["card"] for g in data["groups"]}
             self.assertEqual(cards["iPhone 17"], {"n": 10, "each": 588.89, "total": 5888.89})  # 5300 / 0,90
-            self.assertEqual(data["fees"], {"debit": None, "credit": {"10": 10.0}})
+            self.assertEqual(data["fees"], {"debit": None, "credit": {"10": {"rate": 10.0, "on": True}}})
             self.assertFalse(data["hasLogo"])
             self.assertEqual(get("/loja/joao/logo.png")[0], 404)
             for word in SENSITIVE:

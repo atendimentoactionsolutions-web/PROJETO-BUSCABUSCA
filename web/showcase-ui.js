@@ -1,7 +1,7 @@
 // Loja física: cartão do produto (preço final) + simulação de pagamento no cartão.
 // Usado no login do lojista (modo "Loja física") e no link público.
 import { money, swatch } from './catalog.js';
-import { sanitizeFees, cardTotal, MAX_INSTALLMENTS } from './store-pricing.js';
+import { activeFees, cardTotal, MAX_INSTALLMENTS } from './store-pricing.js';
 
 export function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -25,13 +25,13 @@ function cardIcon() {
 
 // Tabela de pagamento: à vista, débito e crédito 1x..12x (somente as formas configuradas).
 export function paymentOptions(price, fees) {
-  const clean = sanitizeFees(fees);
+  const clean = activeFees(fees);
   const rows = [{ label: 'À vista', detail: 'Pix ou dinheiro', total: price }];
-  if (clean.debit !== null) rows.push({ label: 'Débito', detail: '', total: cardTotal(price, clean.debit) });
+  if (clean.debit) rows.push({ label: 'Débito', detail: '', total: cardTotal(price, clean.debit.rate) });
   for (let n = 1; n <= MAX_INSTALLMENTS; n++) {
-    const rate = clean.credit[String(n)];
-    if (rate === undefined) continue;
-    const total = cardTotal(price, rate);
+    const entry = clean.credit[String(n)];
+    if (!entry) continue;
+    const total = cardTotal(price, entry.rate);
     rows.push({ label: n === 1 ? 'Crédito 1x' : `${n}x`, n, each: Math.round((total / n) * 100) / 100, total });
   }
   return rows;

@@ -699,7 +699,7 @@ def sanitize_store_rules(rules):
 
 
 STORE_MAX_FEE_PERCENT = 30
-STORE_MAX_INSTALLMENTS = 12
+STORE_MAX_INSTALLMENTS = 21
 
 
 def _fee_rate(value):
@@ -714,16 +714,36 @@ def _fee_rate(value):
     return round(rate, 2)
 
 
+def _fee_entry(value):
+    if isinstance(value, dict):
+        rate = _fee_rate(value.get("rate"))
+        return None if rate is None else {"rate": rate, "on": value.get("on") is not False}
+    rate = _fee_rate(value)
+    return None if rate is None else {"rate": rate, "on": True}
+
+
 def sanitize_store_fees(fees):
-    """Taxas da maquininha (%): débito e crédito 1x..12x. Mesmos limites de web/store-pricing.js."""
+    """Taxas da maquininha (%): débito e crédito 1x..21x, cada uma com liga/desliga.
+
+    Mesmo formato de web/store-pricing.js; aceita o formato antigo (número = ativo).
+    Desligar mantém a taxa guardada."""
     src = fees if isinstance(fees, dict) else {}
     credit_src = src.get("credit") if isinstance(src.get("credit"), dict) else {}
-    out = {"debit": _fee_rate(src.get("debit")), "credit": {}}
+    out = {"debit": _fee_entry(src.get("debit")), "credit": {}}
     for n in range(1, STORE_MAX_INSTALLMENTS + 1):
-        rate = _fee_rate(credit_src.get(str(n), credit_src.get(n)))
-        if rate is not None:
-            out["credit"][str(n)] = rate
+        entry = _fee_entry(credit_src.get(str(n), credit_src.get(n)))
+        if entry is not None:
+            out["credit"][str(n)] = entry
     return out
+
+
+def active_store_fees(fees):
+    """Somente as formas de pagamento ligadas (o que o link público pode ver)."""
+    clean = sanitize_store_fees(fees)
+    return {
+        "debit": clean["debit"] if clean["debit"] and clean["debit"]["on"] else None,
+        "credit": {n: e for n, e in clean["credit"].items() if e["on"]},
+    }
 
 
 def normalize_store_slug(value):

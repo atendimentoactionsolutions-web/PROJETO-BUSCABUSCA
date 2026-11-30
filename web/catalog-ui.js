@@ -1,5 +1,5 @@
 import { CATEGORIES, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
-import { showcaseGroups, sanitizeRules, sanitizeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
+import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
 import { showcaseCard } from './showcase-ui.js';
 
 const $ = id => document.getElementById(id);
@@ -345,40 +345,51 @@ function updatePublicLink() {
   $('slugPrefix').textContent = `${location.host}/loja/`;
   return url;
 }
-function feeInput(label, value) {
-  const field = element('label', 'fee-field');
+function feeInput(label, entry) {
+  const row = element('div', 'fee-field');
+  const toggle = element('label', 'toggle');
+  const check = element('input');
+  check.type = 'checkbox';
+  check.checked = Boolean(entry && entry.on);
+  check.setAttribute('aria-label', `Ativar ${label}`);
+  toggle.append(check, element('span', 'toggle-track'));
   const input = element('input');
   input.type = 'number'; input.min = '0'; input.max = '30'; input.step = '0.01'; input.inputMode = 'decimal';
-  input.placeholder = '—';
-  input.value = value === null || value === undefined ? '' : String(value);
+  input.placeholder = '0,00';
+  input.value = entry ? String(entry.rate) : '';
   input.setAttribute('aria-label', `Taxa ${label} em %`);
+  const sync = () => { row.classList.toggle('off', !check.checked); input.disabled = !check.checked; };
+  check.addEventListener('change', () => { sync(); if (check.checked && !input.value) input.focus(); updateFeePreview(); });
   input.addEventListener('input', updateFeePreview);
-  field.append(element('span', '', label), input, element('span', 'fee-unit', '%'));
-  field.input = input;
-  return field;
-}
-function readFees() {
-  const read = (field, label) => {
-    const raw = field.input.value.trim().replace(',', '.');
-    if (!raw) return null;
+  row.append(toggle, element('span', 'fee-label', label), input, element('span', 'fee-unit', '%'));
+  sync();
+  row.read = () => {
+    const raw = input.value.trim().replace(',', '.');
+    if (!raw) {
+      if (check.checked) throw new Error(`Informe a taxa de ${label} ou desative.`);
+      return null;
+    }
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0 || n > 30) throw new Error(`Taxa inválida em ${label} (use de 0 a 30%).`);
-    return n;
+    return { rate: n, on: check.checked };
   };
-  const fees = { debit: read(marginEditors.fees.debit, 'Débito'), credit: {} };
-  marginEditors.fees.credit.forEach((field, i) => { const v = read(field, `${i + 1}x`); if (v !== null) fees.credit[String(i + 1)] = v; });
+  return row;
+}
+function readFees() {
+  const fees = { debit: marginEditors.fees.debit.read(), credit: {} };
+  marginEditors.fees.credit.forEach((field, i) => { const v = field.read(); if (v) fees.credit[String(i + 1)] = v; });
   return fees;
 }
 function updateFeePreview() {
   const out = $('feePreview');
   if (!out || !marginEditors?.fees) return;
   try {
-    const fees = readFees();
+    const fees = activeFees(readFees());
     const best = bestInstallment(1000, fees);
     const parts = [];
-    if (fees.debit !== null) parts.push(`débito ${money(1000 / (1 - fees.debit / 100))}`);
+    if (fees.debit) parts.push(`débito ${money(Math.round(1000 / (1 - fees.debit.rate / 100) * 100) / 100)}`);
     if (best) parts.push(`${best.n}x de ${money(best.each)} (total ${money(best.total)})`);
-    out.textContent = parts.length ? `Exemplo para um produto de R$ 1.000 à vista: ${parts.join(' · ')}.` : 'Sem taxas: a vitrine mostra só o preço à vista.';
+    out.textContent = parts.length ? `Exemplo para um produto de R$ 1.000 à vista: ${parts.join(' · ')}.` : 'Nenhuma forma no cartão ativa: a simulação mostra só o preço à vista.';
   } catch (error) { out.textContent = error.message; }
 }
 
@@ -403,7 +414,7 @@ function openMargins() {
   const fees = sanitizeFees(settings.fees);
   marginEditors.fees = {
     debit: feeInput('Débito', fees.debit),
-    credit: Array.from({ length: MAX_INSTALLMENTS }, (_, i) => feeInput(`Crédito ${i + 1}x`, fees.credit[String(i + 1)])),
+    credit: Array.from({ length: MAX_INSTALLMENTS }, (_, i) => feeInput(i === 0 ? 'Crédito 1x' : `${i + 1}x`, fees.credit[String(i + 1)])),
   };
   $('feeRules').replaceChildren(marginEditors.fees.debit, ...marginEditors.fees.credit);
   updateFeePreview();

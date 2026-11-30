@@ -41,7 +41,7 @@ test('card fees are passed on: retailer receives the cash price',async()=>{
   assert.equal(cardTotal(1000,5),1052.63);
   assert.deepEqual(bestInstallment(1000,{credit:{1:3,6:8,12:15}}),{n:12,total:1176.47,each:98.04});
   assert.equal(bestInstallment(1000,{debit:1}),null);
-  assert.deepEqual(sanitizeFees({debit:-1,credit:{0:2,3:31,4:4}}),{debit:null,credit:{4:4}});
+  assert.deepEqual(sanitizeFees({debit:-1,credit:{0:2,3:31,4:4,21:{rate:20,on:false},22:3}}),{debit:null,credit:{4:{rate:4,on:true},21:{rate:20,on:false}}});
 });
 test('payment simulation lists cash, debit and configured credit installments with the fee passed on',async()=>{
   globalThis.document ??= undefined;
@@ -53,4 +53,14 @@ test('payment simulation lists cash, debit and configured credit installments wi
   assert.equal(rows[3].total,5882.35);
   assert.equal(rows[3].each,490.2);
   assert.equal(paymentOptions(5000,null).length,1);
+});
+test('switched-off payment methods keep their fee but are not offered',async()=>{
+  const {bestInstallment,activeFees}=await import('../web/store-pricing.js');
+  const {paymentOptions}=await import('../web/showcase-ui.js');
+  const fees={debit:{rate:1.2,on:false},credit:{1:{rate:3,on:true},18:{rate:18,on:true},21:{rate:21,on:false}}};
+  assert.deepEqual(bestInstallment(1000,fees),{n:18,total:1219.51,each:67.75});
+  assert.deepEqual(paymentOptions(1000,fees).map(r=>r.label),['À vista','Crédito 1x','18x']);
+  assert.equal(activeFees(fees).debit,null);
+  fees.credit[21].on=true;
+  assert.equal(bestInstallment(1000,fees).n,21);
 });

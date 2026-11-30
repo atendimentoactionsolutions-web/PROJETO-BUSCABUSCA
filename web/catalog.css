@@ -468,7 +468,9 @@ body.showcase-mode .section-title::after { content: " · Loja física"; color: v
 .cost-note { display: block; font-size: 10.5px; color: var(--muted); text-align: right; margin-top: 1px; }
 .showcase-card .variant-row { cursor: default; }
 .margins-dialog { width: min(640px, calc(100% - 24px)); }
-.margins-form { display: grid; gap: 18px; padding-top: 16px; }
+.margins-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 16px; }
+.margins-form > *, .margins-block .field, .slug-field input { min-width: 0; }
+.margins-dialog { overflow-x: hidden; }
 .margins-block h3 { font-size: 14px; margin: 0 0 4px; }
 .margins-block .hint { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
 .margins-block .field { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: #374151; margin-bottom: 10px; }
@@ -496,11 +498,21 @@ body.showcase-mode .section-title::after { content: " · Loja física"; color: v
 .primary-btn { font-size: 13px; font-weight: 700; padding: 9px 16px; border-radius: 8px; border: 0; background: var(--green); color: #fff; }
 .public-store .brand-name { font-size: 17px; }
 .card-note { display: block; font-size: 11px; color: #047857; font-weight: 600; text-align: right; margin-top: 1px; }
-.fee-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.fee-field { display: flex; align-items: center; gap: 6px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: #fff; }
-.fee-field span:first-child { flex: 1; color: #374151; }
-.fee-field input { width: 58px; border: 0; text-align: right; padding: 4px 2px; font-variant-numeric: tabular-nums; }
+.fee-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 196px), 1fr)); gap: 8px; }
+.fee-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fee-field { display: flex; align-items: center; gap: 8px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: #fff; min-height: 44px; }
+.fee-field.off { background: #f9fafb; }
+.fee-field.off .fee-label, .fee-field.off input, .fee-field.off .fee-unit { color: #9ca3af; }
+.fee-label { flex: 1; color: #374151; font-weight: 600; }
+.fee-field input[type=number] { width: 64px; border: 0; text-align: right; padding: 4px 2px; font-variant-numeric: tabular-nums; background: transparent; }
 .fee-unit { color: var(--muted); }
+.toggle { position: relative; display: inline-flex; width: 36px; height: 20px; flex: none; cursor: pointer; }
+.toggle input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.toggle-track { width: 100%; height: 100%; border-radius: 999px; background: #d1d5db; transition: background .15s; position: relative; }
+.toggle-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.toggle input:checked + .toggle-track { background: var(--green); }
+.toggle input:checked + .toggle-track::after { transform: translateX(16px); }
+.toggle input:focus-visible + .toggle-track { outline: 2px solid var(--green); outline-offset: 2px; }
 #feePreview { margin-top: 8px; color: #374151; }
 @media (max-width: 640px) {
   .topbar-actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
@@ -539,3 +551,16 @@ body.store-brand .brand > svg, body.store-brand .brand > .brand-name:not(.store-
 .payment-label span, .payment-value span { font-size: 11.5px; color: var(--muted); }
 .payment-value { display: grid; justify-items: end; gap: 1px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .payment-row.cash .payment-value strong { color: #047857; font-size: 16px; }
+
+/* Celular: topo em duas linhas (marca + ações), sem quebrar o nome */
+@media (max-width: 640px) {
+  .topbar { height: auto; min-height: 54px; flex-wrap: wrap; gap: 8px; padding: 10px 16px; }
+  .brand-name { white-space: nowrap; }
+  .topbar-actions { width: 100%; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
+  .topbar-actions .user-pill { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-actions .topbar-logout { margin-left: auto; }
+  .margins-dialog .modal-body, .payment-dialog .modal-body { padding-left: 16px; padding-right: 16px; }
+  .margins-dialog .modal-header, .payment-dialog .modal-header { padding-left: 16px; padding-right: 16px; }
+  .payment-row.cash { margin: 0 -16px; padding: 11px 16px; }
+  .margins-dialog { width: calc(100% - 16px); }
+}
