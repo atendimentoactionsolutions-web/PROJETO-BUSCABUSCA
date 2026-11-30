@@ -54,8 +54,10 @@ export function getDfuDelta(product, category = null) {
   if (cat === 'accessories' || /\b(teclado|keyboard|magic\s*mouse|magic\s*trackpad|trackpad|pencil|airtag|fonte|carregador|cabo|magsafe|adapter|adaptador|folio|capa)\b/.test(m)) return 0;
   if (cat === 'seminovos' || cat === 'cpo') return 0;
 
-  // 1. iPhones (Novos / Lacrados): + R$ 100,00
-  if (cat === 'iphone' || /\biphone\b/.test(m)) return 100;
+  // 1. iPhones (Novos / Lacrados): + R$ 200,00 no iPhone Duo; + R$ 100,00 nos demais
+  if (cat === 'iphone' || /\biphone\b/.test(m)) {
+    return /\b(?:duo|dou|fold)\b/.test(m) ? 200 : 100;
+  }
 
   // 2. MacBooks & Macs (Novos / Lacrados): + R$ 200,00
   if (cat === 'mac' || cat === 'imac' || /\b(macbook|imac|mac\s*(?:mini|studio|pro))\b/.test(m)) return 200;

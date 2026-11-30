@@ -493,3 +493,13 @@ test('iPhones Seminovos allow strictly iPhone 13 through iPhone 17 Pro Max', asy
   assert.deepEqual(semiModels, ['iPhone 13', 'iPhone 17 Pro Max']);
   assert.deepEqual(newModels, ['iPhone 18 Pro Max']);
 });
+
+test('iPhone Duo DFU markup is 200 instead of 100', async () => {
+  const { getDfuDelta, effectivePrice } = await import('../web/catalog.js');
+  const duo = { ...base, modelo: 'IPHONE DUO', capacidade: '512GB', cor: 'BRANCO', condicao: 'Novo / Lacrado', preco: 15600 };
+  const p18 = { ...base, modelo: 'IPHONE 18 PRO MAX', capacidade: '256GB', cor: 'PRETO', condicao: 'Novo / Lacrado', preco: 8500 };
+  assert.equal(getDfuDelta(duo, 'iphone'), 200);
+  assert.equal(effectivePrice(duo, 'iphone'), 15800);
+  assert.equal(getDfuDelta(p18, 'iphone'), 100);
+  assert.equal(effectivePrice(p18, 'iphone'), 8600);
+});

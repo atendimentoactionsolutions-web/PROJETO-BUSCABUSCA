@@ -223,6 +223,7 @@ class CatalogTests(unittest.TestCase):
         today = painel.get_today_str()
         seed = [
             dict(modelo='IPHONE 17 PRO MAX', categoria='iPhones', capacidade='256GB', cor='LARANJA', preco=7500, condicao='Novo / Lacrado', fornecedor='Fornecedor A', telefone='11999990001', data=today, hora='10:00:00'),
+            dict(modelo='IPHONE DUO', categoria='iPhones', capacidade='512GB', cor='BRANCO', preco=15600, condicao='Novo / Lacrado', fornecedor='Fornecedor A', telefone='11999990001', data=today, hora='10:00:00'),
             dict(modelo='MACBOOK AIR M5 13"', categoria='MacBook & iMac', capacidade='16/512GB', cor='MEIA-NOITE', preco=8000, condicao='Novo / Lacrado', fornecedor='Fornecedor B', telefone='5511999990002', data=today, hora='10:05:00'),
             dict(modelo='IPAD 11 A16 WI-FI', categoria='iPad', capacidade='128GB', cor='AZUL', preco=3000, condicao='Novo / Lacrado', fornecedor='Fornecedor B', telefone='5511999990002', data=today, hora='10:05:00'),
             dict(modelo='APPLE WATCH S12 46MM GPS', categoria='Apple Watch', capacidade='46MM', cor='PRETO', preco=3000, condicao='Novo / Lacrado', fornecedor='Fornecedor C', telefone='11999990003', data=today, hora='10:10:00'),
@@ -234,10 +235,11 @@ class CatalogTests(unittest.TestCase):
             feed = painel.build_api_v1_feed()
             sups = painel.build_api_v1_suppliers()
         self.assertTrue(feed['ok'] and feed['dfuActive'] and feed['appleOnly'])
-        self.assertEqual(feed['totalOffers'], 6)
+        self.assertEqual(feed['totalOffers'], 7)
         self.assertEqual(sups['totalActiveToday'], 4)
         by_mod = {o['modelo']: o for o in feed['offers']}
         self.assertEqual((by_mod['IPHONE 17 PRO MAX']['precoBase'], by_mod['IPHONE 17 PRO MAX']['dfu'], by_mod['IPHONE 17 PRO MAX']['preco'], by_mod['IPHONE 17 PRO MAX']['vitrineCategory']), (7500.0, 100, 7600.0, 'IPH'))
+        self.assertEqual((by_mod['IPHONE DUO']['precoBase'], by_mod['IPHONE DUO']['dfu'], by_mod['IPHONE DUO']['preco'], by_mod['IPHONE DUO']['vitrineCategory']), (15600.0, 200, 15800.0, 'IPH'))
         self.assertEqual(by_mod['IPHONE 17 PRO MAX']['telefone'], '5511999990001')
         self.assertEqual((by_mod['MACBOOK AIR M5 13"']['dfu'], by_mod['MACBOOK AIR M5 13"']['preco'], by_mod['MACBOOK AIR M5 13"']['vitrineCategory']), (200, 8200.0, 'MCB'))
         self.assertEqual((by_mod['IPAD 11 A16 WI-FI']['dfu'], by_mod['IPAD 11 A16 WI-FI']['preco'], by_mod['IPAD 11 A16 WI-FI']['vitrineCategory']), (50, 3050.0, 'IPAD'))

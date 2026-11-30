@@ -71,13 +71,14 @@ class AccessControlTests(unittest.TestCase):
         # Pricing: ONLY admin recebe DFU; cledson e joao recebem preço puro
         sample = [
             {"modelo": "IPHONE 17 PRO MAX", "categoria": "iPhones", "condicao": "Novo / Lacrado", "preco": 7500},
+            {"modelo": "IPHONE DUO", "categoria": "iPhones", "condicao": "Novo / Lacrado", "preco": 14500},
             {"modelo": "MACBOOK AIR M5 13\"", "categoria": "MacBook & iMac", "condicao": "Novo / Lacrado", "preco": 8000},
             {"modelo": "IPHONE 15", "categoria": "iPhones", "condicao": "Seminovo", "preco": 2500},
         ]
         p_admin = access_control.apply_user_pricing(sample, True, compute_dfu_delta)
         p_cledson = access_control.apply_user_pricing(sample, False, compute_dfu_delta)
-        self.assertEqual([x["preco"] for x in p_admin], [7600.0, 8200.0, 2500.0])
-        self.assertEqual([x["preco"] for x in p_cledson], [7500, 8000, 2500])
+        self.assertEqual([x["preco"] for x in p_admin], [7600.0, 14700.0, 8200.0, 2500.0])
+        self.assertEqual([x["preco"] for x in p_cledson], [7500, 14500, 8000, 2500])
 
     def test_pause_password_change_expiry_and_delete(self):
         access_control.create_account("maria", "senha1", name="Maria", expires_at="2099-12-31")

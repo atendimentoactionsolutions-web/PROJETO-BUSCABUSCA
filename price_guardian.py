@@ -1231,7 +1231,8 @@ def run_guardian_sweep(rows, offer_key_fn=None, log_anomalies=True):
 def compute_dfu_delta(product):
     """
     Regras oficiais de DFU (Ajuste Global de Custo Base):
-    - iPhones (Novos / Lacrados): +R$ 100
+    - iPhone Duo (Novo / Lacrado): +R$ 200
+    - Demais iPhones (Novos / Lacrados): +R$ 100
     - MacBooks & Macs / iMac (Novos / Lacrados): +R$ 200
     - iPads (Novos / Lacrados): +R$ 50
     - Apple Watch (Novos / Lacrados): +R$ 100
@@ -1259,6 +1260,8 @@ def compute_dfu_delta(product):
     if "WATCH" in model or "WATCH" in cat:
         return 100
     if "IPHONE" in model or "IPHONE" in cat:
+        if re.search(r"\b(?:DUO|DOU|FOLD)\b", model):
+            return 200
         return 100
     return 0
 
