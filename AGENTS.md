@@ -82,6 +82,8 @@ Este arquivo é carregado automaticamente em **todas as sessões** e auditorias 
 24. **Pendências visíveis (30/11/2026):** o Monitor de Inclusão mostra os motivos das fontes que aguardam revisão (`reviewPendingReasons`: linha com preço não lida, imagem ilegível, preços divergentes etc.), contando cada mensagem uma vez por motivo.
 25. **Testes isolados do runtime (30/11/2026):** testes importam `tests/_runtime_isolation.py` antes de `painel`/`price_guardian`; `BUSCABUSCA_ANOMALY_LOG_FILE` redireciona o log de anomalias. Testes nunca podem gravar em `anomalias_detectadas.json` real.
 
+26. **Releitura de variantes (30/11/2026):** preservar a linha de preço compartilhado em todas as cores seguintes e a ordem original quando a bateria vem depois do preço. Reconhecer linhas de cores com qualificadores `TITÂNIO`/`TITANIUM` sem atravessar outro produto. `AirTag d 4-700` significa pack de quatro por R$ 700; o guardião rejeita registros antigos como uma unidade. Cabeçalhos de seminovos não retroagem para produtos anteriores. Reprocessamento usa mensagens originais vigentes e todos os bloqueios de validação/quarentena.
+
 ---
 
 ## 5. Checklist de Auditoria Diária Obrigatória

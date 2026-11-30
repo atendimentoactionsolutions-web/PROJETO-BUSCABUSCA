@@ -16,7 +16,7 @@ import time
 import unicodedata
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ANOMALY_LOG_FILE = os.path.join(BASE_DIR, "anomalias_detectadas.json")
+ANOMALY_LOG_FILE = os.environ.get("BUSCABUSCA_ANOMALY_LOG_FILE", os.path.join(BASE_DIR, "anomalias_detectadas.json"))
 
 def _is_seminovo_condition(cond, cat=""):
     c = f"{cond} {cat}".lower()
@@ -727,8 +727,9 @@ def _check_completeness(product, raw_model):
             return False, "ACESSORIO_COM_ARMAZENAMENTO"
     if "AIRTAG" in u_model:
         detail = source.rsplit(") - ", 1)[-1]
-        pack = re.search(r"\b([14])\s*PACK\b", detail, re.I)
-        if pack and f"{pack[1]} PACK" not in u_model and not (pack[1] == "1" and u_model == "AIRTAG 2"):
+        pack = re.search(r"\b([14])\s*PACK\b|\bAIRTAG\s+D(?:E)?\s*([14])\b", detail, re.I)
+        pack_size = next((value for value in pack.groups() if value), None) if pack else None
+        if pack_size and f"{pack_size} PACK" not in u_model and not (pack_size == "1" and u_model == "AIRTAG 2"):
             return False, "QUANTIDADE_AIRTAG_CONFLITANTE"
         colors = {_COMMON_COLOR_MAP.get(word, word.upper()) for word in re.findall(
             r"\b(?:branco|white|preto|black|azul|blue|verde|green|rosa|pink|roxo|purple|amarelo|yellow|vermelho|red|laranja|orange)\b",

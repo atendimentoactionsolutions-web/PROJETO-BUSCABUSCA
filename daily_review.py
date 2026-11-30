@@ -258,7 +258,9 @@ def _is_color_line(text):
     if u in COLOR_ALIASES:
         return True
     parts = [p for p in re.split(r"[\s/,|]+", u) if p]
-    return bool(parts) and all(p in COLOR_ALIASES for p in parts)
+    return bool(parts) and extract_color(u) != "-" and all(
+        p in COLOR_ALIASES or p in {"TITÂNIO", "TITANIO", "TITANIUM", "PROFUNDO"}
+        for p in parts)
 
 
 def priced_variant(line):

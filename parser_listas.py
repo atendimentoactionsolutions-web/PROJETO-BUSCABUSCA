@@ -822,7 +822,7 @@ def canonicalize_apple_model(model_name, full_line=""):
                 return "APPLE PENCIL 1"
         if "AIRTAG" in acc:
             is_gen2 = bool(re.search(r"\b(?:2\s*G(?:ERACAO|ER)?|GEN\s*2)\b|^AIRTAG\s+2\b", acc))
-            is_4p = bool(re.search(r"\b4\s*PACK\b|\b4PACK\b|\bCOM\s*4\b|\bPACK\s*COM\s*4\b", acc))
+            is_4p = bool(re.search(r"\b4\s*PACK\b|\b4PACK\b|\bCOM\s*4\b|\bPACK\s*COM\s*4\b|\bAIRTAG\s+D(?:E)?\s*4\b", acc))
             if is_gen2 and is_4p:
                 return "AIRTAG 2 GERACAO 4 PACK"
             if is_4p:
@@ -1269,7 +1269,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
         return "IPHONE" in mu
 
     # Se a mensagem inteira é sobre Seminovo (e não é uma lista mista com seção "LACRADOS")
-    section_seminovo = bool(has_explicit_seminovo and not has_explicit_novo)
+    section_seminovo = False  # A seção só vale depois do seu cabeçalho original.
 
     from collections import defaultdict
     import color_guardian
@@ -1341,6 +1341,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 if cap_spec != "-" and current_header_capacity == "-":
                     current_header_capacity = cap_spec
                 header_condition = explicit_condition
+                evidence_lines.extend(pending_placeholder_lines)
+                pending_placeholder_lines = []
                 evidence_lines.append(line)
             else:
                 section_condition = explicit_condition
@@ -1439,6 +1441,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                                 extra_row["linhaOriginal"] = f"{base['linhaOriginal']} ({extra_c})"
                                 extra_row["contextoOriginal"] = ctx_with_color
                                 parsed_products.append(extra_row)
+                    evidence_lines = evidence_lines + pending_placeholder_lines
                     header_placeholder_indices = []
                     pending_placeholder_lines = []
                     header_placeholder_idx = None

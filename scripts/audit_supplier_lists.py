@@ -28,7 +28,7 @@ def audit(root):
     stats, reasons = Counter(), Counter()
     details, latest, unknown = [], {}, []
     # OCR já arquivado: não chamar IA nem fabricar transcrições na auditoria.
-    def cached_image(db, day, key, encoded):
+    def cached_image(db, day, key, encoded, msg_timestamp=None):
         row = db.execute('SELECT texto FROM transcricoes WHERE dia=? AND chave=?', (day, key)).fetchone()
         return row[0] if row else ''
     with daily_review.database(root) as db, patch.object(daily_review, 'image_text', cached_image):
