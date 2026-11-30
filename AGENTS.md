@@ -100,6 +100,13 @@ Este arquivo é carregado automaticamente em **todas as sessões** e auditorias 
     - **Proibido apagar/resetar margens e taxas em deploy**: elas vivem só em `/var/lib/ofornecedor-db/accounts.db`.
     - A vitrine pública **nunca** pode expor custo, fornecedor, telefone, origem ou linha original; só funciona com link ativo e conta ativa e não vencida. `scripts/deploy-vps.sh` precisa copiar `scripts/showcase.mjs`.
 
+29. **Tabela de margens e taxas do `admin` (30/11/2026)** — `scripts/configurar_admin_loja.py` (reaplicável; mantém nome/link/logo):
+    - Margens **fixas em R$**, uma só por produto, prioridade: exceção do modelo > **seminovo (R$ 600)** > regras por nome em ordem (`iphone duo` 2300, `iphone 18` 1300, `macbook max` 2500, `macbook air` 1000, `macbook pro` 1300, `folio` 400, `pencil` 200, `airtag 4` 350, `airtag` 100, `magic keyboard`/`smart keyboard` 400, `magic mouse` 430, `apple tv` 500, `ipad pro`/`ipad air` 750, `watch ultra`/`s12` 800) > categoria (iPhone 750, Mac 1300, iMac 1500, iPad 500, Watch 500, AirPods 400, Acessórios 100) > padrão R$ 500. Regras de acessório ficam **antes** das de iPad (ex.: “Smart Folio iPad Air” = 400).
+    - Seminovo usa preço de referência `trimmed` (1 oferta; 2 = média; 3 = a do meio; 4+ = sem a mais barata e a mais cara; reais inteiros). Novo usa o menor preço.
+    - Preço à vista = preço do catálogo do usuário (já com DFU do admin) + margem; nunca somar DFU de novo.
+    - Taxas = 2,69% + adicional (1x 5,74% … 18x 16,19%), totais da operação; 1x maior que 2x–4x é proposital. Cartão: `saldo ÷ (1 − taxa)`, parcela = total ÷ n, sem ajuste de centavos.
+    - Simulador (`web/messages.js`): soma preço × quantidade, desconto R$/% (≤100%), abate entrada PIX e troca (saldo nunca negativo), parcela só o saldo; mensagem e rodapés no modelo combinado. Card e lista de preço: formato com `-----------------` por seção e frases de pagamento; lista de custo sem rodapé comercial. Nada mostra custo, margem, DFU ou taxa.
+
 ---
 
 ## 5. Checklist de Auditoria Diária Obrigatória

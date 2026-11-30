@@ -654,6 +654,7 @@ STORE_CATEGORY_IDS = ("iphone", "seminovos", "mac", "ipad", "watch", "airpods", 
 STORE_MAX_PERCENT = 1000
 STORE_MAX_FIXED = 1000000
 STORE_MAX_MODEL_RULES = 500
+STORE_MAX_PATTERN_RULES = 100
 STORE_SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$")
 
 
@@ -683,7 +684,11 @@ def _store_model_key(model):
 
 def sanitize_store_rules(rules):
     src = rules if isinstance(rules, dict) else {}
-    out = {"default": _store_rule(src.get("default")) or {"type": "percent", "value": 0}, "categories": {}, "models": {}}
+    out = {
+        "default": _store_rule(src.get("default")) or {"type": "percent", "value": 0},
+        "categories": {}, "models": {}, "patterns": [],
+        "seminovoReference": src.get("seminovoReference") if src.get("seminovoReference") in ("min", "trimmed") else "min",
+    }
     cats = src.get("categories") if isinstance(src.get("categories"), dict) else {}
     for cid in STORE_CATEGORY_IDS:
         rule = _store_rule(cats.get(cid))
@@ -695,6 +700,14 @@ def sanitize_store_rules(rules):
         rule = _store_rule(value)
         if k and rule:
             out["models"][k] = rule
+    patterns = src.get("patterns") if isinstance(src.get("patterns"), list) else []
+    for item in patterns[:STORE_MAX_PATTERN_RULES]:
+        if not isinstance(item, dict):
+            continue
+        terms = _store_model_key(item.get("match")).split()[:6]
+        rule = _store_rule(item)
+        if terms and rule:
+            out["patterns"].append({"match": " ".join(terms)[:80], **rule})
     return out
 
 

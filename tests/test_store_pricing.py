@@ -58,6 +58,18 @@ class StorePricingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             access_control.save_store_settings("maria", {"slug": "", "publicEnabled": True})
 
+    def test_name_rules_and_seminovo_reference_are_saved_in_order(self):
+        saved = access_control.save_store_settings("joao", {"rules": {
+            "patterns": [{"match": "iPhone 18", "type": "fixed", "value": 1300},
+                         {"match": "macbook  MAX", "type": "fixed", "value": 2500},
+                         {"match": "", "type": "fixed", "value": 9}, {"match": "x", "type": "fixed", "value": -1}],
+            "seminovoReference": "trimmed"}})
+        self.assertEqual(saved["rules"]["patterns"], [
+            {"match": "iphone 18", "type": "fixed", "value": 1300.0},
+            {"match": "macbook max", "type": "fixed", "value": 2500.0}])
+        self.assertEqual(saved["rules"]["seminovoReference"], "trimmed")
+        self.assertEqual(access_control.save_store_settings("joao", {"rules": {"seminovoReference": "x"}})["rules"]["seminovoReference"], "min")
+
     def test_store_settings_survive_restart_and_are_removed_with_account(self):
         access_control.save_store_settings("joao", {"storeName": "João", "slug": "joao", "rules": {"default": {"type": "percent", "value": 12}}})
         access_control.init_db()

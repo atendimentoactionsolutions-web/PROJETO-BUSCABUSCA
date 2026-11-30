@@ -18,6 +18,7 @@ os.environ["OFORNECEDOR_DB_DIR"] = os.path.join(TMP, "contas")
 os.environ["BUSCABUSCA_ANOMALY_LOG_FILE"] = os.path.join(TMP, "anomalias.json")
 os.environ["BUSCABUSCA_PAUSED"] = "1"
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 os.chdir(ROOT)
 
 import access_control  # noqa: E402
@@ -50,11 +51,9 @@ painel.save_produtos(rows)
 
 access_control.init_db()
 access_control.create_account("demo", "demo123", name="Loja Demo", expires_at="2099-12-31")
-access_control.save_store_settings("demo", {
-    "storeName": "Loja Demo", "slug": "loja-demo", "publicEnabled": True,
-    "rules": {"default": {"type": "percent", "value": 10}, "categories": {"iphone": {"type": "fixed", "value": 400}}},
-    "fees": {"debit": 1.2, "credit": {"1": 3.5, "6": 9.8, "10": 12.9, "12": 14.9, "18": {"rate": 19.9, "on": False}, "21": 22.9}},
-})
+import configurar_admin_loja  # noqa: E402  (mesmas margens e taxas do admin)
+access_control.save_store_settings("demo", {"storeName": "Loja Demo", "slug": "loja-demo", "publicEnabled": True})
+configurar_admin_loja.apply("demo")
 
 port = int(os.environ.get("PREVIA_PORTA", "3055"))
 server = ThreadingHTTPServer(("127.0.0.1", port), painel.PanelHandler)

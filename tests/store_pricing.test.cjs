@@ -17,7 +17,7 @@ test('percent and fixed margins without commercial rounding',async()=>{
 test('invalid or negative rules fall back to safe defaults',async()=>{
   const {sanitizeRules}=await import('../web/store-pricing.js');
   const r=sanitizeRules({default:{type:'percent',value:-3},categories:{iphone:{type:'x',value:2},mac:{type:'fixed',value:200}},models:{'  IPHONE   16 ':{type:'fixed',value:'150'}}});
-  assert.deepEqual(r,{default:{type:'percent',value:0},categories:{mac:{type:'fixed',value:200}},models:{'iphone 16':{type:'fixed',value:150}}});
+  assert.deepEqual(r,{default:{type:'percent',value:0},categories:{mac:{type:'fixed',value:200}},models:{'iphone 16':{type:'fixed',value:150}},patterns:[],seminovoReference:'min'});
 });
 test('public showcase groups carry final prices only, without offers, costs or suppliers',async()=>{
   const {groupProducts}=await import('../web/catalog.js');
@@ -63,4 +63,54 @@ test('switched-off payment methods keep their fee but are not offered',async()=>
   assert.equal(activeFees(fees).debit,null);
   fees.credit[21].on=true;
   assert.equal(bestInstallment(1000,fees).n,21);
+});
+test('admin margin table: one margin only, exception > seminovo > name rules > category > default',async()=>{
+  const {ruleFor,sanitizeRules}=await import('../web/store-pricing.js');
+  const fixed=value=>({type:'fixed',value});
+  const R=sanitizeRules({default:fixed(500),
+    categories:{seminovos:fixed(600),iphone:fixed(750),mac:fixed(1300),imac:fixed(1500),ipad:fixed(500),watch:fixed(500),airpods:fixed(400),accessories:fixed(100)},
+    patterns:[{match:'iphone duo',...fixed(2300)},{match:'iphone 18',...fixed(1300)},{match:'macbook max',...fixed(2500)},{match:'macbook air',...fixed(1000)},
+      {match:'folio',...fixed(400)},{match:'pencil',...fixed(200)},{match:'airtag 4',...fixed(350)},{match:'airtag',...fixed(100)},{match:'magic keyboard',...fixed(400)},
+      {match:'smart keyboard',...fixed(400)},{match:'magic mouse',...fixed(430)},{match:'apple tv',...fixed(500)},
+      {match:'ipad pro',...fixed(750)},{match:'ipad air',...fixed(750)},{match:'watch ultra',...fixed(800)},{match:'s12',...fixed(800)}],
+    models:{'MacBook Pro M5 Max 14"':fixed(2500),'iPhone Duo':fixed(2300)}});
+  const m=(model,category)=>ruleFor({model,category},R).value;
+  assert.equal(m('iPhone Duo','iphone'),2300);
+  assert.equal(m('iPhone 18 Pro Max','iphone'),1300);
+  assert.equal(m('iPhone 17 Pro Max','iphone'),750);
+  assert.equal(m('iPhone 17 Pro Max','seminovos'),600);       // seminovo vence a linha
+  assert.equal(m('MacBook Pro M4 Max 16"','mac'),2500);
+  assert.equal(m('MacBook Air M5 13"','mac'),1000);
+  assert.equal(m('Mac Mini M4','mac'),1300);
+  assert.equal(m('iMac M4','imac'),1500);
+  assert.equal(m('iPad Pro M5 11" Wi-Fi','ipad'),750);
+  assert.equal(m('iPad 11 A16 Wi-Fi','ipad'),500);
+  assert.equal(m('Apple Watch Ultra 3','watch'),800);
+  assert.equal(m('Apple Watch S12 GPS','watch'),800);
+  assert.equal(m('Apple Watch SE 3','watch'),500);
+  assert.equal(m('AirPods Pro 3','airpods'),400);
+  assert.equal(m('AirTag (4 Pack)','accessories'),350);
+  assert.equal(m('AirTag','accessories'),100);
+  assert.equal(m('Apple Pencil Pro','accessories'),200);
+  assert.equal(m('Smart Folio iPad Air','accessories'),400);
+  assert.equal(m('Magic Mouse 2 USB-C','accessories'),430);
+  assert.equal(m('Magic Keyboard iPad Pro 13"','accessories'),400);
+  assert.equal(m('Cabo USB-C','accessories'),100);
+  assert.equal(m('Apple TV 4K','cpo'),500);
+  assert.equal(m('Produto qualquer','cpo'),500);
+  assert.equal(m('iPhone 17 Pro Max','cpo'),500);              // "max" sozinho não é MacBook
+});
+test('seminovo reference: 1 offer, mean of 2, middle of 3, trimmed mean of 4+',async()=>{
+  const {seminovoReference,showcaseGroups}=await import('../web/store-pricing.js');
+  const {groupProducts}=await import('../web/catalog.js');
+  assert.equal(seminovoReference([2550]),2550);
+  assert.equal(seminovoReference([2500,2601]),2551);
+  assert.equal(seminovoReference([2700,2500,2600]),2600);
+  assert.equal(seminovoReference([2000,2500,2600,2700,9000]),2600);
+  const s={categoria:'iPhones',capacidade:'128GB',condicao:'Seminovo',modelo:'IPHONE 15',cor:'AZUL'};
+  const g=groupProducts([{...s,preco:2400,fornecedor:'A'},{...s,preco:2500,fornecedor:'B'},{...s,preco:2600,fornecedor:'C'},{...s,preco:3000,fornecedor:'D'}]);
+  const [trimmed]=showcaseGroups(g,{categories:{seminovos:{type:'fixed',value:600}},seminovoReference:'trimmed'});
+  const [lowest]=showcaseGroups(g,{categories:{seminovos:{type:'fixed',value:600}}});
+  assert.equal(trimmed.variants[0].minimum,3150); // média de 2500 e 2600 + 600
+  assert.equal(lowest.variants[0].minimum,3000);  // menor preço + 600
 });

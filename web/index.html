@@ -21,6 +21,7 @@
         <button type="button" class="mode-btn active" data-mode="cost" aria-pressed="true" title="Ver preço de custo dos fornecedores">Custo</button>
         <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false" title="Ver preço final da sua loja física (custo + margem)">Loja física</button>
       </div>
+      <button type="button" class="topbar-btn" id="btnQuote" title="Simulador de parcelamento">Simulador<span class="quote-count" id="quoteCount" hidden></span></button>
       <button type="button" class="topbar-btn" id="btnExport" title="Exportar valores (tudo, categoria ou selecionados)">Exportar</button>
       <button type="button" class="topbar-btn" id="btnRefresh" title="Atualizar cotações agora">Atualizar</button>
       <span class="user-pill" id="userBadge" hidden></span>
@@ -51,6 +52,29 @@
     <button type="button" class="primary-btn" id="selectionExport">Exportar<span class="hide-mobile"> selecionados</span></button>
     <button type="button" class="topbar-btn" id="selectionDone">Concluir</button>
   </div>
+  <dialog id="quoteDialog" class="export-dialog quote-dialog" aria-labelledby="quoteTitle">
+    <div class="modal-header"><div><h2 id="quoteTitle">Simulador de parcelamento</h2><p class="modal-subtitle">Adicione produtos pelo ícone de cartão na Loja física. Entrada e troca não pagam taxa de cartão.</p></div><button class="close-button" data-close="quoteDialog" aria-label="Fechar simulador"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="modal-body export-form">
+      <div id="quoteItems" class="quote-items"></div>
+      <fieldset class="export-block quote-grid">
+        <legend>Ajustes</legend>
+        <label class="quote-field">Desconto<span class="rule-input"><input type="number" id="quoteDiscount" min="0" step="0.01" inputmode="decimal" placeholder="0"><select id="quoteDiscountType" aria-label="Tipo de desconto"><option value="fixed">R$</option><option value="percent">%</option></select></span></label>
+        <label class="quote-field">Entrada em PIX (R$)<input type="number" id="quoteEntry" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+        <label class="switch-row"><span class="toggle"><input type="checkbox" id="quoteTradeOn"><span class="toggle-track"></span></span> Aparelho na troca</label>
+        <div class="quote-trade" id="quoteTrade" hidden>
+          <label class="quote-field">Aparelho<input type="text" id="quoteTradeLabel" maxlength="80" placeholder="Ex.: IPHONE 14 PRO 128GB"></label>
+          <label class="quote-field">Valor avaliado (R$)<input type="number" id="quoteTradeValue" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+        </div>
+      </fieldset>
+      <div class="quote-summary" id="quoteSummary"></div>
+      <div class="quote-options" id="quoteOptions"></div>
+      <div class="export-actions">
+        <span id="quoteStatus" role="status"></span>
+        <button type="button" class="topbar-btn" id="quoteClear">Limpar</button>
+        <button type="button" class="primary-btn" id="quoteCopy">Copiar mensagem</button>
+      </div>
+    </div>
+  </dialog>
   <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportTitle">
     <div class="modal-header"><div><h2 id="exportTitle">Exportar valores</h2><p class="modal-subtitle">Escolha o que enviar e como. Os valores saem exatamente como aparecem no catálogo.</p></div><button class="close-button" data-close="exportDialog" aria-label="Fechar exportação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="modal-body export-form">
@@ -65,7 +89,7 @@
         <legend>Qual preço</legend>
         <label class="choice"><input type="radio" name="exportPrice" value="showcase"> Loja física (preço final)</label>
         <label class="choice"><input type="radio" name="exportPrice" value="cost"> Custo</label>
-        <label class="choice" id="exportCardRow"><input type="checkbox" id="exportCard" checked> Incluir parcelamento no cartão (maior parcela ativa)</label>
+        <label class="choice" id="exportCardRow"><input type="checkbox" id="exportCard"> Incluir a maior parcela ao lado de cada preço</label>
       </fieldset>
       <label class="field export-preview-label">Prévia<textarea id="exportPreview" rows="10" readonly></textarea></label>
       <div class="export-actions">
@@ -108,8 +132,21 @@
         <div id="categoryRules" class="rule-table"></div>
       </section>
       <section class="margins-block">
-        <h3>Por modelo</h3>
-        <p class="hint">Exceções para modelos específicos. Vale para todas as capacidades e cores do modelo.</p>
+        <h3>Regras pelo nome do produto</h3>
+        <p class="hint">Ex.: “iphone 18”, “macbook max”, “ipad pro”. Todas as palavras precisam estar no nome. Vale a primeira regra da lista que combinar (use ↑ ↓ para ordenar). O seminovo usa a margem da categoria Seminovos antes destas regras.</p>
+        <div id="patternRules" class="rule-table"></div>
+        <button type="button" class="topbar-btn" id="addPatternRule">Adicionar regra</button>
+      </section>
+      <section class="margins-block">
+        <h3>Preço de referência do seminovo</h3>
+        <label class="field"><select id="seminovoReference">
+          <option value="min">Menor preço entre os fornecedores</option>
+          <option value="trimmed">Média: 2 ofertas = média · 3 = a do meio · 4+ = sem a mais barata e a mais cara</option>
+        </select></label>
+      </section>
+      <section class="margins-block">
+        <h3>Por modelo (exceções)</h3>
+        <p class="hint">Exceção para um modelo específico: substitui todas as outras regras (inclusive seminovo). Vale para todas as capacidades e cores do modelo.</p>
         <div class="add-model"><select id="modelPicker" aria-label="Escolher modelo"></select><button type="button" class="topbar-btn" id="addModelRule">Adicionar</button></div>
         <div id="modelRules" class="rule-table"></div>
       </section>

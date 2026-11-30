@@ -2,6 +2,7 @@
 // Usado no login do lojista (modo "Loja física") e no link público.
 import { money, swatch } from './catalog.js';
 import { activeFees, cardTotal, MAX_INSTALLMENTS } from './store-pricing.js';
+import { brl } from './messages.js';
 
 export function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -50,7 +51,7 @@ function ensureDialog() {
   return simulationDialog;
 }
 
-export function openPaymentSimulation(group, variant, fees, { emptyHint = '' } = {}) {
+export function openPaymentSimulation(group, variant, fees, { emptyHint = '', actions = [] } = {}) {
   const dialog = ensureDialog();
   const head = element('div', 'modal-header');
   const titles = element('div');
@@ -74,15 +75,25 @@ export function openPaymentSimulation(group, variant, fees, { emptyHint = '' } =
     if (row.detail) left.append(element('span', '', row.detail));
     const right = element('div', 'payment-value');
     if (row.n && row.n > 1) {
-      right.append(element('strong', '', `${row.n}x de ${money(row.each)}`), element('span', '', `total ${money(row.total)}`));
+      right.append(element('strong', '', `${row.n}x de ${brl(row.each)}`), element('span', '', `total ${brl(row.total)}`));
     } else {
-      right.append(element('strong', '', money(row.total)));
+      right.append(element('strong', '', brl(row.total)));
     }
     line.append(left, right);
     table.append(line);
   }
   body.append(table);
   if (rows.length === 1) body.append(element('p', 'modal-explainer', emptyHint || 'Pagamento no cartão sob consulta.'));
+  if (actions.length) {
+    const bar = element('div', 'payment-actions');
+    for (const action of actions) {
+      const button = element('button', action.primary ? 'primary-btn' : 'topbar-btn', action.label);
+      button.type = 'button';
+      button.addEventListener('click', () => action.onClick(dialog, button));
+      bar.append(button);
+    }
+    body.append(bar);
+  }
   dialog.replaceChildren(head, body);
   dialog.showModal();
 }
@@ -100,7 +111,7 @@ export function selectBox(group, variant, selection, row) {
 }
 
 // Cartão do produto: somente nome, armazenamento, cor, valor e o botão de simulação.
-export function showcaseCard(group, { fees = null, emptyHint = '', selection = null } = {}) {
+export function showcaseCard(group, { fees = null, emptyHint = '', selection = null, actionsFor = null } = {}) {
   const article = element('article', 'product-card showcase-card');
   const header = element('div', 'card-head');
   const title = element('h2', 'product-name', String(group.model || '').toUpperCase());
@@ -126,7 +137,7 @@ export function showcaseCard(group, { fees = null, emptyHint = '', selection = n
     button.append(cardIcon());
     button.title = 'Simular pagamento no cartão';
     button.setAttribute('aria-label', `Simular pagamento de ${group.model} ${variant.color}`);
-    button.addEventListener('click', event => { event.stopPropagation(); openPaymentSimulation(group, variant, fees, { emptyHint }); });
+    button.addEventListener('click', event => { event.stopPropagation(); openPaymentSimulation(group, variant, fees, { emptyHint, actions: actionsFor ? actionsFor(group, variant) : [] }); });
     actions.append(pricing, button);
     row.append(color, actions);
     article.append(row);
