@@ -53,3 +53,6 @@ ancoras_mensagens.json
 
 # Cópia local privada de dados da VPS para auditoria
 vps_copia/
+accounts.db*
+*.pem
+*.key

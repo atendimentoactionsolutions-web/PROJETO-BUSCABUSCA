@@ -2,7 +2,33 @@
 set -euo pipefail
 # Run on the VPS with the unpacked release directory as the only argument.
 release="$(cd "$1" && pwd)"
+# Recusar credenciais reconhecíveis nos recursos que o navegador recebe.
+if LC_ALL=C grep -Eq 'AIza[0-9A-Za-z_-]{35}|sk-(proj-)?[A-Za-z0-9_-]{32,}|-----BEGIN ([A-Z]+ )*PRIVATE KEY-----' "$release"/web/*.{js,css,html}; then
+  echo "Deploy bloqueado: possível segredo nos recursos públicos." >&2
+  exit 1
+else
+  scan_status=$?
+  if (( scan_status != 1 )); then exit "$scan_status"; fi
+fi
 app=/opt/disparador-fornecedores
+# Comparar também os segredos próprios do serviço, sem imprimir seu conteúdo.
+python3 - "$app" "$release/web" <<'PYSCAN'
+import sys
+from pathlib import Path
+app, web = map(Path, sys.argv[1:])
+secrets = []
+for name in ("api_v1_key.txt", "session_secret.txt"):
+    path = app / name
+    if path.is_file():
+        secret = path.read_bytes().strip()
+        if secret:
+            secrets.append(secret)
+for asset in web.iterdir():
+    if asset.suffix in {".html", ".js", ".css"}:
+        content = asset.read_bytes()
+        if any(secret in content for secret in secrets):
+            sys.exit("Deploy bloqueado: segredo do serviço encontrado nos recursos públicos.")
+PYSCAN
 backup="/opt/backups/buscabusca-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$backup"
 chmod 700 /opt/backups "$backup"

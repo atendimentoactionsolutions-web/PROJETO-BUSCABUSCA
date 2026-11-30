@@ -655,6 +655,23 @@ def build_public_showcase(settings, account):
         return payload
 
 
+_catalog_reads = {}
+_catalog_reads_lock = threading.Lock()
+
+
+def allow_catalog_read(key):
+    with _catalog_reads_lock:
+        minute = int(time.monotonic() // 60)
+        if minute not in _catalog_reads:
+            _catalog_reads.clear()
+            _catalog_reads[minute] = {}
+        counts = _catalog_reads[minute]
+        if counts.get(key, 0) >= 60:
+            return False
+        counts[key] = counts.get(key, 0) + 1
+        return True
+
+
 class PanelHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
@@ -835,6 +852,9 @@ class PanelHandler(BaseHTTPRequestHandler):
         if parsed.path.startswith("/loja/") or parsed.path.startswith("/api/loja/"):
             is_api = parsed.path.startswith("/api/loja/")
             slug = parsed.path.split("/")[3 if is_api else 2] if parsed.path.count("/") >= (3 if is_api else 2) else ""
+            if is_api and not allow_catalog_read(("public", self.headers.get("X-Real-IP") or self.client_address[0])):
+                self._send_json({"error": "Aguarde um minuto para atualizar."}, status=429)
+                return
             settings, owner = access_control.find_public_store(slug)
             if settings and not is_api and parsed.path.rstrip("/").endswith("/logo.png"):
                 self._send_png(access_control.get_store_logo(settings["username"]))
@@ -898,6 +918,9 @@ class PanelHandler(BaseHTTPRequestHandler):
             is_local = self._is_direct_local_request()
             if not user and not is_local:
                 self._send_json({"ok": False, "error": "Faça login para acessar o catálogo."}, status=401)
+                return
+            if user and not allow_catalog_read(("account", user["username"])):
+                self._send_json({"error": "Aguarde um minuto para atualizar."}, status=429)
                 return
             etag, raw_bytes, gz_bytes = _get_products_http_payload(user)
             inm = (self.headers.get("If-None-Match") or "").strip()
@@ -2071,8 +2094,8 @@ def main():
     threading.Thread(target=daily_review_worker, daemon=True).start()
     ensure_bridge_running()
     threading.Thread(target=bridge_supervisor, daemon=True).start()
-    add_panel_log(f"Buscador de Preços (/) e Painel Admin (/admin) rodando em http://0.0.0.0:{PANEL_PORT}")
-    server = QuietThreadingHTTPServer(("0.0.0.0", PANEL_PORT), PanelHandler)
+    add_panel_log(f"Buscador de Preços (/) e Painel Admin (/admin) rodando em http://127.0.0.1:{PANEL_PORT}")
+    server = QuietThreadingHTTPServer(("127.0.0.1", PANEL_PORT), PanelHandler)
     server.serve_forever()
 
 

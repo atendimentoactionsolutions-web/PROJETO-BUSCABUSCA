@@ -39,6 +39,24 @@ class StorePricingTests(unittest.TestCase):
             p.stop()
         self.folder.cleanup()
 
+    def test_name_change_preserves_margin_and_fees(self):
+        saved = access_control.save_store_settings("joao", {
+            "rules": {"default": {"type": "fixed", "value": 175}},
+            "fees": {"debit": {"rate": 2.5, "on": True}},
+        })
+        renamed = access_control.save_store_settings("joao", {"storeName": "Loja nova"})
+        self.assertEqual(renamed["rules"], saved["rules"])
+        self.assertEqual(renamed["fees"], saved["fees"])
+
+    def test_catalog_limit_is_independent_and_expires(self):
+        with patch.object(painel, "_catalog_reads", {}), patch.object(painel.time, "monotonic", return_value=120) as clock:
+            for _ in range(60):
+                self.assertTrue(painel.allow_catalog_read(("account", "joao")))
+            self.assertFalse(painel.allow_catalog_read(("account", "joao")))
+            self.assertTrue(painel.allow_catalog_read(("account", "maria")))
+            clock.return_value = 180
+            self.assertTrue(painel.allow_catalog_read(("account", "joao")))
+
     def test_rules_are_validated_and_isolated_per_store(self):
         saved = access_control.save_store_settings("joao", {
             "storeName": "Loja do João", "slug": "Loja do João!", "publicEnabled": True,

@@ -1,6 +1,6 @@
 import { CATEGORIES, visibleCategoryTabs, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
 import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
-import { showcaseCard, selectBox } from './showcase-ui.js';
+import { showcaseCard, selectBox, revealActiveTab } from './showcase-ui.js';
 import { exportRows, exportText, exportCsv, variantId } from './export.js';
 import { priceListMessage } from './messages.js';
 import { createSimulator } from './simulator.js';
@@ -33,10 +33,6 @@ function icon(paths = eyePaths) {
   for (const data of paths) { const path = document.createElementNS(svg.namespaceURI,'path'); path.setAttribute('d',data); svg.append(path); }
   return svg;
 }
-function revealActiveTab() {
-  const tab = document.querySelector('#categories .category-tab.active');
-  if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-}
 function renderCategories() {
   const counts = new Map(CATEGORIES.map(([id]) => [id, 0]));
   for (const g of catalog) counts.set(g.category, (counts.get(g.category) || 0) + 1);
@@ -49,7 +45,7 @@ function renderCategories() {
   }));
 }
 function supplierButton(group) {
-  const button=element('button','eye-button model-eye');
+  const button=element('button','view-button');
   button.type='button';
   button.append(icon());
   const description=[group.model,group.capacity].filter(Boolean).join(' · ');
@@ -59,22 +55,23 @@ function supplierButton(group) {
   return button;
 }
 function card(group) {
-  const article=element('article','product-card');
+  const article=element('article','product-card showcase-card cost-card');
   const header=element('div','card-head');
   const title=element('h2','product-name',group.model.toUpperCase());
   const capText = group.capacity.includes('·') ? group.capacity : group.capacity.replace(/\s+/g,'');
-  const cap=element('span','capacity',capText);
+  const cap=element('span','capacity-chip',capText);
   title.title=title.textContent;
-  header.append(title);
-  if (group.capacity) header.append(cap);
-  header.append(supplierButton(group));
+  const titles = element('div', 'showcase-titles');
+  titles.append(title);
+  if (group.capacity) titles.append(cap);
+  header.append(titles, supplierButton(group));
   article.append(header);
   const knownVariants = group.variants.filter(v => v.key !== 'cor nao informada');
   const displayVariants = knownVariants.length ? knownVariants : group.variants;
   for (const variant of displayVariants) {
     const displayColor = variant.key === 'cor nao informada' ? 'CONSULTAR COR' : variant.color.toUpperCase();
     const row=element('div','variant-row');
-    row.title=`Clique no olho para ver fornecedores de ${group.model} (${displayColor})`;
+    row.title=`Ver fornecedores de ${group.model} (${displayColor})`;
     row.addEventListener('click',()=>openSuppliers(group,variant.key));
     const color=element('div','variant-color'), dot=element('span','color-dot');
     dot.style.backgroundColor=swatch(variant.key); dot.setAttribute('aria-hidden','true');
@@ -83,9 +80,9 @@ function card(group) {
     const actions=element('div','variant-actions'), pricing=element('div','price-stack');
     const effMin = serverPriced ? variant.minimum : (variant.minimum + getDfuDelta(group.offers[0] || { modelo: group.model, condicao: group.condition }, group.category));
     pricing.append(element('span','price-label','CUSTO'),element('strong','price',money(effMin)));
-    const eyeBtn=element('button','eye-button variant-eye');
+    const eyeBtn=element('button','eye-button card-button');
     eyeBtn.type='button';
-    eyeBtn.append(icon(eyePaths));
+    eyeBtn.append(icon());
     eyeBtn.title=`Ver todos os fornecedores de ${group.model} · ${variant.color}`;
     eyeBtn.setAttribute('aria-label',`Ver fornecedores de ${group.model} ${variant.color}`);
     eyeBtn.addEventListener('click',ev=>{ev.stopPropagation();openSuppliers(group,variant.key);});
@@ -109,12 +106,8 @@ function renderCatalog(error = false) {
     const fragment = sections.map(section => {
       const wrap = element('section', 'model-section');
       const head = element('div', 'model-section-head');
-      head.append(
-        element('h2', 'model-section-title', section.family),
-        element('span', 'model-section-count', `${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}`)
-      );
-      const grid = element('div', 'catalog-grid');
-      if (viewMode === 'showcase') grid.classList.add('showcase-grid');
+      head.append(element('h2', 'model-section-title', section.family));
+      const grid = element('div', 'catalog-grid showcase-grid');
       grid.append(...section.items.map(item => viewMode === 'showcase' ? showcaseCard(item, { fees: storeSettings?.fees, selection: picks, onCard: openSimulator }) : card(item)));
       wrap.append(head, grid);
       return wrap;
@@ -159,10 +152,6 @@ function costOf(group, variant) {
 function showcaseSource() {
   return showcaseGroups(catalog, storeSettings?.rules, { costOf });
 }
-function statusText() {
-  const base = `O Fornecedor · ${catalog.length} ${catalog.length===1?'produto':'produtos'} · Atualizado às ${new Date().toLocaleTimeString('pt-BR')}`;
-  return viewMode === 'showcase' ? `${base} · Loja física: preços finais com a sua margem` : base;
-}
 function setViewMode(mode) {
   viewMode = mode === 'showcase' ? 'showcase' : 'cost';
   try { localStorage.setItem('ofViewMode', viewMode); } catch (_) {}
@@ -173,7 +162,6 @@ function setViewMode(mode) {
   }
   document.body.classList.toggle('showcase-mode', viewMode === 'showcase');
   updateBrand();
-  if (catalog.length) $('catalogStatus').textContent = statusText();
   renderCatalog();
 }
 for (const button of document.querySelectorAll('#modeSwitch .mode-btn')) button.addEventListener('click', () => setViewMode(button.dataset.mode));
@@ -243,6 +231,7 @@ async function prepareLogo(file, cutBackground) {
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, w, h);
     const data = ctx.getImageData(0, 0, w, h);
     if (cutBackground) removeFlatBackground(data, w, h);
@@ -471,13 +460,17 @@ if ($('addModelRule')) $('addModelRule').addEventListener('click', () => {
   const key = picker.value;
   if (!key) return;
   const label = picker.selectedOptions[0].textContent.split(' · ')[0];
-  // Começa com a margem que já vale hoje para o modelo (categoria ou geral), nunca com zero.
+  // A exceção começa com a margem vigente, inclusive regras por nome.
   const group = catalog.find(g => modelRuleKey(g.model) === key);
   const current = { default: null, categories: {}, models: {} };
   try {
     current.default = marginEditors.default.read();
     for (const [id, input] of marginEditors.categories) { const r = input.read(); if (r) current.categories[id] = r; }
-  } catch (_) { current.default = { type: 'percent', value: 0 }; }
+    current.patterns = [...$('patternRules').children].map(row => row.read()).filter(Boolean);
+  } catch (error) {
+    $('marginsStatus').textContent = error.message;
+    return;
+  }
   const { type, value } = ruleFor({ model: key, category: group?.category }, current);
   $('modelRules').append(modelRuleRow(key, label, { type, value }));
   fillModelPicker();
@@ -671,7 +664,7 @@ async function refresh(force = false) {
     if (response.status === 401) { window.location.href = '/login'; return; }
     if (response.status === 304) {
       lastFetchedAt = Date.now();
-      $('catalogStatus').textContent=statusText();
+      $('catalogStatus').hidden = true;
       return;
     }
     if (!response.ok) throw new Error('Falha no catálogo');
@@ -692,8 +685,9 @@ async function refresh(force = false) {
         else $('supplierDialog').close();
       }
     }
-    $('catalogStatus').textContent=statusText();
+    $('catalogStatus').hidden = true;
   } catch(error) {
+    $('catalogStatus').hidden = false;
     $('catalogStatus').textContent='Sem atualização no momento · tentando novamente';
     if (!lastPayload) renderCatalog(true);
   } finally {
@@ -713,3 +707,16 @@ for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener(
 });
 $('loadMore').addEventListener('click',()=>{limit+=PAGE_SIZE;renderCatalog();});
 setViewMode(viewMode);renderCategories();refresh(true);loadStoreSettings();setInterval(() => refresh(false), AUTO_REFRESH_MS);
+
+const catalogMenu = $('catalogMenu');
+if (catalogMenu) {
+  document.addEventListener('click', event => {
+    if (!catalogMenu.contains(event.target) || event.target.closest('.catalog-menu-panel button')) catalogMenu.open = false;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && catalogMenu.open) {
+      catalogMenu.open = false;
+      catalogMenu.querySelector('summary').focus();
+    }
+  });
+}

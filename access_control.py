@@ -819,6 +819,9 @@ def save_store_settings(username, data):
         raise ValueError("Defina o link da loja antes de ativar a vitrine pública.")
     if public_enabled and not store_name:
         raise ValueError("Informe o nome da loja para a vitrine pública.")
+    for field in ("rules", "fees"):
+        if field in data and not isinstance(data[field], dict):
+            raise ValueError("Formato inválido de margens ou taxas.")
     rules = sanitize_store_rules(data.get("rules"))
     fees_given = "fees" in data
     fees = sanitize_store_fees(data.get("fees"))
@@ -835,21 +838,15 @@ def save_store_settings(username, data):
                 ).fetchone()
                 if other:
                     raise ValueError("Este link já está em uso por outra loja. Escolha outro.")
-            if not fees_given:
-                current = conn.execute("SELECT fees_json FROM store_settings WHERE username = ?", (u,)).fetchone()
-                if current:
-                    try:
-                        fees = sanitize_store_fees(json.loads(current["fees_json"] or "{}"))
-                    except (TypeError, ValueError):
-                        pass
             conn.execute(
                 """INSERT INTO store_settings (username, store_name, slug, public_enabled, rules_json, fees_json, updated_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(username) DO UPDATE SET store_name=excluded.store_name, slug=excluded.slug,
-                   public_enabled=excluded.public_enabled, rules_json=excluded.rules_json,
-                   fees_json=excluded.fees_json, updated_at=excluded.updated_at""",
+                   public_enabled=excluded.public_enabled,
+                   rules_json=CASE WHEN ? THEN excluded.rules_json ELSE store_settings.rules_json END,
+                   fees_json=CASE WHEN ? THEN excluded.fees_json ELSE store_settings.fees_json END, updated_at=excluded.updated_at""",
                 (u, store_name, slug or None, 1 if public_enabled else 0, json.dumps(rules, ensure_ascii=False),
-                 json.dumps(fees, ensure_ascii=False), now),
+                 json.dumps(fees, ensure_ascii=False), now, "rules" in data, fees_given),
             )
             _log_audit(conn, "store_settings", u, f"slug={slug or '-'} public={int(public_enabled)} models={len(rules['models'])}")
             conn.commit()

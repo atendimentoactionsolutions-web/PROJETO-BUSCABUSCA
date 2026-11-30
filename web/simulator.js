@@ -1,7 +1,7 @@
 // Simulador de Parcelamento no Cartão (Loja física): produto, outros produtos do catálogo,
 // preço unitário, quantidade, desconto, entrada no PIX, aparelho na troca e parcelas.
 // 1x aparece como "Crédito à vista"; nunca mostra o total parcelado.
-import { brl, computeQuote, simulationMessage, cardMessage } from './messages.js';
+import { brl, computeQuote, simulationMessage } from './messages.js';
 import { swatch } from './catalog.js';
 
 export const TRADE_MODELS = [
@@ -199,7 +199,7 @@ export function createSimulator({ catalog, fees, copy }) {
   const balanceField = el('div', 'sim-field sim-balance-field');
   const balance = el('div', 'sim-balance');
   balanceField.append(fieldLabel('card', 'Saldo no cartão'), balance);
-  fields.append(grid, balanceField);
+  fields.append(grid);
 
   // Troca
   const trade = el('div', 'sim-box sim-trade');
@@ -232,14 +232,13 @@ export function createSimulator({ catalog, fees, copy }) {
   const tableRows = el('div', 'sim-table-rows');
   table.append(tableHead, tableRows);
 
-  body.append(product, products, fields, trade, table);
+  body.append(product, products, fields, trade, balanceField, table);
 
   const footer = el('div', 'sim-footer');
   const status = el('span', 'sim-status'); status.setAttribute('role', 'status');
-  const copyCard = el('button', 'topbar-btn sim-copy-card', 'Copiar card'); copyCard.type = 'button';
   const copyBtn = el('button', 'sim-copy'); copyBtn.type = 'button';
-  copyBtn.append(svgIcon('copy'), document.createTextNode('Copiar texto WhatsApp'));
-  footer.append(status, copyCard, copyBtn);
+  copyBtn.append(svgIcon('copy'), document.createTextNode('Copiar texto para o WhatsApp'));
+  footer.append(status, copyBtn);
 
   dialog.append(header, body, footer);
   document.body.append(dialog);
@@ -326,7 +325,6 @@ export function createSimulator({ catalog, fees, copy }) {
       }
     }
     chips.hidden = !chips.childElementCount;
-    copyCard.hidden = !(main && main.group);
   }
 
   // ===== Eventos =====
@@ -361,10 +359,6 @@ export function createSimulator({ catalog, fees, copy }) {
     if (!q.lines.length) { status.textContent = 'Informe o preço ou adicione um produto.'; return; }
     await copy(simulationMessage(q), status, 'Texto copiado. Cole no WhatsApp.');
   });
-  copyCard.addEventListener('click', async () => {
-    if (state.main?.group) await copy(cardMessage(state.main.group), status, 'Card copiado.');
-  });
-
   function open(main) {
     state = emptySimState(main);
     price.input.value = formatMoneyInput(state.mainPrice);

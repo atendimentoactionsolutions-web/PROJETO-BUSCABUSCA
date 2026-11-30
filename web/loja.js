@@ -1,5 +1,5 @@
 import { CATEGORY_TABS, sortCatalogForDisplay, catalogSections } from './catalog.js';
-import { element, showcaseCard } from './showcase-ui.js';
+import { element, showcaseCard, revealActiveTab } from './showcase-ui.js';
 
 const $ = id => document.getElementById(id);
 const PAGE_SIZE = 60;
@@ -17,7 +17,7 @@ function renderCategories() {
     button.type = 'button';
     button.setAttribute('aria-pressed', String(id === selected));
     button.append(element('span', 'tab-label', label), element('span', 'tab-count', String(counts.get(id))));
-    button.addEventListener('click', () => { selected = id; limit = PAGE_SIZE; renderCategories(); renderCatalog(); document.querySelector('#categories .category-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+    button.addEventListener('click', () => { selected = id; limit = PAGE_SIZE; renderCategories(); renderCatalog(); revealActiveTab(); });
     return button;
   }));
 }
@@ -36,8 +36,7 @@ function renderCatalog(error = false) {
   $('catalogGrid').replaceChildren(...catalogSections(shown).map(section => {
     const wrap = element('section', 'model-section');
     const head = element('div', 'model-section-head');
-    head.append(element('h2', 'model-section-title', section.family),
-      element('span', 'model-section-count', `${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}`));
+    head.append(element('h2', 'model-section-title', section.family));
     const grid = element('div', 'catalog-grid showcase-grid');
     grid.append(...section.items.map(g => showcaseCard(g, { fees })));
     wrap.append(head, grid);

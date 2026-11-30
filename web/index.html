@@ -21,13 +21,18 @@
         <button type="button" class="mode-btn active" data-mode="cost" aria-pressed="true" title="Ver preço de custo dos fornecedores">Custo</button>
         <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false" title="Ver preço final da sua loja física (custo + margem)">Loja física</button>
       </div>
+      <details class="catalog-menu" id="catalogMenu">
+        <summary aria-label="Menu de ações">☰</summary>
+        <div class="catalog-menu-panel">
+      <span class="user-pill" id="userBadge" hidden></span>
       <button type="button" class="topbar-btn calc-btn" id="btnQuote" title="Calculadora de taxas do cartão"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M8 6h8v4H8z"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg><span>Calculadora<span class="hide-mobile"> de taxas</span></span></button>
       <button type="button" class="topbar-btn" id="btnExport" title="Exportar valores (tudo, categoria ou selecionados)">Exportar</button>
       <button type="button" class="topbar-btn" id="btnRefresh" title="Atualizar cotações agora">Atualizar</button>
-      <span class="user-pill" id="userBadge" hidden></span>
-      <button type="button" class="icon-btn" id="btnMargins" title="Margens, taxas e loja física" aria-label="Configurar margens, taxas e loja física"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+      <button type="button" class="topbar-btn" id="btnMargins">Configurações da loja</button>
       <a class="topbar-btn" id="adminNavBtn" href="/admin" hidden>Painel Admin</a>
       <button type="button" class="topbar-btn topbar-logout" id="btnLogout" hidden>Sair</button>
+        </div>
+      </details>
     </div>
   </header>
   <main class="catalog" aria-label="Catálogo de fornecedores">
@@ -36,7 +41,7 @@
     <button class="more-button" id="loadMore" hidden>Mostrar mais produtos</button>
   </main>
   <footer class="catalog-footer">
-    <div class="footer-info"><span id="catalogStatus" role="status">Carregando ofertas…</span><span>Menores preços entre as listas capturadas. Confirme estoque e condições com o fornecedor.</span></div>
+    <span id="catalogStatus" role="status" hidden></span>
     <a class="admin-link" id="footerAdminLink" href="/admin" hidden>Central de fornecedores ↗</a>
   </footer>
   <dialog id="supplierDialog" aria-labelledby="supplierTitle">
