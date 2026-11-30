@@ -24,7 +24,8 @@ function cardIcon() {
   return svg;
 }
 
-// Tabela de pagamento: à vista, débito e crédito 1x..12x (somente as formas configuradas).
+// Tabela de pagamento: à vista, débito, crédito à vista (1x) e parcelas (somente as formas configuradas).
+// Nunca mostra o total parcelado: só o valor de cada parcela.
 export function paymentOptions(price, fees) {
   const clean = activeFees(fees);
   const rows = [{ label: 'À vista', detail: 'Pix ou dinheiro', total: price }];
@@ -33,7 +34,7 @@ export function paymentOptions(price, fees) {
     const entry = clean.credit[String(n)];
     if (!entry) continue;
     const total = cardTotal(price, entry.rate);
-    rows.push({ label: n === 1 ? 'Crédito 1x' : `${n}x`, n, each: Math.round((total / n) * 100) / 100, total });
+    rows.push({ label: n === 1 ? 'Crédito à vista' : `${n}x`, n, each: Math.round((total / n) * 100) / 100, total });
   }
   return rows;
 }
@@ -75,7 +76,7 @@ export function openPaymentSimulation(group, variant, fees, { emptyHint = '', ac
     if (row.detail) left.append(element('span', '', row.detail));
     const right = element('div', 'payment-value');
     if (row.n && row.n > 1) {
-      right.append(element('strong', '', `${row.n}x de ${brl(row.each)}`), element('span', '', `total ${brl(row.total)}`));
+      right.append(element('strong', '', `${row.n}x de ${brl(row.each)}`));
     } else {
       right.append(element('strong', '', brl(row.total)));
     }

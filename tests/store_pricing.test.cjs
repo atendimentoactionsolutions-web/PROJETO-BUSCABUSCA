@@ -47,7 +47,7 @@ test('payment simulation lists cash, debit and configured credit installments wi
   globalThis.document ??= undefined;
   const {paymentOptions}=await import('../web/showcase-ui.js');
   const rows=paymentOptions(5000,{debit:1.5,credit:{1:3,12:15}});
-  assert.deepEqual(rows.map(r=>r.label),['À vista','Débito','Crédito 1x','12x']);
+  assert.deepEqual(rows.map(r=>r.label),['À vista','Débito','Crédito à vista','12x']);
   assert.equal(rows[0].total,5000);
   assert.equal(rows[1].total,5076.14);
   assert.equal(rows[3].total,5882.35);
@@ -59,7 +59,7 @@ test('switched-off payment methods keep their fee but are not offered',async()=>
   const {paymentOptions}=await import('../web/showcase-ui.js');
   const fees={debit:{rate:1.2,on:false},credit:{1:{rate:3,on:true},18:{rate:18,on:true},21:{rate:21,on:false}}};
   assert.deepEqual(bestInstallment(1000,fees),{n:18,total:1219.51,each:67.75});
-  assert.deepEqual(paymentOptions(1000,fees).map(r=>r.label),['À vista','Crédito 1x','18x']);
+  assert.deepEqual(paymentOptions(1000,fees).map(r=>r.label),['À vista','Crédito à vista','18x']);
   assert.equal(activeFees(fees).debit,null);
   fees.credit[21].on=true;
   assert.equal(bestInstallment(1000,fees).n,21);

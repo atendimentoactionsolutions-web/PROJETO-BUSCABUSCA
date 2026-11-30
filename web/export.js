@@ -65,11 +65,11 @@ const brNumber = value => Number(value).toFixed(2).replace('.', ',');
 export function exportCsv(rows, { priceLabel = 'Preço' } = {}) {
   const hasCard = rows.some(r => r.card);
   const header = ['Categoria', 'Modelo', 'Armazenamento', 'Cor', priceLabel];
-  if (hasCard) header.push('Parcelas', 'Valor da parcela', 'Total parcelado');
+  if (hasCard) header.push('Parcelas', 'Valor da parcela');
   const lines = [header.map(csvCell).join(';')];
   for (const r of rows) {
     const cells = [r.categoryLabel, r.model, r.capacity, r.color, brNumber(r.price)];
-    if (hasCard) cells.push(r.card ? r.card.n : '', r.card ? brNumber(r.card.each) : '', r.card ? brNumber(r.card.total) : '');
+    if (hasCard) cells.push(r.card ? (r.card.n === 1 ? 'Crédito à vista' : r.card.n) : '', r.card ? brNumber(r.card.each) : '');
     lines.push(cells.map(csvCell).join(';'));
   }
   return '﻿' + lines.join('\r\n');

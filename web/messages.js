@@ -101,7 +101,7 @@ export function simulationMessage(quote) {
   if (quote.entryValue > 0 || quote.tradeValue > 0) out.push('', `Saldo a Parcelar no Cartão: ${brl(quote.balance)}`);
   if (quote.options.length) {
     out.push('', 'OPÇÕES DE PARCELAMENTO NO CARTÃO:', '');
-    for (const o of quote.options) out.push(`${o.n}x de ${brl(o.each)}`);
+    for (const o of quote.options) out.push(installmentText(o));
   }
   const used = quote.lines.map(l => isUsed(l.category));
   if (!used.some(Boolean)) {
@@ -110,6 +110,11 @@ export function simulationMessage(quote) {
     out.push('', 'Garantia: 1 ano Apple para produtos novos lacrados e 90 dias da loja para seminovos.', 'Emitimos nota fiscal.');
   }
   return out.join('\n');
+}
+
+// 1x = "Crédito à vista: R$ X"; 2x em diante = "2x de R$ X". Nunca mostra o total parcelado.
+export function installmentText(o) {
+  return o.n === 1 ? `Crédito à vista: ${brl(o.each)}` : `${o.n}x de ${brl(o.each)}`;
 }
 
 // ===== Card e listas de preço =====
@@ -140,7 +145,7 @@ export function priceListMessage(rows, { cost = false, withCard = false } = {}) 
       if (product !== null) out.push('');
       product = title; out.push(title);
     }
-    const card = withCard && row.card ? ` (ou ${row.card.n}x de ${brl(row.card.each)})` : '';
+    const card = withCard && row.card ? ` (ou ${row.card.n === 1 ? `crédito à vista ${brl(row.card.each)}` : `${row.card.n}x de ${brl(row.card.each)}`})` : '';
     out.push(`${row.color} • ${brl(row.price)}${card}`);
   }
   if (!rows.length) return 'Nenhum produto selecionado.';

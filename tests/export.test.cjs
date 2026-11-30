@@ -32,6 +32,7 @@ test('store prices and installments flow into text and spreadsheet without suppl
   assert.match(text,/R\$\s5\.500 \(ou 12x de R\$\s539,22\)/);
   const csv=exportCsv(rows,{priceLabel:'Preço à vista'});
   assert.ok(csv.startsWith('﻿Categoria;Modelo;Armazenamento;Cor;Preço à vista;Parcelas'));
-  assert.match(csv,/iPhones Novos;iPhone 17;256 GB;[^;]+;5500,00;12;539,22;6470,59/);
+  assert.match(csv,/iPhones Novos;iPhone 17;256 GB;[^;]+;5500,00;12;539,22\r?\n/);
+  assert.ok(!csv.includes('Total parcelado') && !csv.includes('6470,59'));
   for (const out of [text,csv]) for (const secret of ['Fornecedor Secreto','5511999990000']) assert.ok(!out.includes(secret),secret);
 });

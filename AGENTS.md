@@ -108,6 +108,7 @@ Este arquivo é carregado automaticamente em **todas as sessões** e auditorias 
     - Simulador (`web/messages.js`): soma preço × quantidade, desconto R$/% (≤100%), abate entrada PIX e troca (saldo nunca negativo), parcela só o saldo; mensagem e rodapés no modelo combinado. Card e lista de preço: formato com `-----------------` por seção e frases de pagamento; lista de custo sem rodapé comercial. Nada mostra custo, margem, DFU ou taxa.
 
 ---
+30. **Parcelas sem total (30/11/2026):** em todo lugar que mostra cartão (janela do cartão na Loja física e no link público, simulador, mensagem copiada, lista com parcela, planilha exportada e engrenagem), o 1x aparece como **“Crédito à vista: R$ X”** e do 2x em diante como **“2x de R$ X”**. **Nunca** mostrar o total parcelado (nada de “total R$ …” embaixo da parcela, nem coluna “Total parcelado”). O “Valor Total À Vista (PIX)” da simulação continua.
 
 ## 5. Checklist de Auditoria Diária Obrigatória
 

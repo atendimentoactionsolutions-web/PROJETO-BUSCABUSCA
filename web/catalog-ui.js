@@ -398,7 +398,7 @@ function updateFeePreview() {
     const best = bestInstallment(1000, fees);
     const parts = [];
     if (fees.debit) parts.push(`débito ${money(Math.round(1000 / (1 - fees.debit.rate / 100) * 100) / 100)}`);
-    if (best) parts.push(`${best.n}x de ${money(best.each)} (total ${money(best.total)})`);
+    if (best) parts.push(best.n === 1 ? `crédito à vista ${money(best.each)}` : `${best.n}x de ${money(best.each)}`);
     out.textContent = parts.length ? `Exemplo para um produto de R$ 1.000 à vista: ${parts.join(' · ')}.` : 'Nenhuma forma no cartão ativa: a simulação mostra só o preço à vista.';
   } catch (error) { out.textContent = error.message; }
 }
@@ -450,7 +450,7 @@ function openMargins() {
   const fees = sanitizeFees(settings.fees);
   marginEditors.fees = {
     debit: feeInput('Débito', fees.debit),
-    credit: Array.from({ length: MAX_INSTALLMENTS }, (_, i) => feeInput(i === 0 ? 'Crédito 1x' : `${i + 1}x`, fees.credit[String(i + 1)])),
+    credit: Array.from({ length: MAX_INSTALLMENTS }, (_, i) => feeInput(i === 0 ? 'Crédito à vista' : `${i + 1}x`, fees.credit[String(i + 1)])),
   };
   $('feeRules').replaceChildren(marginEditors.fees.debit, ...marginEditors.fees.credit);
   updateFeePreview();
@@ -620,7 +620,7 @@ function renderQuote() {
   $('quoteSummary').replaceChildren(...lines.map(([k, v]) => { const r = element('div', 'payment-row'); r.append(element('span', '', k), element('strong', '', v)); return r; }));
   $('quoteOptions').replaceChildren(...(quote.options.length ? quote.options.map(o => {
     const r = element('div', 'payment-row');
-    r.append(element('span', '', `${o.n}x`), element('strong', '', `${o.n}x de ${brl(o.each)}`));
+    r.append(element('span', '', o.n === 1 ? 'Crédito à vista' : `${o.n}x`), element('strong', '', o.n === 1 ? brl(o.each) : `${o.n}x de ${brl(o.each)}`));
     return r;
   }) : [element('p', 'hint', quote.balance > 0 ? 'Configure as taxas da maquininha na engrenagem ⚙.' : (quote.lines.length ? 'Sem saldo para parcelar.' : ''))]));
   $('quoteStatus').textContent = '';

@@ -27,7 +27,9 @@ test('simulation message follows the agreed template and hides internal numbers'
   assert.ok(one.startsWith('SIMULAÇÃO DE PARCELAMENTO\n\nProduto: IPHONE 17 PRO MAX (256GB)\nQuantidade: 1 unidade\nCor: Laranja\n\nValor Total À Vista (PIX): R$\u00a08.200,00'));
   assert.ok(!one.includes('Preço Unitário'));       // só com quantidade > 1
   assert.ok(!one.includes('Desconto') && !one.includes('Troca') && !one.includes('Entrada') && !one.includes('Saldo'));
-  for (let n=1;n<=18;n++) assert.match(one,new RegExp(`\\n${n}x de R\\$`));
+  for (let n=2;n<=18;n++) assert.match(one,new RegExp(`\\n${n}x de R\\$`));
+  assert.match(one,/OPÇÕES DE PARCELAMENTO NO CARTÃO:\n\nCrédito à vista: R\$\s8\.699,34\n2x de R\$/);
+  assert.ok(!/(^|\n)1x de|total parcelado|\(total/i.test(one));
   assert.ok(one.endsWith('Produto novo lacrado com 1 ano de garantia Apple.\nEmitimos nota fiscal.'));
   assert.ok(!/%|margem|custo|DFU/i.test(one.replace('(PIX)','')));
   const used={model:'iPhone 15',capacity:'128 GB',color:'Azul',category:'seminovos',price:3150,qty:1};
