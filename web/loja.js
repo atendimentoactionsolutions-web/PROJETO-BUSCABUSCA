@@ -1,0 +1,76 @@
+import { CATEGORIES, sortCatalogForDisplay, catalogSections } from './catalog.js';
+import { element, showcaseCard } from './showcase-ui.js';
+
+const $ = id => document.getElementById(id);
+const PAGE_SIZE = 60;
+const REFRESH_MS = 120000;
+const slug = decodeURIComponent((location.pathname.split('/')[2] || '').trim());
+let groups = [], selected = null, limit = PAGE_SIZE, lastPayload = '';
+
+function renderCategories() {
+  const counts = new Map(CATEGORIES.map(([id]) => [id, 0]));
+  for (const g of groups) counts.set(g.category, (counts.get(g.category) || 0) + 1);
+  const available = CATEGORIES.filter(([id]) => counts.get(id));
+  if (!selected || !counts.get(selected)) selected = available[0]?.[0] || 'iphone';
+  $('categories').replaceChildren(...available.map(([id, label]) => {
+    const button = element('button', 'category-tab' + (id === selected ? ' active' : ''));
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(id === selected));
+    button.append(element('span', '', label), element('span', 'tab-count', String(counts.get(id))));
+    button.addEventListener('click', () => { selected = id; limit = PAGE_SIZE; renderCategories(); renderCatalog(); });
+    return button;
+  }));
+}
+
+function renderCatalog(error = false) {
+  const info = CATEGORIES.find(([id]) => id === selected);
+  $('sectionTitle').textContent = info ? info[1] : 'Produtos';
+  const visible = sortCatalogForDisplay(groups.filter(g => g.category === selected));
+  const shown = visible.slice(0, limit);
+  $('loadMore').hidden = visible.length <= limit;
+  if (!visible.length) {
+    const empty = element('section', 'empty-state');
+    empty.append(element('h2', '', error ? 'Não foi possível carregar os produtos' : 'Nenhum produto disponível agora'),
+      element('p', '', error ? 'Tente novamente em instantes.' : 'Volte mais tarde para ver as novidades.'));
+    $('catalogGrid').replaceChildren(empty);
+    return;
+  }
+  $('catalogGrid').replaceChildren(...catalogSections(shown).map(section => {
+    const wrap = element('section', 'model-section');
+    const head = element('div', 'model-section-head');
+    head.append(element('h2', 'model-section-title', section.family),
+      element('span', 'model-section-count', `${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}`));
+    const grid = element('div', 'catalog-grid');
+    grid.append(...section.items.map(g => showcaseCard(g)));
+    wrap.append(head, grid);
+    return wrap;
+  }));
+}
+
+async function refresh() {
+  try {
+    const response = await fetch(`/api/loja/${encodeURIComponent(slug)}`, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+    const data = await response.json();
+    if (!response.ok || !data.ok || !Array.isArray(data.groups)) throw new Error(data.error || 'Falha');
+    if (data.storeName) { $('storeName').textContent = data.storeName; document.title = data.storeName; }
+    const payload = JSON.stringify(data.groups);
+    if (payload !== lastPayload) {
+      lastPayload = payload;
+      groups = data.groups;
+      renderCategories();
+      renderCatalog();
+    }
+    $('storeUpdated').textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    $('storeUpdated').hidden = false;
+    $('catalogStatus').textContent = `${groups.length} ${groups.length === 1 ? 'produto' : 'produtos'} disponíveis`;
+  } catch (error) {
+    $('catalogStatus').textContent = 'Sem atualização no momento · tentando novamente';
+    if (!lastPayload) renderCatalog(true);
+  } finally {
+    $('catalogGrid').setAttribute('aria-busy', 'false');
+  }
+}
+
+$('loadMore').addEventListener('click', () => { limit += PAGE_SIZE; renderCatalog(); });
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);

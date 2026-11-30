@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f9fc">
+  <title>Vitrine</title>
+  <link rel="stylesheet" href="/catalog.css">
+  <script type="module" src="/loja.js"></script>
+</head>
+<body class="public-store">
+  <header class="topbar">
+    <span class="brand"><span class="brand-name" id="storeName">Vitrine</span></span>
+    <div class="topbar-actions"><span class="user-pill" id="storeUpdated" hidden></span></div>
+  </header>
+  <main class="catalog" aria-label="Produtos da loja">
+    <nav class="category-bar" id="categories" aria-label="Categorias de produtos"></nav>
+    <section class="section-head" aria-label="Categoria selecionada">
+      <h1 class="section-title" id="sectionTitle">Produtos</h1>
+    </section>
+    <div class="catalog-sections" id="catalogGrid" aria-live="polite" aria-busy="true"></div>
+    <button class="more-button" id="loadMore" hidden>Mostrar mais produtos</button>
+  </main>
+  <footer class="catalog-footer">
+    <div class="footer-info"><span id="catalogStatus" role="status">Carregando produtos…</span><span>Preços sujeitos a confirmação de estoque e disponibilidade na loja.</span></div>
+  </footer>
+</body>
+</html>

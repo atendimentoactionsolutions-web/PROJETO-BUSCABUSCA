@@ -1,4 +1,6 @@
 import { CATEGORIES, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
+import { showcaseGroups, sanitizeRules, sanitizeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
+import { showcaseCard } from './showcase-ui.js';
 
 const $ = id => document.getElementById(id);
 const eyePaths = ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z','M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'];
@@ -17,6 +19,8 @@ const CATEGORY_ICONS = {
 const PAGE_SIZE = 60;
 let catalog = [], selectedCategory = 'iphone', limit = PAGE_SIZE, refreshing = false, demo = false, serverPriced = false;
 let lastPayload = null, lastEtag = null, lastFetchedAt = 0, selection = null;
+let viewMode = 'cost', storeSettings = null;
+try { if (localStorage.getItem('ofViewMode') === 'showcase') viewMode = 'showcase'; } catch (_) {}
 const AUTO_REFRESH_MS = 120000; // 2 minutos (leve para o servidor, sempre atualizado)
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -95,8 +99,9 @@ function card(group) {
 function renderCatalog(error = false) {
   const catInfo = CATEGORIES.find(([id]) => id === selectedCategory);
   if ($('sectionTitle')) $('sectionTitle').textContent = catInfo ? catInfo[1] : 'Produtos';
+  const source = viewMode === 'showcase' ? showcaseSource() : catalog;
   const visible = sortCatalogForDisplay(
-    catalog.filter(group => group.category === selectedCategory)
+    source.filter(group => group.category === selectedCategory)
   );
   const shown = visible.slice(0, limit);
   $('loadMore').hidden=visible.length<=limit;
@@ -114,7 +119,7 @@ function renderCatalog(error = false) {
         element('span', 'model-section-count', `${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}`)
       );
       const grid = element('div', 'catalog-grid');
-      grid.append(...section.items.map(card));
+      grid.append(...section.items.map(item => viewMode === 'showcase' ? showcaseCard(item, { showCost: true }) : card(item)));
       wrap.append(head, grid);
       return wrap;
     });
@@ -151,6 +156,214 @@ function openSuppliers(group,colorKey) {
   renderSupplierList(group,colorKey);
   $('supplierDialog').showModal();
 }
+function costOf(group, variant) {
+  if (serverPriced) return variant.minimum;
+  return variant.minimum + getDfuDelta(group.offers[0] || { modelo: group.model, condicao: group.condition }, group.category);
+}
+function showcaseSource() {
+  return showcaseGroups(catalog, storeSettings?.rules, { includeCost: true, costOf, fees: storeSettings?.fees });
+}
+function statusText() {
+  const base = `O Fornecedor · ${catalog.length} ${catalog.length===1?'produto':'produtos'} · Atualizado às ${new Date().toLocaleTimeString('pt-BR')}`;
+  return viewMode === 'showcase' ? `${base} · Vitrine: preços finais com a sua margem` : base;
+}
+function setViewMode(mode) {
+  viewMode = mode === 'showcase' ? 'showcase' : 'cost';
+  try { localStorage.setItem('ofViewMode', viewMode); } catch (_) {}
+  for (const button of document.querySelectorAll('#modeSwitch .mode-btn')) {
+    const active = button.dataset.mode === viewMode;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+  document.body.classList.toggle('showcase-mode', viewMode === 'showcase');
+  if (catalog.length) $('catalogStatus').textContent = statusText();
+  renderCatalog();
+}
+for (const button of document.querySelectorAll('#modeSwitch .mode-btn')) button.addEventListener('click', () => setViewMode(button.dataset.mode));
+
+const CATEGORY_LABELS = Object.fromEntries(CATEGORIES);
+function ruleInput(rule, { allowEmpty = false, label = '' } = {}) {
+  const wrap = element('span', 'rule-input');
+  const value = element('input');
+  value.type = 'number'; value.min = '0'; value.step = '0.01'; value.inputMode = 'decimal';
+  value.placeholder = allowEmpty ? 'geral' : '0';
+  value.value = rule && Number.isFinite(Number(rule.value)) ? String(rule.value) : '';
+  if (label) value.setAttribute('aria-label', `Margem de ${label}`);
+  const type = element('select');
+  type.append(new Option('%', 'percent'), new Option('R$', 'fixed'));
+  type.value = rule?.type === 'fixed' ? 'fixed' : 'percent';
+  if (label) type.setAttribute('aria-label', `Tipo de margem de ${label}`);
+  wrap.append(value, type);
+  wrap.read = () => {
+    const raw = value.value.trim().replace(',', '.');
+    if (!raw) return allowEmpty ? null : { type: type.value, value: 0 };
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) throw new Error(`Margem inválida${label ? ' em ' + label : ''}.`);
+    return { type: type.value, value: n };
+  };
+  return wrap;
+}
+let marginEditors = null;
+function modelRuleRow(key, label, rule) {
+  const row = element('div', 'rule-row');
+  const input = ruleInput(rule, { label });
+  const remove = element('button', 'topbar-btn rule-remove', 'Remover');
+  remove.type = 'button';
+  remove.addEventListener('click', () => { row.remove(); marginEditors.models.delete(key); fillModelPicker(); });
+  row.append(element('span', 'rule-name', label), input, remove);
+  marginEditors.models.set(key, { input, label });
+  return row;
+}
+function fillModelPicker() {
+  const picker = $('modelPicker');
+  const seen = new Map();
+  for (const group of catalog) {
+    const key = modelRuleKey(group.model);
+    if (!seen.has(key) && !marginEditors.models.has(key)) seen.set(key, `${group.model} · ${CATEGORY_LABELS[group.category] || ''}`);
+  }
+  const options = [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR', { numeric: true }));
+  picker.replaceChildren(new Option(options.length ? 'Escolha um modelo…' : 'Nenhum modelo disponível hoje', ''), ...options.map(([key, label]) => new Option(label, key)));
+}
+function updatePublicLink() {
+  const slug = $('storeSlugInput').value.trim();
+  const url = `${location.origin}/loja/${slug}`;
+  const show = Boolean(storeSettings?.publicEnabled && storeSettings?.slug);
+  $('publicLinkRow').hidden = !show;
+  if (show) { $('publicLink').href = `${location.origin}/loja/${storeSettings.slug}`; $('publicLink').textContent = `${location.host}/loja/${storeSettings.slug}`; }
+  $('slugPrefix').textContent = `${location.host}/loja/`;
+  return url;
+}
+function feeInput(label, value) {
+  const field = element('label', 'fee-field');
+  const input = element('input');
+  input.type = 'number'; input.min = '0'; input.max = '30'; input.step = '0.01'; input.inputMode = 'decimal';
+  input.placeholder = '—';
+  input.value = value === null || value === undefined ? '' : String(value);
+  input.setAttribute('aria-label', `Taxa ${label} em %`);
+  input.addEventListener('input', updateFeePreview);
+  field.append(element('span', '', label), input, element('span', 'fee-unit', '%'));
+  field.input = input;
+  return field;
+}
+function readFees() {
+  const read = (field, label) => {
+    const raw = field.input.value.trim().replace(',', '.');
+    if (!raw) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > 30) throw new Error(`Taxa inválida em ${label} (use de 0 a 30%).`);
+    return n;
+  };
+  const fees = { debit: read(marginEditors.fees.debit, 'Débito'), credit: {} };
+  marginEditors.fees.credit.forEach((field, i) => { const v = read(field, `${i + 1}x`); if (v !== null) fees.credit[String(i + 1)] = v; });
+  return fees;
+}
+function updateFeePreview() {
+  const out = $('feePreview');
+  if (!out || !marginEditors?.fees) return;
+  try {
+    const fees = readFees();
+    const best = bestInstallment(1000, fees);
+    const parts = [];
+    if (fees.debit !== null) parts.push(`débito ${money(1000 / (1 - fees.debit / 100))}`);
+    if (best) parts.push(`${best.n}x de ${money(best.each)} (total ${money(best.total)})`);
+    out.textContent = parts.length ? `Exemplo para um produto de R$ 1.000 à vista: ${parts.join(' · ')}.` : 'Sem taxas: a vitrine mostra só o preço à vista.';
+  } catch (error) { out.textContent = error.message; }
+}
+
+function openMargins() {
+  const settings = storeSettings || { storeName: '', slug: '', publicEnabled: false, rules: sanitizeRules({}) };
+  const rules = sanitizeRules(settings.rules);
+  marginEditors = { default: ruleInput(rules.default, { label: 'geral' }), categories: new Map(), models: new Map() };
+  $('storeNameInput').value = settings.storeName || '';
+  $('storeSlugInput').value = settings.slug || '';
+  $('storePublicInput').checked = Boolean(settings.publicEnabled);
+  $('defaultRule').replaceChildren(marginEditors.default);
+  $('categoryRules').replaceChildren(...CATEGORY_IDS.map(id => {
+    const row = element('div', 'rule-row rule-row-category');
+    const input = ruleInput(rules.categories[id], { allowEmpty: true, label: CATEGORY_LABELS[id] });
+    marginEditors.categories.set(id, input);
+    row.append(element('span', 'rule-name', CATEGORY_LABELS[id]), input);
+    return row;
+  }));
+  const labels = new Map(catalog.map(g => [modelRuleKey(g.model), g.model]));
+  $('modelRules').replaceChildren(...Object.entries(rules.models).map(([key, rule]) => modelRuleRow(key, labels.get(key) || key.toUpperCase(), rule)));
+  fillModelPicker();
+  const fees = sanitizeFees(settings.fees);
+  marginEditors.fees = {
+    debit: feeInput('Débito', fees.debit),
+    credit: Array.from({ length: MAX_INSTALLMENTS }, (_, i) => feeInput(`Crédito ${i + 1}x`, fees.credit[String(i + 1)])),
+  };
+  $('feeRules').replaceChildren(marginEditors.fees.debit, ...marginEditors.fees.credit);
+  updateFeePreview();
+  $('marginsStatus').textContent = '';
+  updatePublicLink();
+  $('marginsDialog').showModal();
+}
+async function loadStoreSettings() {
+  try {
+    const response = await fetch('/api/store/settings', { cache: 'no-store' });
+    const data = await response.json();
+    if (response.ok && data.ok) storeSettings = data.settings;
+  } catch (_) {}
+  if (viewMode === 'showcase') renderCatalog();
+}
+if ($('btnMargins')) $('btnMargins').addEventListener('click', openMargins);
+if ($('addModelRule')) $('addModelRule').addEventListener('click', () => {
+  const picker = $('modelPicker');
+  const key = picker.value;
+  if (!key) return;
+  const label = picker.selectedOptions[0].textContent.split(' · ')[0];
+  // Começa com a margem que já vale hoje para o modelo (categoria ou geral), nunca com zero.
+  const group = catalog.find(g => modelRuleKey(g.model) === key);
+  const current = { default: null, categories: {}, models: {} };
+  try {
+    current.default = marginEditors.default.read();
+    for (const [id, input] of marginEditors.categories) { const r = input.read(); if (r) current.categories[id] = r; }
+  } catch (_) { current.default = { type: 'percent', value: 0 }; }
+  const { type, value } = ruleFor({ model: key, category: group?.category }, current);
+  $('modelRules').append(modelRuleRow(key, label, { type, value }));
+  fillModelPicker();
+});
+if ($('storeSlugInput')) $('storeSlugInput').addEventListener('input', updatePublicLink);
+if ($('copyLinkBtn')) $('copyLinkBtn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('publicLink').href); $('marginsStatus').textContent = 'Link copiado.'; }
+  catch (_) { $('marginsStatus').textContent = $('publicLink').href; }
+});
+if ($('marginsForm')) $('marginsForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const status = $('marginsStatus');
+  let rules;
+  try {
+    rules = { default: marginEditors.default.read(), categories: {}, models: {} };
+    for (const [id, input] of marginEditors.categories) { const r = input.read(); if (r) rules.categories[id] = r; }
+    for (const [key, { input }] of marginEditors.models) rules.models[key] = input.read();
+    var fees = readFees();
+  } catch (error) { status.textContent = error.message; return; }
+  const body = {
+    storeName: $('storeNameInput').value.trim(),
+    slug: $('storeSlugInput').value.trim(),
+    publicEnabled: $('storePublicInput').checked,
+    rules,
+    fees,
+  };
+  $('saveMargins').disabled = true;
+  status.textContent = 'Salvando…';
+  try {
+    const response = await fetch('/api/store/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível salvar.');
+    storeSettings = data.settings;
+    $('storeSlugInput').value = storeSettings.slug || '';
+    updatePublicLink();
+    status.textContent = 'Margens e taxas salvas.';
+    renderCatalog();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    $('saveMargins').disabled = false;
+  }
+});
+
 function updateUserBar(user) {
   if (!user || !user.username) return;
   if ($('userBadge')) {
@@ -181,7 +394,7 @@ async function refresh(force = false) {
     if (response.status === 401) { window.location.href = '/login'; return; }
     if (response.status === 304) {
       lastFetchedAt = Date.now();
-      $('catalogStatus').textContent=`O Fornecedor · ${catalog.length} ${catalog.length===1?'produto':'produtos'} · Atualizado às ${new Date().toLocaleTimeString('pt-BR')}`;
+      $('catalogStatus').textContent=statusText();
       return;
     }
     if (!response.ok) throw new Error('Falha no catálogo');
@@ -202,7 +415,7 @@ async function refresh(force = false) {
         else $('supplierDialog').close();
       }
     }
-    $('catalogStatus').textContent=`O Fornecedor · ${catalog.length} ${catalog.length===1?'produto':'produtos'} · Atualizado às ${new Date().toLocaleTimeString('pt-BR')}`;
+    $('catalogStatus').textContent=statusText();
   } catch(error) {
     $('catalogStatus').textContent='Sem atualização no momento · tentando novamente';
     if (!lastPayload) renderCatalog(true);
@@ -222,4 +435,4 @@ for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener(
   if(event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom))dialog.close();
 });
 $('loadMore').addEventListener('click',()=>{limit+=PAGE_SIZE;renderCatalog();});
-renderCategories();refresh(true);setInterval(() => refresh(false), AUTO_REFRESH_MS);
+setViewMode(viewMode);renderCategories();refresh(true);loadStoreSettings();setInterval(() => refresh(false), AUTO_REFRESH_MS);

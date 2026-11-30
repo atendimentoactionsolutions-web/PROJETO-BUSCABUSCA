@@ -1,0 +1,162 @@
+import _runtime_isolation  # noqa: F401  (deve vir antes de painel/price_guardian)
+import http.client
+import json
+import os
+import shutil
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from unittest.mock import patch
+
+import access_control
+import painel
+
+SENSITIVE = ("fornecedor", "telefone", "origem", "linhaOriginal", "mensagemOrigem", "cost", "custo", "F1-SECRETO", "5511999990001")
+
+
+class StorePricingTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.prod_file = os.path.join(self.folder.name, "produtos_dia.json")
+        self.patches = [
+            patch.dict(os.environ, {"OFORNECEDOR_DB_DIR": os.path.join(self.folder.name, "db")}),
+            patch.object(access_control, "LEGACY_ACCOUNTS_FILE", os.path.join(self.folder.name, "none.json")),
+            patch.object(access_control, "LEGACY_SECRET_FILE", os.path.join(self.folder.name, "none.txt")),
+            patch.object(access_control, "_secret_cache", None),
+            patch.object(painel, "PRODUTOS_FILE", self.prod_file),
+            patch.object(painel, "bridge_status_lite", return_value={"status": "CONNECTED", "communitiesCount": 1}),
+        ]
+        for p in self.patches:
+            p.start()
+        painel._showcase_cache.clear()
+        access_control.init_db()
+        access_control.create_account("joao", "senha1", name="Loja do João", expires_at="2099-12-31")
+        access_control.create_account("maria", "senha2", name="Maria Cell", expires_at="2099-12-31")
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.folder.cleanup()
+
+    def test_rules_are_validated_and_isolated_per_store(self):
+        saved = access_control.save_store_settings("joao", {
+            "storeName": "Loja do João", "slug": "Loja do João!", "publicEnabled": True,
+            "rules": {
+                "default": {"type": "percent", "value": 10},
+                "categories": {"iphone": {"type": "fixed", "value": 350}, "naoexiste": {"type": "fixed", "value": 9},
+                               "mac": {"type": "percent", "value": -5}},
+                "models": {"iPhone 17 Pro Max": {"type": "fixed", "value": 500}},
+            },
+        })
+        self.assertEqual(saved["slug"], "loja-do-joao")
+        self.assertEqual(saved["rules"]["categories"], {"iphone": {"type": "fixed", "value": 350.0}})
+        self.assertEqual(saved["rules"]["models"], {"iphone 17 pro max": {"type": "fixed", "value": 500.0}})
+        self.assertEqual(access_control.get_store_settings("maria")["rules"]["default"], {"type": "percent", "value": 0})
+        with self.assertRaises(ValueError):
+            access_control.save_store_settings("maria", {"storeName": "Outra", "slug": "loja-do-joao", "publicEnabled": True})
+        with self.assertRaises(ValueError):
+            access_control.save_store_settings("maria", {"slug": "", "publicEnabled": True})
+
+    def test_store_settings_survive_restart_and_are_removed_with_account(self):
+        access_control.save_store_settings("joao", {"storeName": "João", "slug": "joao", "rules": {"default": {"type": "percent", "value": 12}}})
+        access_control.init_db()
+        self.assertEqual(access_control.get_store_settings("joao")["rules"]["default"]["value"], 12.0)
+        access_control.delete_account("joao")
+        self.assertEqual(access_control.get_store_settings("joao")["slug"], "")
+
+    def test_every_user_keeps_own_fees_and_margins_across_restarts(self):
+        for user, pct in (("cledson", 7), ("admin", 9), ("joao", 11)):
+            access_control.save_store_settings(user, {
+                "rules": {"default": {"type": "percent", "value": pct}},
+                "fees": {"debit": 1.5, "credit": {"1": 3.2, "12": 15.9, "13": 4, "2": 99}},
+            })
+        access_control.init_db()  # novo deploy / reinício
+        for user, pct in (("cledson", 7), ("admin", 9), ("joao", 11)):
+            st = access_control.get_store_settings(user)
+            self.assertEqual(st["rules"]["default"]["value"], float(pct))
+            self.assertEqual(st["fees"], {"debit": 1.5, "credit": {"1": 3.2, "12": 15.9}})
+        # Salvar só as margens nunca apaga as taxas já gravadas
+        access_control.save_store_settings("joao", {"rules": {"default": {"type": "fixed", "value": 200}}})
+        self.assertEqual(access_control.get_store_settings("joao")["fees"]["credit"]["12"], 15.9)
+
+    def test_old_store_table_is_migrated_without_losing_margins(self):
+        import sqlite3
+        conn = sqlite3.connect(access_control.get_db_path())
+        conn.execute("DROP TABLE store_settings")
+        conn.execute("""CREATE TABLE store_settings (username TEXT PRIMARY KEY, store_name TEXT NOT NULL DEFAULT '',
+                        slug TEXT UNIQUE, public_enabled INTEGER NOT NULL DEFAULT 0,
+                        rules_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL)""")
+        conn.execute("INSERT INTO store_settings VALUES ('joao','João','joao',1,'{\"default\":{\"type\":\"percent\",\"value\":13}}','2026-11-30')")
+        conn.commit()
+        conn.close()
+        access_control.init_db()
+        st = access_control.get_store_settings("joao")
+        self.assertEqual(st["rules"]["default"]["value"], 13.0)
+        self.assertEqual(st["slug"], "joao")
+        self.assertEqual(st["fees"], {"debit": None, "credit": {}})
+
+    def test_public_store_only_for_enabled_active_accounts(self):
+        access_control.save_store_settings("joao", {"storeName": "João", "slug": "joao", "publicEnabled": False})
+        self.assertEqual(access_control.find_public_store("joao"), (None, None))
+        access_control.save_store_settings("joao", {"storeName": "João", "slug": "joao", "publicEnabled": True})
+        self.assertIsNotNone(access_control.find_public_store("joao")[0])
+        access_control.set_account_active("joao", False)
+        self.assertEqual(access_control.find_public_store("joao"), (None, None))
+
+    @unittest.skipUnless(shutil.which("node") or os.path.exists(str(painel.NODE_EXE)), "Node.js necessário")
+    def test_http_showcase_applies_margins_and_never_leaks_cost_or_suppliers(self):
+        today = painel.get_today_str()
+        base = dict(categoria="iPhones", capacidade="256GB", condicao="Novo / Lacrado", fornecedor="F1-SECRETO",
+                    telefone="5511999990001", origem="grupo", linhaOriginal="17 PRO MAX 256 LARANJA 7500",
+                    data=today, hora="10:00:00")
+        painel.save_produtos([
+            dict(base, modelo="IPHONE 17 PRO MAX", cor="LARANJA", preco=7500),
+            dict(base, modelo="IPHONE 17 PRO MAX", cor="LARANJA", preco=7800, fornecedor="F2"),
+            dict(base, modelo="IPHONE 17", cor="PRETO", preco=5000),
+        ])
+        access_control.save_store_settings("joao", {
+            "storeName": "Loja do João", "slug": "joao", "publicEnabled": True,
+            "rules": {"default": {"type": "percent", "value": 10},
+                      "categories": {"iphone": {"type": "fixed", "value": 300}},
+                      "models": {"IPHONE 17 PRO MAX": {"type": "percent", "value": 5}}},
+            "fees": {"credit": {"10": 10}},
+        })
+        server = ThreadingHTTPServer(("127.0.0.1", 0), painel.PanelHandler)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        ext = {"Host": "ofornecedor.tech", "X-Forwarded-For": "203.0.113.9"}
+
+        def get(path, headers=None):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            conn.request("GET", path, headers=headers or ext)
+            resp = conn.getresponse()
+            body = resp.read().decode("utf-8")
+            conn.close()
+            return resp.status, body
+
+        try:
+            status, html = get("/loja/joao")
+            self.assertEqual(status, 200)
+            self.assertIn("/loja.js", html)
+            status, raw = get("/api/loja/joao")
+            self.assertEqual(status, 200, raw)
+            data = json.loads(raw)
+            prices = {g["model"]: [v["minimum"] for v in g["variants"]] for g in data["groups"]}
+            self.assertEqual(prices["iPhone 17 Pro Max"], [7875.0])   # modelo: +5% sobre o menor custo (7500)
+            self.assertEqual(prices["iPhone 17"], [5300.0])              # categoria iPhone: +R$ 300
+            self.assertEqual(data["storeName"], "Loja do João")
+            cards = {g["model"]: g["variants"][0]["card"] for g in data["groups"]}
+            self.assertEqual(cards["iPhone 17"], {"n": 10, "each": 588.89, "total": 5888.89})  # 5300 / 0,90
+            for word in SENSITIVE:
+                self.assertNotIn(word, raw)
+            self.assertEqual(get("/api/loja/nao-existe")[0], 404)
+            self.assertEqual(get("/loja/nao-existe")[0], 404)
+            self.assertEqual(get("/api/store/settings")[0], 401)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

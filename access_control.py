@@ -215,6 +215,21 @@ def _create_schema(conn):
         )
     """)
     conn.execute("""
+        CREATE TABLE IF NOT EXISTS store_settings (
+            username TEXT PRIMARY KEY,
+            store_name TEXT NOT NULL DEFAULT '',
+            slug TEXT UNIQUE,
+            public_enabled INTEGER NOT NULL DEFAULT 0,
+            rules_json TEXT NOT NULL DEFAULT '{}',
+            fees_json TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL
+        )
+    """)
+    # Migração aditiva: nunca recria nem apaga dados existentes.
+    store_cols = {r[1] for r in conn.execute("PRAGMA table_info(store_settings)").fetchall()}
+    if "fees_json" not in store_cols:
+        conn.execute("ALTER TABLE store_settings ADD COLUMN fees_json TEXT NOT NULL DEFAULT '{}'")
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS account_audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp TEXT NOT NULL,
@@ -236,13 +251,17 @@ def _snapshot_backup(conn):
     """Salva backup JSON seguro em <db_dir>/backups/ a cada alteração de conta (mantém últimos 30)."""
     try:
         rows = [_row_to_dict(r) for r in conn.execute("SELECT * FROM accounts ORDER BY username").fetchall()]
+        try:
+            stores = [dict(r) for r in conn.execute("SELECT * FROM store_settings ORDER BY username").fetchall()]
+        except sqlite3.Error:
+            stores = []
         bdir = get_backups_dir()
         os.makedirs(bdir, mode=0o700, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         target = os.path.join(bdir, f"accounts_{stamp}.json")
         fd, tmp = tempfile.mkstemp(prefix=".bak-", suffix=".tmp", dir=bdir)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"backedUpAt": time.strftime("%Y-%m-%d %H:%M:%S"), "accounts": rows}, f, ensure_ascii=False, indent=2)
+            json.dump({"backedUpAt": time.strftime("%Y-%m-%d %H:%M:%S"), "accounts": rows, "stores": stores}, f, ensure_ascii=False, indent=2)
         os.chmod(tmp, 0o600)
         os.replace(tmp, target)
         # Mantém apenas os últimos MAX_BACKUPS arquivos
@@ -512,6 +531,7 @@ def delete_account(username):
             if u == EXCLUSIVE_DFU_USERNAME:
                 raise ValueError("Não é possível remover a conta exclusiva com DFU ('admin'). Você pode pausá-la ou alterar a senha.")
             conn.execute("DELETE FROM accounts WHERE username = ?", (u,))
+            conn.execute("DELETE FROM store_settings WHERE username = ?", (u,))
             _log_audit(conn, "delete", u)
             conn.commit()
             _snapshot_backup(conn)
@@ -614,3 +634,205 @@ def apply_user_pricing(products, dfu_enabled, compute_dfu_fn):
                 pass
         out.append(clean)
     return out
+
+
+# ==============================================================================
+# MARGENS DO LOJISTA E VITRINE (preço de custo -> preço da loja)
+# ==============================================================================
+# As regras são validadas aqui com os mesmos limites de web/store-pricing.js.
+STORE_CATEGORY_IDS = ("iphone", "seminovos", "mac", "ipad", "watch", "airpods", "accessories", "imac", "cpo")
+STORE_MAX_PERCENT = 1000
+STORE_MAX_FIXED = 1000000
+STORE_MAX_MODEL_RULES = 500
+STORE_SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$")
+
+
+def _store_rule(rule):
+    if not isinstance(rule, dict):
+        return None
+    rtype = rule.get("type")
+    if rtype not in ("percent", "fixed"):
+        return None
+    try:
+        value = float(rule.get("value"))
+    except (TypeError, ValueError):
+        return None
+    if value != value or value < 0:
+        return None
+    if (rtype == "percent" and value > STORE_MAX_PERCENT) or (rtype == "fixed" and value > STORE_MAX_FIXED):
+        return None
+    return {"type": rtype, "value": round(value, 2)}
+
+
+def _store_model_key(model):
+    import unicodedata
+    text = unicodedata.normalize("NFD", str(model or ""))
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+    return re.sub(r"\s+", " ", text.lower()).strip()
+
+
+def sanitize_store_rules(rules):
+    src = rules if isinstance(rules, dict) else {}
+    out = {"default": _store_rule(src.get("default")) or {"type": "percent", "value": 0}, "categories": {}, "models": {}}
+    cats = src.get("categories") if isinstance(src.get("categories"), dict) else {}
+    for cid in STORE_CATEGORY_IDS:
+        rule = _store_rule(cats.get(cid))
+        if rule:
+            out["categories"][cid] = rule
+    models = src.get("models") if isinstance(src.get("models"), dict) else {}
+    for key, value in list(models.items())[:STORE_MAX_MODEL_RULES]:
+        k = _store_model_key(key)[:120]
+        rule = _store_rule(value)
+        if k and rule:
+            out["models"][k] = rule
+    return out
+
+
+STORE_MAX_FEE_PERCENT = 30
+STORE_MAX_INSTALLMENTS = 12
+
+
+def _fee_rate(value):
+    if value is None or value == "":
+        return None
+    try:
+        rate = float(value)
+    except (TypeError, ValueError):
+        return None
+    if rate != rate or rate < 0 or rate > STORE_MAX_FEE_PERCENT:
+        return None
+    return round(rate, 2)
+
+
+def sanitize_store_fees(fees):
+    """Taxas da maquininha (%): débito e crédito 1x..12x. Mesmos limites de web/store-pricing.js."""
+    src = fees if isinstance(fees, dict) else {}
+    credit_src = src.get("credit") if isinstance(src.get("credit"), dict) else {}
+    out = {"debit": _fee_rate(src.get("debit")), "credit": {}}
+    for n in range(1, STORE_MAX_INSTALLMENTS + 1):
+        rate = _fee_rate(credit_src.get(str(n), credit_src.get(n)))
+        if rate is not None:
+            out["credit"][str(n)] = rate
+    return out
+
+
+def normalize_store_slug(value):
+    import unicodedata
+    text = unicodedata.normalize("NFD", str(value or ""))
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn").lower()
+    text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+    return text[:40].strip("-")
+
+
+def _store_row_to_dict(row, username):
+    if not row:
+        return {"username": username, "storeName": "", "slug": "", "publicEnabled": False,
+                "rules": sanitize_store_rules({}), "fees": sanitize_store_fees({}), "updatedAt": None}
+    try:
+        rules = json.loads(row["rules_json"] or "{}")
+    except (TypeError, ValueError):
+        rules = {}
+    try:
+        fees = json.loads(row["fees_json"] or "{}")
+    except (TypeError, ValueError, IndexError, KeyError):
+        fees = {}
+    return {
+        "username": row["username"],
+        "storeName": row["store_name"] or "",
+        "slug": row["slug"] or "",
+        "publicEnabled": bool(row["public_enabled"]),
+        "rules": sanitize_store_rules(rules),
+        "fees": sanitize_store_fees(fees),
+        "updatedAt": row["updated_at"],
+    }
+
+
+def get_store_settings(username):
+    u = normalize_username(username)
+    with _db_lock:
+        init_db()
+        conn = _connect()
+        try:
+            row = conn.execute("SELECT * FROM store_settings WHERE username = ?", (u,)).fetchone()
+            return _store_row_to_dict(row, u)
+        finally:
+            conn.close()
+
+
+def save_store_settings(username, data):
+    """Grava margens/vitrine do lojista. Nunca toca na tabela de contas."""
+    u = normalize_username(username)
+    data = data if isinstance(data, dict) else {}
+    store_name = re.sub(r"\s+", " ", str(data.get("storeName") or "")).strip()[:80]
+    slug_raw = str(data.get("slug") or "").strip()
+    slug = normalize_store_slug(slug_raw) if slug_raw else ""
+    public_enabled = bool(data.get("publicEnabled"))
+    if slug and not STORE_SLUG_RE.match(slug):
+        raise ValueError("O link da loja precisa ter de 3 a 40 letras, números ou hífens.")
+    if public_enabled and not slug:
+        raise ValueError("Defina o link da loja antes de ativar a vitrine pública.")
+    if public_enabled and not store_name:
+        raise ValueError("Informe o nome da loja para a vitrine pública.")
+    rules = sanitize_store_rules(data.get("rules"))
+    fees_given = "fees" in data
+    fees = sanitize_store_fees(data.get("fees"))
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    with _db_lock:
+        init_db()
+        conn = _connect()
+        try:
+            if not conn.execute("SELECT 1 FROM accounts WHERE username = ?", (u,)).fetchone():
+                raise ValueError("Conta não encontrada.")
+            if slug:
+                other = conn.execute(
+                    "SELECT username FROM store_settings WHERE slug = ? AND username <> ?", (slug, u)
+                ).fetchone()
+                if other:
+                    raise ValueError("Este link já está em uso por outra loja. Escolha outro.")
+            if not fees_given:
+                current = conn.execute("SELECT fees_json FROM store_settings WHERE username = ?", (u,)).fetchone()
+                if current:
+                    try:
+                        fees = sanitize_store_fees(json.loads(current["fees_json"] or "{}"))
+                    except (TypeError, ValueError):
+                        pass
+            conn.execute(
+                """INSERT INTO store_settings (username, store_name, slug, public_enabled, rules_json, fees_json, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(username) DO UPDATE SET store_name=excluded.store_name, slug=excluded.slug,
+                   public_enabled=excluded.public_enabled, rules_json=excluded.rules_json,
+                   fees_json=excluded.fees_json, updated_at=excluded.updated_at""",
+                (u, store_name, slug or None, 1 if public_enabled else 0, json.dumps(rules, ensure_ascii=False),
+                 json.dumps(fees, ensure_ascii=False), now),
+            )
+            _log_audit(conn, "store_settings", u, f"slug={slug or '-'} public={int(public_enabled)} models={len(rules['models'])}")
+            conn.commit()
+            _snapshot_backup(conn)
+            row = conn.execute("SELECT * FROM store_settings WHERE username = ?", (u,)).fetchone()
+            return _store_row_to_dict(row, u)
+        finally:
+            conn.close()
+
+
+def find_public_store(slug):
+    """Vitrine pública: somente link ativo de conta ativa e não vencida."""
+    s = normalize_store_slug(slug)
+    if not s or not STORE_SLUG_RE.match(s):
+        return None, None
+    with _db_lock:
+        init_db()
+        conn = _connect()
+        try:
+            row = conn.execute("SELECT * FROM store_settings WHERE slug = ? AND public_enabled = 1", (s,)).fetchone()
+            if not row:
+                return None, None
+            acc_row = conn.execute("SELECT * FROM accounts WHERE username = ?", (row["username"],)).fetchone()
+            if not acc_row:
+                return None, None
+            acc = _row_to_dict(acc_row)
+            settings = _store_row_to_dict(row, row["username"])
+        finally:
+            conn.close()
+    if not acc.get("active", True) or is_expired(acc):
+        return None, None
+    return settings, acc

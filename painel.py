@@ -598,6 +598,58 @@ LOGIN_HTML = (Path(BASE_DIR) / "web" / "login.html").read_text(encoding="utf-8")
 # PÁGINA 2: PAINEL ADMINISTRATIVO WHATSAPP & COMUNIDADES (/admin)
 # ==============================================================================
 ADMIN_HTML = (Path(BASE_DIR) / "web" / "admin.html").read_text(encoding="utf-8")
+LOJA_HTML = (Path(BASE_DIR) / "web" / "loja.html").read_text(encoding="utf-8")
+SHOWCASE_SCRIPT = os.path.join(BASE_DIR, "scripts", "showcase.mjs")
+SHOWCASE_TTL_SECONDS = 60.0
+_showcase_cache = {}
+_showcase_build_lock = threading.Lock()
+
+
+def build_public_showcase(settings, account):
+    """Vitrine pública do lojista: preço final calculado pelo mesmo código do navegador.
+
+    Nunca devolve custo, fornecedor, telefone, origem ou linha original."""
+    slug = settings["slug"]
+    with _products_cache_lock:
+        version = _products_cache["version"]
+    cache_id = (version, settings.get("updatedAt"), bool(account.get("dfu_enabled")))
+    cached = _showcase_cache.get(slug)
+    if cached and cached["id"] == cache_id and time.monotonic() - cached["at"] < SHOWCASE_TTL_SECONDS:
+        return cached["payload"]
+    with _showcase_build_lock:
+        cached = _showcase_cache.get(slug)
+        if cached and cached["id"] == cache_id and time.monotonic() - cached["at"] < SHOWCASE_TTL_SECONDS:
+            return cached["payload"]
+        produtos, _ = public_price_review(load_produtos())
+        priced = access_control.apply_user_pricing(produtos, bool(account.get("dfu_enabled")), compute_dfu_delta)
+        proc = subprocess.run(
+            [NODE_EXE, SHOWCASE_SCRIPT],
+            input=json.dumps({"products": priced, "rules": settings["rules"], "fees": settings.get("fees")}, ensure_ascii=False),
+            capture_output=True, text=True, timeout=20, cwd=BASE_DIR,
+        )
+        result = json.loads(proc.stdout or "{}")
+        if proc.returncode != 0 or not result.get("ok") or not isinstance(result.get("groups"), list):
+            raise RuntimeError(result.get("error") or proc.stderr[-300:] or "Falha ao montar a vitrine")
+        allowed_group = ("key", "category", "model", "capacity", "condition", "sealed", "minimum")
+        groups = []
+        for group in result["groups"]:
+            clean = {k: group.get(k) for k in allowed_group}
+            clean["variants"] = []
+            for v in group.get("variants") or []:
+                item = {"key": v.get("key"), "color": v.get("color"), "minimum": v.get("minimum")}
+                card = v.get("card")
+                if isinstance(card, dict):
+                    item["card"] = {"n": card.get("n"), "each": card.get("each"), "total": card.get("total")}
+                clean["variants"].append(item)
+            groups.append(clean)
+        payload = {
+            "ok": True,
+            "storeName": settings.get("storeName") or "",
+            "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "groups": groups,
+        }
+        _showcase_cache[slug] = {"id": cache_id, "at": time.monotonic(), "payload": payload}
+        return payload
 
 
 class PanelHandler(BaseHTTPRequestHandler):
@@ -680,6 +732,16 @@ class PanelHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def _send_html_status(self, html_str, status):
+        body = html_str.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
     def _read_body_json(self):
         length = int(self.headers.get("Content-Length", "0"))
         if length <= 0:
@@ -710,6 +772,9 @@ class PanelHandler(BaseHTTPRequestHandler):
             "/catalog-ui.js": "text/javascript; charset=utf-8",
             "/admin.css": "text/css; charset=utf-8",
             "/admin.js": "text/javascript; charset=utf-8",
+            "/store-pricing.js": "text/javascript; charset=utf-8",
+            "/loja.js": "text/javascript; charset=utf-8",
+            "/showcase-ui.js": "text/javascript; charset=utf-8",
         }
         if parsed.path in assets:
             body = (Path(BASE_DIR) / "web" / parsed.path[1:]).read_bytes()
@@ -744,6 +809,36 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json({"authenticated": False, "user": None})
                 return
             self._send_json({"authenticated": True, "user": access_control.sanitize_account(user)})
+            return
+
+        # Vitrine pública do lojista (sem login, somente preço final)
+        if parsed.path.startswith("/loja/") or parsed.path.startswith("/api/loja/"):
+            is_api = parsed.path.startswith("/api/loja/")
+            slug = parsed.path.split("/")[3 if is_api else 2] if parsed.path.count("/") >= (3 if is_api else 2) else ""
+            settings, owner = access_control.find_public_store(slug)
+            if not settings:
+                if is_api:
+                    self._send_json({"ok": False, "error": "Vitrine não encontrada ou desativada."}, status=404)
+                else:
+                    self._send_html_status("<!doctype html><meta charset=utf-8><title>Vitrine indisponível</title>"
+                                           "<p style='font-family:sans-serif;padding:40px'>Esta vitrine não está disponível.</p>", 404)
+                return
+            if not is_api:
+                self._send_html(LOJA_HTML)
+                return
+            try:
+                self._send_json(build_public_showcase(settings, owner))
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                print(f"[VITRINE] Falha ao montar {settings['slug']}: {type(exc).__name__}: {exc}", flush=True)
+                self._send_json({"ok": False, "error": "Vitrine temporariamente indisponível."}, status=503)
+            return
+
+        if parsed.path == "/api/store/settings":
+            user = self._current_user()
+            if not user:
+                self._send_json({"ok": False, "error": "Faça login."}, status=401)
+                return
+            self._send_json({"ok": True, "settings": access_control.get_store_settings(user["username"])})
             return
 
         # Buscador de Preços (protegido por login)
@@ -899,6 +994,21 @@ class PanelHandler(BaseHTTPRequestHandler):
 
         if parsed.path == "/api/auth/logout":
             self._send_json({"ok": True}, set_cookie=self._build_session_cookie("", max_age=0))
+            return
+
+        if parsed.path == "/api/store/settings":
+            user = self._current_user()
+            if not user:
+                self._send_json({"ok": False, "error": "Faça login."}, status=401)
+                return
+            body = self._read_body_json()
+            try:
+                settings = access_control.save_store_settings(user["username"], body)
+            except ValueError as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+                return
+            _showcase_cache.pop(settings.get("slug") or "", None)
+            self._send_json({"ok": True, "settings": settings})
             return
 
         if parsed.path.startswith("/api/internal/"):

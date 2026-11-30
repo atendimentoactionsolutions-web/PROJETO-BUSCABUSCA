@@ -15,6 +15,11 @@
       <span class="brand-name">O Fornecedor</span>
     </a>
     <div class="topbar-actions">
+      <div class="mode-switch" id="modeSwitch" role="group" aria-label="Modo de exibição">
+        <button type="button" class="mode-btn active" data-mode="cost" aria-pressed="true" title="Ver preço de custo dos fornecedores">Custo</button>
+        <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false" title="Ver preço final da sua loja (custo + margem)">Vitrine</button>
+      </div>
+      <button type="button" class="topbar-btn" id="btnMargins" title="Configurar margens de lucro e vitrine">Margens</button>
       <button type="button" class="topbar-btn" id="btnRefresh" title="Atualizar cotações agora">Atualizar</button>
       <span class="user-pill" id="userBadge" hidden></span>
       <a class="topbar-btn" id="adminNavBtn" href="/admin" hidden>Painel Admin</a>
@@ -36,6 +41,41 @@
   <dialog id="supplierDialog" aria-labelledby="supplierTitle">
     <div class="modal-header"><div><h2 id="supplierTitle"></h2><p class="modal-subtitle" id="supplierSubtitle"></p></div><button class="close-button" data-close="supplierDialog" aria-label="Fechar fornecedores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="modal-body"><div id="supplierList"></div><p class="modal-explainer">Ofertas ordenadas do menor para o maior preço. A lista compara o mesmo modelo, capacidade e condição; cada linha informa a cor. Contato disponível somente quando há um telefone válido.</p></div>
+  </dialog>
+  <dialog id="marginsDialog" class="margins-dialog" aria-labelledby="marginsTitle">
+    <div class="modal-header"><div><h2 id="marginsTitle">Margens, taxas e vitrine</h2><p class="modal-subtitle">Preço da loja = custo + sua margem. Vale a regra mais específica: modelo, depois categoria, depois a geral.</p></div><button class="close-button" data-close="marginsDialog" aria-label="Fechar margens"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <form class="modal-body margins-form" id="marginsForm" novalidate>
+      <section class="margins-block">
+        <h3>Sua loja</h3>
+        <label class="field">Nome da loja<input id="storeNameInput" maxlength="80" autocomplete="organization" placeholder="Ex.: Loja do João"></label>
+        <label class="field">Link da vitrine<span class="slug-field"><span id="slugPrefix">/loja/</span><input id="storeSlugInput" maxlength="40" placeholder="loja-do-joao" autocomplete="off" spellcheck="false"></span></label>
+        <label class="switch-row"><input type="checkbox" id="storePublicInput"> Vitrine pública ativa — qualquer pessoa com o link vê os preços finais (nunca o custo nem os fornecedores)</label>
+        <div class="link-row" id="publicLinkRow" hidden><a id="publicLink" target="_blank" rel="noopener"></a><button type="button" class="topbar-btn" id="copyLinkBtn">Copiar link</button></div>
+      </section>
+      <section class="margins-block">
+        <h3>Margem geral</h3>
+        <p class="hint">Usada em tudo que não tiver regra própria.</p>
+        <div id="defaultRule"></div>
+      </section>
+      <section class="margins-block">
+        <h3>Por categoria</h3>
+        <p class="hint">Deixe em branco para usar a margem geral.</p>
+        <div id="categoryRules" class="rule-table"></div>
+      </section>
+      <section class="margins-block">
+        <h3>Por modelo</h3>
+        <p class="hint">Exceções para modelos específicos. Vale para todas as capacidades e cores do modelo.</p>
+        <div class="add-model"><select id="modelPicker" aria-label="Escolher modelo"></select><button type="button" class="topbar-btn" id="addModelRule">Adicionar</button></div>
+        <div id="modelRules" class="rule-table"></div>
+      </section>
+      <section class="margins-block">
+        <h3>Taxas da maquininha</h3>
+        <p class="hint">Taxa em % de cada forma de pagamento. Deixe em branco o que você não oferece. A vitrine repassa a taxa (você recebe o valor à vista) e mostra o maior parcelamento.</p>
+        <div id="feeRules" class="fee-grid"></div>
+        <p class="hint" id="feePreview"></p>
+      </section>
+      <div class="margins-actions"><span id="marginsStatus" role="status"></span><button type="submit" class="primary-btn" id="saveMargins">Salvar margens e taxas</button></div>
+    </form>
   </dialog>
 </body>
 </html>

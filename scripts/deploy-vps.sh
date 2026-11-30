@@ -57,6 +57,7 @@ cp "$release/scripts/deploy-vps.sh" "$app/scripts/deploy-vps.sh"
 cp "$release/scripts/review_catalog.py" "$app/scripts/review_catalog.py"
 cp "$release/scripts/audit_display.mjs" "$app/scripts/"
 cp "$release/scripts/patch-baileys.cjs" "$app/scripts/patch-baileys.cjs"
+cp "$release/scripts/showcase.mjs" "$app/scripts/showcase.mjs"
 for file in audit_prods.cjs clean_groups.cjs purge_unwanted.cjs price_guardian.cjs disparador.py delivery_tracking.js; do
   rm -f "$app/$file"
 done

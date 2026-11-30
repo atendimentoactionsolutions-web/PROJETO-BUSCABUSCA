@@ -93,6 +93,13 @@ Este arquivo é carregado automaticamente em **todas as sessões** e auditorias 
 31. **Bloqueio de fornecedores removidos e limpeza na vistoria (30/11/2026):** `daily_review.DEFAULT_BLOCKED_SUPPLIERS` mantém bloqueado `bob cell 0277` (`5511977770277`) em `load_blocked_suppliers()`, e `painel.perform_guardian_sweep()` também limpa ofertas já publicadas de fornecedores bloqueados registrando `("held", "fornecedor_removido")` em `resultados_captura` (`AFZ ELETRONICOS 1926` voltou a ser exibido em 30/11/2026 a pedido do usuário).
 
 
+28. **Margens do lojista e vitrine (30/11/2026):** cada conta configura em **Margens** (catálogo logado) uma margem geral, por categoria e por modelo, em `%` ou `R$` (vale a mais específica: modelo > categoria > geral), **sem arredondamento** (só centavos). Botão **Custo | Vitrine** alterna custo e preço final. Link público opcional `/loja/<slug>` (liga/desliga pelo lojista) mostra só preço final.
+    - Regras ficam na tabela `store_settings` do **mesmo** `accounts.db` (criada com `CREATE TABLE IF NOT EXISTS`; nunca resetar), entram no backup JSON e são apagadas junto com a conta.
+    - Cálculo único em `web/store-pricing.js` (navegador e servidor). O link público roda `scripts/showcase.mjs` com Node sobre `groupProducts` — nunca reimplementar o agrupamento em Python.
+    - **Taxas da maquininha por usuário** (`fees_json` em `store_settings`, migração aditiva com `ALTER TABLE ADD COLUMN`): débito e crédito 1x–12x em % (0–30). A vitrine repassa a taxa (`preço ÷ (1 − taxa)`) e mostra o maior parcelamento. Salvar sem enviar `fees` **mantém** as taxas atuais. Todo usuário (inclusive `cledson` e `admin`) tem as suas.
+    - **Proibido apagar/resetar margens e taxas em deploy**: elas vivem só em `/var/lib/ofornecedor-db/accounts.db`.
+    - A vitrine pública **nunca** pode expor custo, fornecedor, telefone, origem ou linha original; só funciona com link ativo e conta ativa e não vencida. `scripts/deploy-vps.sh` precisa copiar `scripts/showcase.mjs`.
+
 ---
 
 ## 5. Checklist de Auditoria Diária Obrigatória

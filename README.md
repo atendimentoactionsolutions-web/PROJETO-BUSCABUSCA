@@ -87,3 +87,9 @@ O catálogo agrupa ofertas por modelo normalizado, capacidade e condição. Graf
 A grade usa seis colunas em telas amplas, reduzindo até uma coluna no celular. Os modelos seguem geração e versão, com capacidades decrescentes; as cores mostram o menor custo e são ordenadas por preço. A navegação é feita pelas categorias, com carregamento progressivo dos produtos; não há campo de busca nem seletor de quantidade por página. O olho do cabeçalho abre todas as ofertas, e o olho de cada cor filtra essa seleção. A consulta preserva as especificações originais e ordena os fornecedores por preço. A comparação não representa uma pesquisa completa do mercado. Não há calculadora, exportação nem funções de cartão.
 
 Arquivos de interface: `web/index.html`, `web/catalog.css`, `web/catalog.js`, `web/catalog-ui.js` e `web/admin.*`. O servidor Python serve uma lista explícita desses recursos. `scripts/deploy-vps.sh` publica o código e a interface após testes, sem copiar `fornecedores.json`, configurações, históricos, filas, sessões ou o banco de contas; esses dados devem permanecer no servidor.
+
+## Margens do lojista e vitrine
+
+Cada lojista, no próprio login, abre **Margens** e define a margem geral, por categoria e por modelo, em porcentagem ou em reais. Vale a regra mais específica (modelo, depois categoria, depois geral), sem arredondamento. O botão **Custo | Vitrine** alterna entre o custo dos fornecedores e o preço final da loja, mostrando o custo ao lado.
+
+A vitrine pública é opcional: o lojista escolhe o nome da loja e o link (`/loja/<link>`) e ativa ou desativa quando quiser. Ela mostra somente o preço final, sem custo, fornecedores, telefones ou textos das listas, e deixa de funcionar se a conta for pausada ou vencer. As regras ficam no banco de contas (`store_settings`) e o cálculo usa o mesmo código do navegador (`web/store-pricing.js`, executado no servidor por `scripts/showcase.mjs`).
