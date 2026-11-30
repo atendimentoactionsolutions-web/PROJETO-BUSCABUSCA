@@ -86,6 +86,9 @@ Este arquivo é carregado automaticamente em **todas as sessões** e auditorias 
 27. **Cores do iPhone 17:** `Sage`/`Sálvia` → `VERDE` e `Mist Blue`/`Azul Névoa` → `AZUL` (paleta oficial). `HSO` e `ASIS` são **seminovos** (confirmado pelo usuário em 30/11/2026) e seguem a faixa 13–17. A linha `(COM GARANTIA APPLE)` logo abaixo do modelo é só aviso: não muda a condição nem encerra o bloco.
 
 28. **Releitura de variantes (30/11/2026):** preservar a linha de preço compartilhado em todas as cores seguintes e a ordem original quando a bateria vem depois do preço. Reconhecer linhas de cores com qualificadores `TITÂNIO`/`TITANIUM` sem atravessar outro produto. `AirTag d 4-700` significa pack de quatro por R$ 700; o guardião rejeita registros antigos como uma unidade. Cabeçalhos de seminovos não retroagem para produtos anteriores. Reprocessamento usa mensagens originais vigentes e todos os bloqueios de validação/quarentena.
+29. **Desbloqueio de iPhone Duo, Novos, MacBooks e Watch (30/11/2026 — Phoenix Gabi / M.M Eletrônicos):**
+    - `looks_like_product_header()` usa word boundary em `IP`/`IPH` (`\b(?:IP|IPH)\s+`) para nunca confundir `(CHIP VIRTUAL)` com modelo, e linhas puras de SIM/região abaixo do modelo ficam anexadas à evidência.
+    - Linhas de especificação explícita RAM+SSD (`16GB RAM 512GB SSD`) abaixo de MacBook Air/Pro atualizam `capacidade` de qualquer `_is_mac_model()`, `is_shorthand_iphone_line()` limpa `$` no final do preço (`DUO 512G 16.150$`, `18 PRO MAX 256G 9.050$`), `expand_watch_price_blocks()` preserva `original_blocks` para evidência (`S12 42MM`), e `COLOR_ALIASES` mapeia `GRAY`/`GREY` → `CINZA ESPACIAL`.
 
 
 ---

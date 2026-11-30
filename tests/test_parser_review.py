@@ -585,3 +585,70 @@ class ReviewTests(unittest.TestCase):
                 ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
                 self.assertTrue(ok, reason)
                 self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, raw.splitlines()))
+
+    def test_phoenix_gabi_duo_chip_mac_and_mm_eletronicos_trailing_dollar(self):
+        from collections import defaultdict
+        import daily_review
+        from price_guardian import validate_product
+
+        phoenix = (
+            "30/11/2026\n"
+            "* 📲IPHONE DUO  2TB\n"
+            "* ⁠(CHIP VIRTUAL) 🇺🇸\n"
+            "* ⁠⁠⁠⬛ NIGHT SKY  R$24.700.00\n"
+            "* 📲IPHONE DUO  1TB\n"
+            "* ⁠(CHIP VIRTUAL) 🇺🇸\n"
+            "* ⬜STAR WHITE R$20.500.00\n"
+            "* 💻 MACBOOK AIR M5  13\n"
+            "* ⚙️ 16GB RAM | 512GB SSD\n"
+            "* 🟨STARLIGHT  R$7.880.00\n"
+            "* 🟦SKY BLUE R$7.880.00"
+        )
+        mm = (
+            "*📱IPHONES LACRADOS (NOVOS)*\n"
+            "*DUO 512G  16.150$*\n"
+            "🤍BRANCO\n"
+            "*18 PRO MAX 256G  9.050$*\n"
+            "💙AZUL\n"
+            "🖤PRETO  *9.150$*\n"
+            "*IPAD AIR M4 11INCH 128G $5.250*\n"
+            "🩶GRAY\n"
+            "💙AZUL\n"
+            "*WATCH*\n"
+            "*S12 42MM  2.900$*\n"
+            "🖤PRETO / 🖤PRETO"
+        )
+        dt = parser.time.struct_time((2026, 11, 30, 9, 50, 0, 0, 334, 0))
+        with patch.object(parser.time, "localtime", return_value=dt):
+            pg_rows = parser.parse_supplier_message(phoenix, "PHOENIX GABI 7167", "5511", include_non_new=True)
+            mm_rows = parser.parse_supplier_message(mm, "M.M ELETRONICOS 8257", "5511", include_non_new=True)
+
+        self.assertEqual(
+            [(r["modelo"], r["capacidade"], r["cor"], r["preco"]) for r in pg_rows],
+            [
+                ("IPHONE DUO", "2TB", "NIGHT SKY", 24700.0),
+                ("IPHONE DUO", "1TB", "BRANCO", 20500.0),
+                ('MACBOOK AIR M5 13"', "16/512GB", "ESTELAR", 7880.0),
+                ('MACBOOK AIR M5 13"', "16/512GB", "AZUL", 7880.0),
+            ],
+        )
+        self.assertEqual(
+            [(r["modelo"], r["capacidade"], r["cor"], r["preco"]) for r in mm_rows],
+            [
+                ("IPHONE DUO", "512GB", "BRANCO", 16150.0),
+                ("IPHONE 18 PRO MAX", "256GB", "AZUL", 9050.0),
+                ("IPHONE 18 PRO MAX", "256GB", "PRETO", 9150.0),
+                ('IPAD AIR M4 11" WI-FI', "128GB", "CINZA ESPACIAL", 5250.0),
+                ('IPAD AIR M4 11" WI-FI', "128GB", "AZUL", 5250.0),
+                ("APPLE WATCH S12 42MM GPS", "-", "PRETO", 2900.0),
+            ],
+        )
+        for raw, rows in ((phoenix, pg_rows), (mm, mm_rows)):
+            lines = [parser.clean_line(l) for l in raw.splitlines()]
+            pos = defaultdict(list)
+            for idx, l in enumerate(lines):
+                pos[l].append(idx)
+            for row in rows:
+                ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+                self.assertTrue(ok, reason)
+                self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, raw.splitlines()))

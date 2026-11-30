@@ -39,6 +39,8 @@ COLOR_ALIASES = {
     "SPACE GREY": "CINZA ESPACIAL",
     "SPACEGRAY": "CINZA ESPACIAL",
     "SPACEGREY": "CINZA ESPACIAL",
+    "GRAY": "CINZA ESPACIAL",
+    "GREY": "CINZA ESPACIAL",
     "SPACE BLACK": "PRETO ESPACIAL",
     "SPACEBLACK": "PRETO ESPACIAL",
     "CINZA": "CINZA",
@@ -744,10 +746,11 @@ def is_shorthand_iphone_line(line):
     '17 256GB HN COM CHIP', '16E 128', 'DOU 512GB ESIM').
     """
     u = clean_line(line).upper()
-    u = re.sub(r"(?:R\$|\$)\s*\d{1,2}[\.,]\d{3}(?:,\d{2})?", " ", u)
-    u = re.sub(r"(?:R\$|\$)\s*\d{3,5}(?:,\d{2})?", " ", u)
-    u = re.sub(r"\b\d{1,2}[\.,]\d{3}(?:,\d{2})?\b", " ", u)
-    u = re.sub(r"[\(\)\[\]]", " ", u)
+    u = re.sub(r"(?:R?\$)\s*\d{1,2}[\.,]\d{3}(?:,\d{2})?", " ", u)
+    u = re.sub(r"(?:R?\$)\s*\d{3,5}(?:,\d{2})?", " ", u)
+    u = re.sub(r"\b\d{1,2}[\.,]\d{3}(?:,\d{2})?\s*(?:R?\$)?", " ", u)
+    u = re.sub(r"\b\d{3,5}(?:,\d{2})?\s*(?:R?\$)", " ", u)
+    u = re.sub(r"[\(\)\[\]\$]", " ", u)
     for alias in sorted(COLOR_ALIASES.keys(), key=len, reverse=True):
         u = re.sub(r"\b" + re.escape(alias) + r"\b", " ", u)
     u = re.sub(
@@ -1125,12 +1128,15 @@ def is_allowed_apple_product(model_name, category, is_semi, allow_seminovo=True)
 WATCH_SHORT_HEADER = re.compile(r"^(SE\s*[1-9]|S\d{1,2}|ULTRA\s*[1-9])\s*[º°ª]?\s+(?=\d{2}\s*MM\b)", re.I)
 
 
-def expand_watch_price_blocks(lines):
+def expand_watch_price_blocks(lines, original_blocks=None):
     """Explicita o preço das cores em listas no formato relógio, preço, cores."""
     result = []
     index = 0
     while index < len(lines):
-        header = WATCH_SHORT_HEADER.sub(r"APPLE WATCH \1 ", lines[index])
+        orig = lines[index]
+        header = WATCH_SHORT_HEADER.sub(r"APPLE WATCH \1 ", orig)
+        if original_blocks is not None and header != orig:
+            original_blocks.setdefault(header, original_blocks.get(orig, [orig]))
         result.append(header)
         index += 1
         if "WATCH" not in header.upper() or extract_price_from_line(header) is not None:
@@ -1157,7 +1163,10 @@ def looks_like_product_header(line):
     if excluded_power_accessory(u) or is_shorthand_iphone_line(u):
         return True
     for kw in PRODUCT_KEYWORDS:
-        if kw in u:
+        if kw in ("IPH ", "IP "):
+            if re.search(r"\b" + kw.strip() + r"\s+", u):
+                return True
+        elif kw in u:
             return True
     return False
 
@@ -1293,7 +1302,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             raw_by_clean[cl].append(raw_ln)
             clean_entries.append(cl)
     lines, original_blocks = fold_multiline_device_blocks(clean_entries)
-    lines = expand_watch_price_blocks(lines)
+    lines = expand_watch_price_blocks(lines, original_blocks)
 
     parsed_products = []
     current_header_model = ""
@@ -1422,17 +1431,23 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             continue
 
         if not has_product_kw and price is None and current_header_model:
-            if current_header_model.startswith("MAC MINI"):
+            if _is_mac_model(current_header_model):
                 spec = mac_mini_capacity(line)
                 if re.fullmatch(r"(?:[0-9A-Z/+.() -]+)", u) and re.fullmatch(
-                    r"(?:[0-9]+C\s*(?:CPU|GPU)[/ ]*)*(?:[0-9]+\s*(?:GB|G|RAM)?\s*[/+ ]\s*[0-9]+\s*(?:GB|TB))", u
-                ) and "/" in spec:
+                    r"(?:[0-9]+C\s*(?:CPU|GPU)[/ ]*)*(?:[0-9]+\s*(?:GB|G|RAM)(?:\s*RAM)?\s*[/+ ]\s*[0-9]+\s*(?:GB|TB)(?:\s*SSD)?)", u
+                ) and "/" in spec and (current_header_capacity == "-" or current_header_model.startswith("MAC MINI")):
                     current_header_capacity = spec
                     evidence_lines = [evidence_lines[0], line]
                     continue
                 if re.fullmatch(r"\d+C CPU[/ ]+\d+C GPU(?: \(A\d{4}\))?", u):
                     evidence_lines.append(line)
                     continue
+            if re.fullmatch(
+                r"\(?\s*(?:(?:CHIP(?:\s+(?:VIRTUAL|F[IÍ]SICO))?|E-?SIM|VIRTUAL|F[IÍ]SIC[OA]|ANATEL|NANO[\s-]*SIM|DUAL[\s-]*SIM|COM\s+CHIP|SEM\s+CHIP|LL(?:/A)?|HN(?:/A)?|BR(?:/A)?|ZP(?:/A)?)[\s+/()-]*)+\s*\)?",
+                u,
+            ):
+                evidence_lines.append(line)
+                continue
             multi_colors = extract_colors_list(line)
             standalone_color = extract_color(line)
             colors_to_apply = multi_colors if len(multi_colors) >= 2 else ([standalone_color] if standalone_color != "-" else [])
