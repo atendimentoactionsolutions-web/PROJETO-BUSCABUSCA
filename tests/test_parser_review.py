@@ -1,3 +1,4 @@
+import _runtime_isolation  # noqa: F401  (deve vir antes de painel/price_guardian)
 import unittest
 from unittest.mock import patch
 import parser_listas as parser
@@ -528,3 +529,60 @@ class ReviewTests(unittest.TestCase):
                 allow_seminovo=True, log_anomalies=False,
             )
             self.assertTrue(ok, f'validate_product failed for {got}: {reason}')
+
+    def test_hs_cell_pipe_colors_and_az_mix_linha_premium_heading(self):
+        from collections import defaultdict
+        import daily_review
+        from price_guardian import validate_product
+
+        hs = (
+            "SEMINOVOS\n"
+            "📱 IPHONE 13 — 128GB\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "🔋 100% — R$ 1.750\n"
+            "🔋 Acima de 85% — R$ 1.750\n\n"
+            "🎨 ⚫ Preto | ⚪ Branco | 🩷 Rosa | 💚 Verde | 🔵 Azul"
+        )
+        az = (
+            "💎 AZMIX MOBILE 💎\n"
+            "🇺🇸 IPHONES SEMINOVOS 🇺🇸\n"
+            "📅 TABELA DE PREÇOS • 30/11/2026\n"
+            "🏆 LINHA PREMIUM\n"
+            "🔶 IPHONE 17 PRO MAX\n"
+            "💾 512GB | 🔋 100% | NUNCA ATIVADO\n"
+            "🟠 LARANJA …….. R$ 7.250\n"
+            "🔵 AZUL …………… R$ 7.250\n"
+            "⚪ SILVER ………… R$ 7.450"
+        )
+        dt = parser.time.struct_time((2026, 11, 30, 9, 15, 0, 0, 334, 0))
+        with patch.object(parser.time, "localtime", return_value=dt):
+            hs_rows = parser.parse_supplier_message(hs, "HS CELL", "5511", include_non_new=True)
+            az_rows = parser.parse_supplier_message(az, "AZ MIX", "5511", include_non_new=True)
+
+        self.assertEqual(
+            [(r["modelo"], r["capacidade"], r["cor"], r["preco"]) for r in hs_rows],
+            [
+                ("IPHONE 13", "128GB", "PRETO", 1750.0),
+                ("IPHONE 13", "128GB", "BRANCO", 1750.0),
+                ("IPHONE 13", "128GB", "ROSA", 1750.0),
+                ("IPHONE 13", "128GB", "VERDE", 1750.0),
+                ("IPHONE 13", "128GB", "AZUL", 1750.0),
+            ],
+        )
+        self.assertEqual(
+            [(r["modelo"], r["capacidade"], r["cor"], r["preco"]) for r in az_rows],
+            [
+                ("IPHONE 17 PRO MAX", "512GB", "LARANJA", 7250.0),
+                ("IPHONE 17 PRO MAX", "512GB", "AZUL", 7250.0),
+                ("IPHONE 17 PRO MAX", "512GB", "PRATA", 7450.0),
+            ],
+        )
+        for raw, rows in ((hs, hs_rows), (az, az_rows)):
+            lines = [parser.clean_line(l) for l in raw.splitlines()]
+            pos = defaultdict(list)
+            for idx, l in enumerate(lines):
+                pos[l].append(idx)
+            for row in rows:
+                ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+                self.assertTrue(ok, reason)
+                self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, raw.splitlines()))

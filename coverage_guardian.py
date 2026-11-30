@@ -279,9 +279,9 @@ def run_coverage_audit(
         and callable(bridge_post_fn)
         and (time.time() - _last_recovery_ts) >= RECOVERY_COOLDOWN_SECONDS
     ):
+        _last_recovery_ts = time.time()
         try:
             scan_res = bridge_post_fn("/api/scan-archived", {})
-            _last_recovery_ts = time.time()
             report["recoveryTriggered"] = True
             report["recoveryResult"] = {
                 "monitoredCount": scan_res.get("monitoredCount") if isinstance(scan_res, dict) else None,

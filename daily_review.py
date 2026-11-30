@@ -15,7 +15,7 @@ from pathlib import Path
 
 from parser_listas import (clean_line, extract_price_from_line, looks_like_product_header,
                            parse_supplier_message, CURRENCY_PRICE, MONEY_NUMBER, COLOR_ALIASES,
-                           excluded_power_accessory, extract_color, _is_clear_ocr_text)
+                           excluded_power_accessory, extract_color, extract_colors_list, _is_clear_ocr_text)
 from price_guardian import validate_product, review_quoted_price
 import color_guardian
 import apple_reference
@@ -323,6 +323,10 @@ def _evidence_color_matches(row, matched, lines, raw_lines=None):
     model = row.get("modelo", "")
     observed_colors = []
     for index in reversed(matched):
+        multi = extract_colors_list(lines[index])
+        if len(multi) >= 2:
+            observed_colors.extend(COLOR_ALIASES.get(c.upper(), c).upper() for c in multi)
+            continue
         observed = extract_color(lines[index])
         if observed == "-" and raw_lines and index < len(raw_lines):
             observed = color_guardian.resolve_emoji_color(raw_lines[index], model) or "-"

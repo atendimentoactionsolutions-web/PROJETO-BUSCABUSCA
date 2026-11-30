@@ -146,9 +146,43 @@ class CoverageGuardianTests(unittest.TestCase):
                 allow_recovery=False,
             )
 
-        self.assertEqual(report["status"], "ALERTA")
-        self.assertTrue(report["needsRecovery"])
-        self.assertTrue(any("conferir os grupos participantes" in issue for issue in report["issues"]))
+            self.assertEqual(report["status"], "ALERTA")
+            self.assertTrue(report["needsRecovery"])
+            self.assertTrue(any("conferir os grupos participantes" in issue for issue in report["issues"]))
+
+    def test_cooldown_holds_even_if_recovery_post_times_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            coverage_guardian._last_recovery_ts = 0.0
+            posts = []
+
+            def fake_get(path):
+                if "status" in path:
+                    return {"status": "CONNECTED", "capture": {"pending": 0, "failed": 0}}
+                return {"ok": False, "error": "timeout"}
+
+            def timeout_post(path, payload):
+                posts.append(path)
+                raise TimeoutError("timed out")
+
+            r1 = coverage_guardian.run_coverage_audit(
+                base_dir=tmp,
+                bridge_get_fn=fake_get,
+                bridge_post_fn=timeout_post,
+                produtos_today=[],
+                fornecedores=[],
+                allow_recovery=True,
+            )
+            r2 = coverage_guardian.run_coverage_audit(
+                base_dir=tmp,
+                bridge_get_fn=fake_get,
+                bridge_post_fn=timeout_post,
+                produtos_today=[],
+                fornecedores=[],
+                allow_recovery=True,
+            )
+            self.assertIn("TimeoutError", r1.get("recoveryError", ""))
+            self.assertEqual(len(posts), 1)
+            self.assertFalse(r2["recoveryTriggered"])
 
 
 if __name__ == "__main__":

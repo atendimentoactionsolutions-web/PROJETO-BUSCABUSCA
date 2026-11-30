@@ -222,9 +222,20 @@ def exclude_non_original_sections(text):
     """Descarta blocos declarados não originais antes da extração local ou por IA."""
     kept = []
     blocked = False
-    for line in text.splitlines():
+    raw_lines = text.splitlines()
+    for idx, line in enumerate(raw_lines):
         title = clean_line(line)
         if NON_ORIGINAL.search(title):
+            if re.fullmatch(r"(?:linha|s[eé]rie)\s+premium", title, re.I):
+                # "🏆 LINHA PREMIUM" acima de iPhones (ex: 17 Pro Max R$ 7.250) é categoria flagship, não réplica.
+                next_titles = [clean_line(l).upper() for l in raw_lines[idx + 1:idx + 8] if clean_line(l)]
+                next_blob = " ".join(next_titles)
+                has_phone = any(re.search(r"\bIPHONE\b|\bMACBOOK\b|\bIPAD\b", nt) for nt in next_titles)
+                has_cheap = any((extract_price_from_line(nt) or 9999) < 350 for nt in next_titles)
+                if has_phone and not has_cheap and not any(w in next_blob for w in ("AIRPODS", "FONE", "CABO", "FONTE", "CAPA")):
+                    blocked = False
+                    kept.append(line)
+                    continue
             has_price = bool(re.search(r"(?:R\$|\$)\s*\d|\b\d{2,5}(?:[.,]\d{2})?\s*$", title))
             if not has_price or (
                 re.match(r"^(?:acess[oó]rios|produtos)\s+", title, re.I)
@@ -591,6 +602,27 @@ def extract_color(text):
         if re.search(r"\b" + re.escape(key) + r"\b", upper):
             return COLOR_ALIASES[key]
     return "-"
+
+
+def extract_colors_list(text):
+    upper = str(text or "").upper()
+    if not upper or re.search(
+        r"\b(?:ALPINE|ALP\.?|TRAIL|OCEAN|MILANESE|MILANESA|SPORT|SOLO|LINK)\s*(?:LOOP|BAND|BRACELET)\b|\bPULSEIRA\b",
+        upper,
+    ):
+        return []
+    hits = []
+    masked = upper
+    for key in sorted(COLOR_ALIASES.keys(), key=len, reverse=True):
+        for m in re.finditer(r"\b" + re.escape(key) + r"\b", masked):
+            hits.append((m.start(), COLOR_ALIASES[key]))
+            masked = masked[:m.start()] + (" " * (m.end() - m.start())) + masked[m.end():]
+    leftover = re.sub(r"\bE\b", " ", masked)
+    leftover = re.sub(r"[\s,|/\-•·+.:()]+", "", leftover)
+    if leftover or not hits:
+        return []
+    hits.sort(key=lambda item: item[0])
+    return list(dict.fromkeys(color for _, color in hits))
 
 
 def strip_warranty_activation_disclaimer(text):
@@ -1259,6 +1291,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
     current_header_price = None
     current_header_cat = ""
     header_placeholder_idx = None
+    header_placeholder_indices = []
+    pending_placeholder_lines = []
     section_condition = "Novo / Lacrado" if (has_explicit_novo and not has_explicit_seminovo) else "Condição não informada"
     header_condition = None
     evidence_lines = []
@@ -1273,6 +1307,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             header_condition = None
             current_header_price = None
             header_placeholder_idx = None
+            header_placeholder_indices = []
+            pending_placeholder_lines = []
             evidence_lines = []
             continue
         explicit_condition = condition_from_text(line)
@@ -1296,8 +1332,14 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
         if explicit_condition and extract_price_from_line(line) is None and not is_specific_model_line:
             if any(non_apple in u for non_apple in ("XIAOMI", "REDMI", "REALME", "SAMSUNG", "INFINIX", "MOTOROLA", "POCO", "GARMIN")):
                 continue
-            battery_detail = re.match(r"^(?:BAT(?:ERIA)?[. :]*)?(?:\d{1,3}\s*%|\d+\s*(?:CICLOS?|CYCLES?|CYCLUS)\b)", u)
+            cap_spec = (mac_mini_capacity(line) if _is_mac_model(current_header_model) else extract_capacity(line)) if current_header_model else "-"
+            battery_detail = bool(
+                re.match(r"^(?:BAT(?:ERIA)?[. :]*)?(?:\d{1,3}\s*%|\d+\s*(?:CICLOS?|CYCLES?|CYCLUS)\b)", u)
+                or (cap_spec != "-" and re.search(r"\b\d{2,3}\s*%|\bAS\s*IS\b|\bATIVAD[OA]|\bGARANTIA\b", u))
+            )
             if current_header_model and (re.match(r"^\(", line) or battery_detail):
+                if cap_spec != "-" and current_header_capacity == "-":
+                    current_header_capacity = cap_spec
                 header_condition = explicit_condition
                 evidence_lines.append(line)
             else:
@@ -1306,6 +1348,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 current_header_color = "-"
                 current_header_price = None
                 header_placeholder_idx = None
+                header_placeholder_indices = []
+                pending_placeholder_lines = []
                 header_condition = None
                 evidence_lines = [line]
                 section_seminovo = explicit_condition not in ("Novo / Lacrado", "Novo — lacre não informado", "CPO")
@@ -1323,6 +1367,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             current_header_color = "-"
             current_header_price = None
             header_placeholder_idx = None
+            header_placeholder_indices = []
+            pending_placeholder_lines = []
             continue
 
         price = line_price_probe
@@ -1336,6 +1382,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 current_header_model = ""
                 current_header_price = None
                 header_placeholder_idx = None
+                header_placeholder_indices = []
+                pending_placeholder_lines = []
                 continue
             current_header_model = cand_model
             current_header_cat = cand_cat
@@ -1350,6 +1398,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 current_header_color = color_guardian.resolve_emoji_color(raw_line, cand_model) or "-"
             current_header_price = None
             header_placeholder_idx = None
+            header_placeholder_indices = []
+            pending_placeholder_lines = []
             if explicit_condition == "CPO":
                 section_seminovo = False
             elif any(k in u for k in SEMINOVO_KEYWORDS):
@@ -1370,20 +1420,35 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 if re.fullmatch(r"\d+C CPU[/ ]+\d+C GPU(?: \(A\d{4}\))?", u):
                     evidence_lines.append(line)
                     continue
+            multi_colors = extract_colors_list(line)
             standalone_color = extract_color(line)
-            if standalone_color != "-":
-                if current_header_price is not None:
+            colors_to_apply = multi_colors if len(multi_colors) >= 2 else ([standalone_color] if standalone_color != "-" else [])
+            if colors_to_apply:
+                if header_placeholder_indices:
+                    ctx_with_color = "\n".join([section_condition] + evidence_lines + pending_placeholder_lines + [line])
+                    for p_idx in header_placeholder_indices:
+                        if 0 <= p_idx < len(parsed_products):
+                            base = dict(parsed_products[p_idx])
+                            first_c = colors_to_apply[0]
+                            parsed_products[p_idx]["cor"] = first_c
+                            parsed_products[p_idx]["linhaOriginal"] = f"{base['linhaOriginal']} ({first_c})"
+                            parsed_products[p_idx]["contextoOriginal"] = ctx_with_color
+                            for extra_c in colors_to_apply[1:]:
+                                extra_row = dict(base)
+                                extra_row["cor"] = extra_c
+                                extra_row["linhaOriginal"] = f"{base['linhaOriginal']} ({extra_c})"
+                                extra_row["contextoOriginal"] = ctx_with_color
+                                parsed_products.append(extra_row)
+                    header_placeholder_indices = []
+                    pending_placeholder_lines = []
+                    header_placeholder_idx = None
+                elif current_header_price is not None:
                     cond_val = explicit_condition or header_condition or section_condition
-                    if header_placeholder_idx is not None and 0 <= header_placeholder_idx < len(parsed_products):
-                        parsed_products[header_placeholder_idx]["cor"] = standalone_color
-                        parsed_products[header_placeholder_idx]["linhaOriginal"] = f"{parsed_products[header_placeholder_idx]['linhaOriginal']} ({standalone_color})"
-                        parsed_products[header_placeholder_idx]["contextoOriginal"] += "\n" + line
-                        header_placeholder_idx = None
-                    else:
+                    for c_val in colors_to_apply:
                         parsed_products.append({
                             "modelo": current_header_model,
                             "capacidade": current_header_capacity,
-                            "cor": standalone_color,
+                            "cor": c_val,
                             "categoria": current_header_cat,
                             "condicao": cond_val,
                             "condicaoVerificada": True,
@@ -1394,10 +1459,10 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                             "origem": group_name or supplier_name,
                             "data": date_str,
                             "hora": time_str,
-                            "linhaOriginal": f"{current_header_model} {current_header_capacity} ({standalone_color}) - {line}",
+                            "linhaOriginal": f"{current_header_model} {current_header_capacity} ({c_val}) - {line}",
                         })
                 else:
-                    current_header_color = standalone_color
+                    current_header_color = colors_to_apply[0]
                     evidence_lines = evidence_lines[:1] + [line]
             elif re.search(r"[A-Z]{2}", u) and not re.fullmatch(r"(?:VALOR|PRE[CÇ]O|POR|R\$)[ .:]*", u):
                 # Um título desconhecido encerra a oferta. O próximo preço isolado
@@ -1405,6 +1470,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 current_header_model = ""
                 current_header_price = None
                 header_placeholder_idx = None
+                header_placeholder_indices = []
+                pending_placeholder_lines = []
             continue
 
         # Caso 2: Linha tem nome de produto E tem preço na mesma linha
@@ -1414,6 +1481,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 current_header_model = ""
                 current_header_price = None
                 header_placeholder_idx = None
+                header_placeholder_indices = []
+                pending_placeholder_lines = []
                 continue
             if section_condition == "CPO" and explicit_condition != "CPO" and not is_cpo_eligible_model(model):
                 section_condition = "Novo / Lacrado" if has_explicit_novo else "Condição não informada"
@@ -1436,6 +1505,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                     current_header_model = ""
                     current_header_price = None
                     header_placeholder_idx = None
+                    header_placeholder_indices = []
+                    pending_placeholder_lines = []
                 continue
 
             header_condition = cond_val if cond_val != "Condição não informada" else explicit_condition
@@ -1447,9 +1518,13 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             if color == "-":
                 current_header_price = price
                 header_placeholder_idx = len(parsed_products)
+                header_placeholder_indices = [len(parsed_products)]
+                pending_placeholder_lines = []
             else:
                 current_header_price = None
                 header_placeholder_idx = None
+                header_placeholder_indices = []
+                pending_placeholder_lines = []
 
             parsed_products.append({
                 "modelo": model,
@@ -1499,14 +1574,31 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                     continue
 
                 final_color = color
+                if final_color == "-":
+                    if line not in pending_placeholder_lines:
+                        pending_placeholder_lines.append(line)
+                    current_header_price = price
+                    already_pending = any(
+                        parsed_products[idx].get("modelo") == variant_model
+                        and parsed_products[idx].get("capacidade") == cap
+                        and parsed_products[idx].get("condicao") == cond_val
+                        and parsed_products[idx].get("preco") == price
+                        and parsed_products[idx].get("cor") == "-"
+                        for idx in header_placeholder_indices
+                        if 0 <= idx < len(parsed_products)
+                    )
+                    if already_pending:
+                        continue
+                    header_placeholder_idx = len(parsed_products)
+                    header_placeholder_indices.append(len(parsed_products))
                 parsed_products.append({
                     "modelo": variant_model,
                     "capacidade": cap,
                     "cor": final_color,
                     "categoria": cat,
                     "condicao": cond_val,
-                "condicaoVerificada": True,
-                "contextoOriginal": "\n".join([section_condition] + evidence_lines + [line]),
+                    "condicaoVerificada": True,
+                    "contextoOriginal": "\n".join([section_condition] + evidence_lines + [line]),
                     "preco": price,
                     "fornecedor": supplier_name,
                     "telefone": supplier_phone,

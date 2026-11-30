@@ -1534,17 +1534,55 @@ app.post('/api/join-community', async (req, res) => {
   res.json({ ok: true, result });
 });
 
+const GROUPS_CACHE_TTL_MS = 2 * 60 * 1000;
+const GROUPS_STALE_FALLBACK_MS = 15 * 60 * 1000;
+const SCAN_ARCHIVED_COOLDOWN_MS = 25 * 60 * 1000;
+let groupsFetchCache = { at: 0, payload: null };
+let groupsFetchPromise = null;
+
 app.post('/api/scan-archived', async (req, res) => {
-  const scanRes = await deepScanAllArchivedAndCommunities();
-  res.json(scanRes);
+  const force = Boolean(req.body && req.body.force);
+  if (!force && lastDeepScanAt && (Date.now() - lastDeepScanAt) < SCAN_ARCHIVED_COOLDOWN_MS) {
+    return res.json({
+      ok: true,
+      throttled: true,
+      inProgress: scanGeneration !== null,
+      monitoredCount: monitoredArchivedMap.size
+    });
+  }
+  if (scanGeneration === socketGeneration) {
+    return res.json({
+      ok: true,
+      started: false,
+      inProgress: true,
+      monitoredCount: monitoredArchivedMap.size
+    });
+  }
+  void deepScanAllArchivedAndCommunities().catch(error => addLog(`[VISTORIA] ${error.message}`));
+  return res.json({
+    ok: true,
+    started: true,
+    inProgress: true,
+    monitoredCount: monitoredArchivedMap.size
+  });
 });
 
 app.get('/api/groups', async (req, res) => {
   if (connectionStatus !== 'CONNECTED' || !waSocket) {
     return res.status(400).json({ ok: false, error: 'WhatsApp não está conectado.' });
   }
+  const now = Date.now();
+  const force = String(req.query?.force || '') === '1';
+  if (!force && groupsFetchCache.payload && (now - groupsFetchCache.at) < GROUPS_CACHE_TTL_MS) {
+    return res.json(groupsFetchCache.payload);
+  }
   try {
-    const groupsObj = await waSocket.groupFetchAllParticipating();
+    if (!groupsFetchPromise) {
+      groupsFetchPromise = waSocket.groupFetchAllParticipating().finally(() => {
+        groupsFetchPromise = null;
+      });
+    }
+    const groupsObj = await groupsFetchPromise;
     const groups = Object.values(groupsObj || {}).map(g => {
       const subject = g.subject || groupSubjectCache.get(g.id) || '';
       const decision = projectInviteDecision(subject, {
@@ -1564,8 +1602,13 @@ app.get('/api/groups', async (req, res) => {
         decision
       };
     });
-    res.json({ ok: true, count: groups.length, groups });
+    const payload = { ok: true, count: groups.length, groups };
+    groupsFetchCache = { at: Date.now(), payload };
+    res.json(payload);
   } catch (err) {
+    if (groupsFetchCache.payload && (Date.now() - groupsFetchCache.at) < GROUPS_STALE_FALLBACK_MS) {
+      return res.json(groupsFetchCache.payload);
+    }
     res.status(500).json({ ok: false, error: err.message });
   }
 });
