@@ -1,6 +1,7 @@
 import { CATEGORIES, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
 import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
-import { showcaseCard } from './showcase-ui.js';
+import { showcaseCard, selectBox } from './showcase-ui.js';
+import { exportRows, exportText, exportCsv, variantId } from './export.js';
 
 const $ = id => document.getElementById(id);
 const eyePaths = ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z','M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'];
@@ -20,6 +21,13 @@ const PAGE_SIZE = 60;
 let catalog = [], selectedCategory = 'iphone', limit = PAGE_SIZE, refreshing = false, demo = false, serverPriced = false;
 let lastPayload = null, lastEtag = null, lastFetchedAt = 0, selection = null;
 let viewMode = 'cost', storeSettings = null;
+// Seleção para exportar: guarda "grupo::cor" e vale para custo e loja física.
+const picks = {
+  active: false,
+  ids: new Set(),
+  has(group, variant) { return this.ids.has(variantId(group, variant)); },
+  toggle(group, variant, on) { const id = variantId(group, variant); if (on) this.ids.add(id); else this.ids.delete(id); updateSelectionBar(); },
+};
 try { if (localStorage.getItem('ofViewMode') === 'showcase') viewMode = 'showcase'; } catch (_) {}
 const AUTO_REFRESH_MS = 120000; // 2 minutos (leve para o servidor, sempre atualizado)
 function element(tag, className, content) {
@@ -76,6 +84,7 @@ function card(group) {
     row.addEventListener('click',()=>openSuppliers(group,variant.key));
     const color=element('div','variant-color'), dot=element('span','color-dot');
     dot.style.backgroundColor=swatch(variant.key); dot.setAttribute('aria-hidden','true');
+    if (picks.active) color.append(selectBox(group, variant, picks, row));
     color.append(dot,element('span','color-name',displayColor));
     const actions=element('div','variant-actions'), pricing=element('div','price-stack');
     const effMin = serverPriced ? variant.minimum : (variant.minimum + getDfuDelta(group.offers[0] || { modelo: group.model, condicao: group.condition }, group.category));
@@ -113,7 +122,7 @@ function renderCatalog(error = false) {
         element('span', 'model-section-count', `${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}`)
       );
       const grid = element('div', 'catalog-grid');
-      grid.append(...section.items.map(item => viewMode === 'showcase' ? showcaseCard(item, { fees: storeSettings?.fees, emptyHint: 'Configure as taxas da maquininha na engrenagem ⚙ para simular o cartão.' }) : card(item)));
+      grid.append(...section.items.map(item => viewMode === 'showcase' ? showcaseCard(item, { fees: storeSettings?.fees, selection: picks, emptyHint: 'Configure as taxas da maquininha na engrenagem ⚙ para simular o cartão.' }) : card(item)));
       wrap.append(head, grid);
       return wrap;
     });
@@ -489,6 +498,92 @@ if ($('marginsForm')) $('marginsForm').addEventListener('submit', async event =>
     $('saveMargins').disabled = false;
   }
 });
+
+// ===== Exportar valores =====
+function updateSelectionBar() {
+  const n = picks.ids.size;
+  $('selectionBar').hidden = !picks.active;
+  $('selectionCount').textContent = `${n} ${n === 1 ? 'selecionado' : 'selecionados'}`;
+  $('selectionExport').disabled = n === 0;
+  document.body.classList.toggle('selecting', picks.active);
+}
+function setSelecting(on) {
+  picks.active = on;
+  updateSelectionBar();
+  renderCatalog();
+}
+function exportGroups(priceMode) {
+  if (priceMode === 'showcase') return showcaseSource();
+  return catalog.map(group => ({ ...group, variants: group.variants.map(v => ({ ...v, minimum: costOf(group, v) })) }));
+}
+function exportState() {
+  const scopeType = document.querySelector('input[name=exportScope]:checked')?.value || 'all';
+  const priceMode = document.querySelector('input[name=exportPrice]:checked')?.value || 'showcase';
+  const scope = scopeType === 'category' ? { type: 'category', category: $('exportCategory').value }
+    : scopeType === 'selected' ? { type: 'selected', ids: picks.ids } : { type: 'all' };
+  const withCard = priceMode === 'showcase' && $('exportCard').checked;
+  const rows = exportRows(exportGroups(priceMode), scope, {
+    cardOf: withCard ? price => bestInstallment(price, storeSettings?.fees) : null,
+  });
+  const store = storeSettings?.storeName || '';
+  const title = priceMode === 'showcase' ? (store || 'Loja física') : 'Custo · O Fornecedor';
+  return { rows, scopeType, priceMode, title, scope };
+}
+function refreshExportPreview() {
+  const hasFees = Boolean(bestInstallment(1000, storeSettings?.fees));
+  const priceMode = document.querySelector('input[name=exportPrice]:checked')?.value;
+  $('exportCardRow').hidden = !(priceMode === 'showcase' && hasFees);
+  const n = picks.ids.size;
+  $('exportSelectedCount').textContent = n ? `(${n})` : '(nenhum — use “Selecionar produtos”)';
+  const { rows, title } = exportState();
+  $('exportPreview').value = exportText(rows, { title });
+  $('exportStatus').textContent = `${rows.length} ${rows.length === 1 ? 'valor' : 'valores'}`;
+}
+function openExport(defaultScope) {
+  const counts = new Map();
+  for (const g of catalog) counts.set(g.category, (counts.get(g.category) || 0) + 1);
+  $('exportCategory').replaceChildren(...CATEGORIES.filter(([id]) => counts.get(id)).map(([id, label]) => new Option(`${label} (${counts.get(id)})`, id)));
+  if (counts.get(selectedCategory)) $('exportCategory').value = selectedCategory;
+  const scope = defaultScope || (picks.ids.size ? 'selected' : 'all');
+  document.querySelector(`input[name=exportScope][value=${scope}]`).checked = true;
+  document.querySelector(`input[name=exportPrice][value=${viewMode === 'showcase' ? 'showcase' : 'cost'}]`).checked = true;
+  refreshExportPreview();
+  $('exportDialog').showModal();
+}
+if ($('btnExport')) {
+  $('btnExport').addEventListener('click', () => openExport());
+  for (const input of document.querySelectorAll('#exportDialog input, #exportCategory')) input.addEventListener('change', refreshExportPreview);
+  $('exportCategory').addEventListener('focus', () => { document.querySelector('input[name=exportScope][value=category]').checked = true; });
+  $('exportCategory').addEventListener('change', () => { document.querySelector('input[name=exportScope][value=category]').checked = true; refreshExportPreview(); });
+  $('exportPick').addEventListener('click', () => { $('exportDialog').close(); setSelecting(true); });
+  $('selectionDone').addEventListener('click', () => setSelecting(false));
+  $('selectionClear').addEventListener('click', () => { picks.ids.clear(); updateSelectionBar(); renderCatalog(); });
+  $('selectionExport').addEventListener('click', () => openExport('selected'));
+  $('exportCopy').addEventListener('click', async () => {
+    const text = $('exportPreview').value;
+    try { await navigator.clipboard.writeText(text); $('exportStatus').textContent = 'Texto copiado. É só colar no WhatsApp.'; }
+    catch (_) { $('exportPreview').select(); $('exportStatus').textContent = 'Selecionei o texto: use Copiar do seu aparelho.'; }
+  });
+  $('exportWhats').addEventListener('click', () => {
+    const text = $('exportPreview').value;
+    if (text.length > 6000) { $('exportStatus').textContent = 'Texto grande demais para abrir direto: use “Copiar texto” e cole no WhatsApp.'; return; }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  });
+  $('exportCsv').addEventListener('click', () => {
+    const { rows, scopeType, priceMode, scope } = exportState();
+    if (!rows.length) { $('exportStatus').textContent = 'Nada para exportar nesta seleção.'; return; }
+    const csv = exportCsv(rows, { priceLabel: priceMode === 'showcase' ? 'Preço à vista' : 'Custo' });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const part = scopeType === 'category' ? scope.category : scopeType === 'selected' ? 'selecionados' : 'tudo';
+    const day = new Date().toISOString().slice(0, 10);
+    const link = element('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `valores-${priceMode === 'showcase' ? 'loja' : 'custo'}-${part}-${day}.csv`;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+    $('exportStatus').textContent = 'Planilha baixada.';
+  });
+}
 
 function updateUserBar(user) {
   if (!user || !user.username) return;

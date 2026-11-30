@@ -21,6 +21,7 @@
         <button type="button" class="mode-btn active" data-mode="cost" aria-pressed="true" title="Ver preço de custo dos fornecedores">Custo</button>
         <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false" title="Ver preço final da sua loja física (custo + margem)">Loja física</button>
       </div>
+      <button type="button" class="topbar-btn" id="btnExport" title="Exportar valores (tudo, categoria ou selecionados)">Exportar</button>
       <button type="button" class="topbar-btn" id="btnRefresh" title="Atualizar cotações agora">Atualizar</button>
       <span class="user-pill" id="userBadge" hidden></span>
       <button type="button" class="icon-btn" id="btnMargins" title="Margens, taxas e loja física" aria-label="Configurar margens, taxas e loja física"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
@@ -43,6 +44,37 @@
   <dialog id="supplierDialog" aria-labelledby="supplierTitle">
     <div class="modal-header"><div><h2 id="supplierTitle"></h2><p class="modal-subtitle" id="supplierSubtitle"></p></div><button class="close-button" data-close="supplierDialog" aria-label="Fechar fornecedores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="modal-body"><div id="supplierList"></div><p class="modal-explainer">Ofertas ordenadas do menor para o maior preço. A lista compara o mesmo modelo, capacidade e condição; cada linha informa a cor. Contato disponível somente quando há um telefone válido.</p></div>
+  </dialog>
+  <div class="selection-bar" id="selectionBar" hidden>
+    <span id="selectionCount">0 selecionados</span>
+    <button type="button" class="topbar-btn" id="selectionClear">Limpar</button>
+    <button type="button" class="primary-btn" id="selectionExport">Exportar<span class="hide-mobile"> selecionados</span></button>
+    <button type="button" class="topbar-btn" id="selectionDone">Concluir</button>
+  </div>
+  <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportTitle">
+    <div class="modal-header"><div><h2 id="exportTitle">Exportar valores</h2><p class="modal-subtitle">Escolha o que enviar e como. Os valores saem exatamente como aparecem no catálogo.</p></div><button class="close-button" data-close="exportDialog" aria-label="Fechar exportação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="modal-body export-form">
+      <fieldset class="export-block">
+        <legend>O que exportar</legend>
+        <label class="choice"><input type="radio" name="exportScope" value="all" checked> Tudo</label>
+        <label class="choice"><input type="radio" name="exportScope" value="category"> Categoria <select id="exportCategory" aria-label="Categoria para exportar"></select></label>
+        <label class="choice"><input type="radio" name="exportScope" value="selected"> Selecionados <span id="exportSelectedCount" class="hint">(nenhum)</span></label>
+        <button type="button" class="topbar-btn" id="exportPick">Selecionar produtos</button>
+      </fieldset>
+      <fieldset class="export-block">
+        <legend>Qual preço</legend>
+        <label class="choice"><input type="radio" name="exportPrice" value="showcase"> Loja física (preço final)</label>
+        <label class="choice"><input type="radio" name="exportPrice" value="cost"> Custo</label>
+        <label class="choice" id="exportCardRow"><input type="checkbox" id="exportCard" checked> Incluir parcelamento no cartão (maior parcela ativa)</label>
+      </fieldset>
+      <label class="field export-preview-label">Prévia<textarea id="exportPreview" rows="10" readonly></textarea></label>
+      <div class="export-actions">
+        <span id="exportStatus" role="status"></span>
+        <button type="button" class="topbar-btn" id="exportCopy">Copiar texto</button>
+        <button type="button" class="topbar-btn" id="exportWhats">Enviar no WhatsApp</button>
+        <button type="button" class="primary-btn" id="exportCsv">Baixar planilha (Excel)</button>
+      </div>
+    </div>
   </dialog>
   <dialog id="marginsDialog" class="margins-dialog" aria-labelledby="marginsTitle">
     <div class="modal-header"><div><h2 id="marginsTitle">Margens, taxas e loja física</h2><p class="modal-subtitle">Preço da loja = custo + sua margem. Vale a regra mais específica: modelo, depois categoria, depois a geral.</p></div><button class="close-button" data-close="marginsDialog" aria-label="Fechar margens"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>

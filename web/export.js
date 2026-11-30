@@ -1,0 +1,76 @@
+// Exportação de valores: monta linhas a partir dos grupos do catálogo e gera texto (WhatsApp) ou planilha (CSV para Excel).
+import { CATEGORIES, money, sortCatalogForDisplay } from './catalog.js';
+
+const CATEGORY_LABELS = Object.fromEntries(CATEGORIES);
+const CATEGORY_ORDER = Object.fromEntries(CATEGORIES.map(([id], i) => [id, i]));
+
+export function variantId(group, variant) {
+  return `${group.key}::${variant.key}`;
+}
+
+// groups: grupos já com o preço desejado em variant.minimum (custo ou loja física).
+// scope: {type:'all'} | {type:'category', category} | {type:'selected', ids:Set}
+export function exportRows(groups, scope, { cardOf = null } = {}) {
+  const sorted = [...(groups || [])].sort((a, b) => (CATEGORY_ORDER[a.category] ?? 99) - (CATEGORY_ORDER[b.category] ?? 99));
+  const byCategory = new Map();
+  for (const g of sorted) {
+    if (!byCategory.has(g.category)) byCategory.set(g.category, []);
+    byCategory.get(g.category).push(g);
+  }
+  const rows = [];
+  for (const [category, list] of byCategory) {
+    if (scope?.type === 'category' && category !== scope.category) continue;
+    for (const group of sortCatalogForDisplay(list)) {
+      for (const variant of group.variants || []) {
+        if (scope?.type === 'selected' && !scope.ids?.has(variantId(group, variant))) continue;
+        const price = Number(variant.minimum);
+        if (!Number.isFinite(price) || price <= 0) continue;
+        const card = cardOf ? cardOf(price) : null;
+        rows.push({
+          category, categoryLabel: CATEGORY_LABELS[category] || category,
+          model: group.model, capacity: group.capacity || '', color: variant.color || '', price, card,
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+export function exportText(rows, { title = '', date = new Date() } = {}) {
+  const lines = [];
+  if (title) lines.push(`*${title}*`);
+  lines.push(`Valores de ${date.toLocaleDateString('pt-BR')}`);
+  let category = null, product = null;
+  for (const row of rows) {
+    if (row.category !== category) {
+      category = row.category; product = null;
+      lines.push('', `▪️ *${row.categoryLabel.toUpperCase()}*`);
+    }
+    const name = [row.model, row.capacity].filter(Boolean).join(' ');
+    if (name !== product) { product = name; lines.push(`*${name}*`); }
+    const card = row.card ? ` (ou ${row.card.n}x de ${money(row.card.each)})` : '';
+    lines.push(`${row.color} — ${money(row.price)}${card}`);
+  }
+  if (!rows.length) lines.push('', 'Nenhum produto selecionado.');
+  return lines.join('\n');
+}
+
+const csvCell = value => {
+  const text = String(value ?? '');
+  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+const brNumber = value => Number(value).toFixed(2).replace('.', ',');
+
+// CSV com ";" e BOM: abre direto no Excel em português.
+export function exportCsv(rows, { priceLabel = 'Preço' } = {}) {
+  const hasCard = rows.some(r => r.card);
+  const header = ['Categoria', 'Modelo', 'Armazenamento', 'Cor', priceLabel];
+  if (hasCard) header.push('Parcelas', 'Valor da parcela', 'Total parcelado');
+  const lines = [header.map(csvCell).join(';')];
+  for (const r of rows) {
+    const cells = [r.categoryLabel, r.model, r.capacity, r.color, brNumber(r.price)];
+    if (hasCard) cells.push(r.card ? r.card.n : '', r.card ? brNumber(r.card.each) : '', r.card ? brNumber(r.card.total) : '');
+    lines.push(cells.map(csvCell).join(';'));
+  }
+  return '﻿' + lines.join('\r\n');
+}

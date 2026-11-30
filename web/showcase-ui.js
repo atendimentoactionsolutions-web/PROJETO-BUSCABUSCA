@@ -87,8 +87,20 @@ export function openPaymentSimulation(group, variant, fees, { emptyHint = '' } =
   dialog.showModal();
 }
 
+// Caixa de seleção para exportar (aparece só no modo "Selecionar produtos").
+export function selectBox(group, variant, selection, row) {
+  const box = element('input', 'select-box');
+  box.type = 'checkbox';
+  box.checked = selection.has(group, variant);
+  box.setAttribute('aria-label', `Selecionar ${group.model} ${group.capacity || ''} ${variant.color}`);
+  row.classList.toggle('selected', box.checked);
+  box.addEventListener('click', event => event.stopPropagation());
+  box.addEventListener('change', () => { selection.toggle(group, variant, box.checked); row.classList.toggle('selected', box.checked); });
+  return box;
+}
+
 // Cartão do produto: somente nome, armazenamento, cor, valor e o botão de simulação.
-export function showcaseCard(group, { fees = null, emptyHint = '' } = {}) {
+export function showcaseCard(group, { fees = null, emptyHint = '', selection = null } = {}) {
   const article = element('article', 'product-card showcase-card');
   const header = element('div', 'card-head');
   const title = element('h2', 'product-name', String(group.model || '').toUpperCase());
@@ -101,6 +113,7 @@ export function showcaseCard(group, { fees = null, emptyHint = '' } = {}) {
   for (const variant of group.variants || []) {
     const row = element('div', 'variant-row');
     const color = element('div', 'variant-color');
+    if (selection?.active) color.append(selectBox(group, variant, selection, row));
     const dot = element('span', 'color-dot');
     dot.style.backgroundColor = swatch(variant.key);
     dot.setAttribute('aria-hidden', 'true');
