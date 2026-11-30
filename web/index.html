@@ -55,7 +55,7 @@
     <button type="button" class="topbar-btn" id="selectionDone">Concluir</button>
   </div>
   <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportTitle">
-    <div class="modal-header"><div><h2 id="exportTitle">Exportar valores</h2><p class="modal-subtitle">Escolha o que enviar e como. Os valores saem exatamente como aparecem no catálogo.</p></div><button class="close-button" data-close="exportDialog" aria-label="Fechar exportação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="modal-header"><div><h2 id="exportTitle">Exportar valores</h2><p class="modal-subtitle">Escolha os produtos e confira a lista antes de copiar.</p></div><button class="close-button" data-close="exportDialog" aria-label="Fechar exportação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="modal-body export-form">
       <fieldset class="export-block">
         <legend>O que exportar</legend>
@@ -73,9 +73,7 @@
       <label class="field export-preview-label">Prévia<textarea id="exportPreview" rows="10" readonly></textarea></label>
       <div class="export-actions">
         <span id="exportStatus" role="status"></span>
-        <button type="button" class="topbar-btn" id="exportCopy">Copiar texto</button>
-        <button type="button" class="topbar-btn" id="exportWhats">Enviar no WhatsApp</button>
-        <button type="button" class="primary-btn" id="exportCsv">Baixar planilha (Excel)</button>
+        <button type="button" class="primary-btn" id="exportCopy">Copiar texto</button>
       </div>
     </div>
   </dialog>

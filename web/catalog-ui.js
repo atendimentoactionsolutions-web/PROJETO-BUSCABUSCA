@@ -1,7 +1,7 @@
 import { CATEGORIES, visibleCategoryTabs, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
 import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
 import { showcaseCard, selectBox, revealActiveTab } from './showcase-ui.js';
-import { exportRows, exportText, exportCsv, variantId } from './export.js';
+import { exportRows, variantId } from './export.js';
 import { priceListMessage } from './messages.js';
 import { createSimulator } from './simulator.js';
 
@@ -573,9 +573,7 @@ function exportState() {
   const rows = exportRows(exportGroups(priceMode), scope, {
     cardOf: withCard ? price => bestInstallment(price, storeSettings?.fees) : null,
   });
-  const store = storeSettings?.storeName || '';
-  const title = priceMode === 'showcase' ? (store || 'Loja física') : 'Custo · O Fornecedor';
-  return { rows, scopeType, priceMode, title, scope };
+  return { rows, priceMode };
 }
 function refreshExportPreview() {
   const hasFees = Boolean(bestInstallment(1000, storeSettings?.fees));
@@ -583,9 +581,8 @@ function refreshExportPreview() {
   $('exportCardRow').hidden = !(priceMode === 'showcase' && hasFees);
   const n = picks.ids.size;
   $('exportSelectedCount').textContent = n ? `(${n})` : '(nenhum — use “Selecionar produtos”)';
-  const { rows, title } = exportState();
-  const priceMode2 = document.querySelector('input[name=exportPrice]:checked')?.value;
-  $('exportPreview').value = priceListMessage(rows, { cost: priceMode2 === 'cost', withCard: priceMode2 === 'showcase' && $('exportCard').checked });
+  const { rows } = exportState();
+  $('exportPreview').value = priceListMessage(rows, { cost: priceMode === 'cost', withCard: priceMode === 'showcase' && $('exportCard').checked });
   $('exportStatus').textContent = `${rows.length} ${rows.length === 1 ? 'valor' : 'valores'}`;
 }
 function openExport(defaultScope) {
@@ -610,27 +607,8 @@ if ($('btnExport')) {
   $('selectionExport').addEventListener('click', () => openExport('selected'));
   $('exportCopy').addEventListener('click', async () => {
     const text = $('exportPreview').value;
-    try { await navigator.clipboard.writeText(text); $('exportStatus').textContent = 'Texto copiado. É só colar no WhatsApp.'; }
+    try { await navigator.clipboard.writeText(text); $('exportStatus').textContent = 'Texto copiado.'; }
     catch (_) { $('exportPreview').select(); $('exportStatus').textContent = 'Selecionei o texto: use Copiar do seu aparelho.'; }
-  });
-  $('exportWhats').addEventListener('click', () => {
-    const text = $('exportPreview').value;
-    if (text.length > 6000) { $('exportStatus').textContent = 'Texto grande demais para abrir direto: use “Copiar texto” e cole no WhatsApp.'; return; }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-  });
-  $('exportCsv').addEventListener('click', () => {
-    const { rows, scopeType, priceMode, scope } = exportState();
-    if (!rows.length) { $('exportStatus').textContent = 'Nada para exportar nesta seleção.'; return; }
-    const csv = exportCsv(rows, { priceLabel: priceMode === 'showcase' ? 'Preço à vista' : 'Custo' });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const part = scopeType === 'category' ? scope.category : scopeType === 'selected' ? 'selecionados' : 'tudo';
-    const day = new Date().toISOString().slice(0, 10);
-    const link = element('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `valores-${priceMode === 'showcase' ? 'loja' : 'custo'}-${part}-${day}.csv`;
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
-    $('exportStatus').textContent = 'Planilha baixada.';
   });
 }
 

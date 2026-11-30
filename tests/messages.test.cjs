@@ -47,10 +47,11 @@ test('card and price lists use the agreed format; cost list has no commercial fo
   assert.ok(!usedCard.includes('lacrado') && usedCard.endsWith('Consulte opções de parcelamento no cartão.'));
   const rows=[{category:'iphone',model:'iPhone 17',capacity:'256 GB',color:'Preto',price:5950},{category:'seminovos',model:'iPhone 15',capacity:'128 GB',color:'Azul',price:3150}];
   const list=priceListMessage(rows);
-  assert.ok(list.startsWith('-----------------\nIPHONES NOVOS\n-----------------\nIPHONE 17 256GB\nPreto • R$'));
+  assert.ok(list.startsWith('-----------------\nIPHONES SEMINOVOS\n-----------------\n\nIPHONE 15 128GB\n\nAzul • R$'));
   assert.match(list,/-----------------\nIPHONES SEMINOVOS\n-----------------/);
-  assert.match(list,/Seminovos revisados com garantia\./);
-  assert.ok(list.endsWith('Valores válidos para pagamento à vista.\nConsulte opções de parcelamento no cartão.'));
+  assert.ok(list.indexOf('3 meses de garantia da loja.') < list.indexOf('IPHONES NOVOS'));
+  assert.equal(list.split('Emitimos nota fiscal.').length - 1, 2);
+  assert.ok(list.endsWith('1 ano de garantia Apple.\nEmitimos nota fiscal.\nParcelamos em até 18x. Consulte as taxas da maquininha.'));
   const cost=priceListMessage(rows,{cost:true});
   assert.ok(!/garantia|nota fiscal|à vista/i.test(cost));
 });

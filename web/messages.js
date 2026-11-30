@@ -3,7 +3,7 @@
 import { CATEGORIES } from './catalog.js';
 import { activeFees, MAX_INSTALLMENTS } from './store-pricing.js';
 
-const CATEGORY_LABELS = Object.fromEntries(CATEGORIES);
+const CATEGORY_LABELS = { ...Object.fromEntries(CATEGORIES), mac: 'MacBook' };
 const CATEGORY_ORDER = Object.fromEntries(CATEGORIES.map(([id], i) => [id, i]));
 
 // Sempre duas casas: R$ 8.850,00
@@ -140,31 +140,35 @@ export function cardMessage(group) {
 
 // rows: saída de exportRows (categoria, modelo, capacidade, cor, preço, card opcional)
 export function priceListMessage(rows, { cost = false, withCard = false } = {}) {
-  const sorted = [...rows].sort((a, b) => (CATEGORY_ORDER[a.category] ?? 99) - (CATEGORY_ORDER[b.category] ?? 99));
+  const sectionOrder = category => category === 'seminovos' ? -1 : (CATEGORY_ORDER[category] ?? 99);
+  const sorted = [...rows].sort((a, b) => sectionOrder(a.category) - sectionOrder(b.category));
   const out = [];
   let category = null, product = null;
+  function appendFooter() {
+    if (cost) return;
+    let warranty = '1 ano de garantia Apple.';
+    if (category === 'seminovos') warranty = '3 meses de garantia da loja.';
+    if (category === 'cpo' || category === 'accessories') warranty = 'Consulte a garantia deste produto.';
+    out.push('', warranty, 'Emitimos nota fiscal.', 'Parcelamos em até 18x. Consulte as taxas da maquininha.');
+  }
   for (const row of sorted) {
     if (row.category !== category) {
+      if (out.length) {
+        appendFooter();
+        out.push('');
+      }
       category = row.category; product = null;
-      if (out.length) out.push('');
       out.push('-----------------', (CATEGORY_LABELS[row.category] || row.categoryLabel || '').toUpperCase(), '-----------------');
     }
     const title = productTitle(row.model, row.capacity);
     if (title !== product) {
-      if (product !== null) out.push('');
-      product = title; out.push(title);
+      product = title;
+      out.push('', title, '');
     }
     const card = withCard && row.card ? ` (ou ${row.card.n === 1 ? `crédito à vista ${brl(row.card.each)}` : `${row.card.n}x de ${brl(row.card.each)}`})` : '';
     out.push(`${row.color} • ${brl(row.price)}${card}`);
   }
   if (!rows.length) return 'Nenhum produto selecionado.';
-  if (cost) return out.join('\n');
-  const hasNew = sorted.some(r => !isUsed(r.category));
-  const hasUsed = sorted.some(r => isUsed(r.category));
-  out.push('');
-  if (hasNew && hasUsed) out.push('Produtos novos lacrados com 1 ano de garantia Apple.', 'Seminovos revisados com garantia.', 'Emitimos nota fiscal.');
-  else if (hasNew) out.push('Produto novo lacrado com 1 ano de garantia Apple.', 'Emitimos nota fiscal.');
-  else out.push('Seminovos revisados com garantia.');
-  out.push('', ...PAYMENT_LINES);
+  appendFooter();
   return out.join('\n');
 }

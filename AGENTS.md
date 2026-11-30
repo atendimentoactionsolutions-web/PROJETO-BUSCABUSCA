@@ -129,3 +129,5 @@ Ao adicionar uma exceção de modelo, iniciar o editor com a margem vigente, con
 Gravações que omitem rules ou fees preservam a coluna existente. Catálogo autenticado tem limite de 60 consultas/minuto por conta e API da vitrine por IP. Painel escuta apenas no loopback atrás do Nginx. Deploy verifica padrões conhecidos de credenciais nos recursos públicos.
 
 No catálogo logado, o seletor Custo / Loja física fica imediatamente ao lado do menu ☰ em celulares e computadores. Nome da conta, configurações, Sair e acesso administrativo autorizado ficam no menu.
+
+Na exportação do catálogo, a única ação de saída é Copiar texto. A prévia e os filtros continuam disponíveis.
