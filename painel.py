@@ -612,7 +612,7 @@ def build_public_showcase(settings, account):
     slug = settings["slug"]
     with _products_cache_lock:
         version = _products_cache["version"]
-    cache_id = (version, settings.get("updatedAt"), bool(account.get("dfu_enabled")))
+    cache_id = (version, settings.get("updatedAt"), settings.get("logoVersion"), bool(account.get("dfu_enabled")))
     cached = _showcase_cache.get(slug)
     if cached and cached["id"] == cache_id and time.monotonic() - cached["at"] < SHOWCASE_TTL_SECONDS:
         return cached["payload"]
@@ -645,6 +645,9 @@ def build_public_showcase(settings, account):
         payload = {
             "ok": True,
             "storeName": settings.get("storeName") or "",
+            "fees": access_control.sanitize_store_fees(settings.get("fees")),
+            "hasLogo": bool(settings.get("hasLogo")),
+            "logoVersion": settings.get("logoVersion") or "",
             "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "groups": groups,
         }
@@ -732,6 +735,20 @@ class PanelHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def _send_png(self, png):
+        if not png:
+            self._send_json({"ok": False, "error": "Logo não encontrado."}, status=404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'")
+        self.send_header("Content-Length", str(len(png)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(png)
+
     def _send_html_status(self, html_str, status):
         body = html_str.encode("utf-8")
         self.send_response(status)
@@ -816,6 +833,9 @@ class PanelHandler(BaseHTTPRequestHandler):
             is_api = parsed.path.startswith("/api/loja/")
             slug = parsed.path.split("/")[3 if is_api else 2] if parsed.path.count("/") >= (3 if is_api else 2) else ""
             settings, owner = access_control.find_public_store(slug)
+            if settings and not is_api and parsed.path.rstrip("/").endswith("/logo.png"):
+                self._send_png(access_control.get_store_logo(settings["username"]))
+                return
             if not settings:
                 if is_api:
                     self._send_json({"ok": False, "error": "Vitrine não encontrada ou desativada."}, status=404)
@@ -839,6 +859,14 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "Faça login."}, status=401)
                 return
             self._send_json({"ok": True, "settings": access_control.get_store_settings(user["username"])})
+            return
+
+        if parsed.path == "/api/store/logo":
+            user = self._current_user()
+            if not user:
+                self._send_json({"ok": False, "error": "Faça login."}, status=401)
+                return
+            self._send_png(access_control.get_store_logo(user["username"]))
             return
 
         # Buscador de Preços (protegido por login)
@@ -1004,6 +1032,24 @@ class PanelHandler(BaseHTTPRequestHandler):
             body = self._read_body_json()
             try:
                 settings = access_control.save_store_settings(user["username"], body)
+            except ValueError as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+                return
+            _showcase_cache.pop(settings.get("slug") or "", None)
+            self._send_json({"ok": True, "settings": settings})
+            return
+
+        if parsed.path == "/api/store/logo":
+            user = self._current_user()
+            if not user:
+                self._send_json({"ok": False, "error": "Faça login."}, status=401)
+                return
+            body = self._read_body_json()
+            try:
+                if body.get("remove"):
+                    settings = access_control.delete_store_logo(user["username"])
+                else:
+                    settings = access_control.save_store_logo(user["username"], body.get("image", ""))
             except ValueError as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
                 return

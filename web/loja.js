@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const PAGE_SIZE = 60;
 const REFRESH_MS = 120000;
 const slug = decodeURIComponent((location.pathname.split('/')[2] || '').trim());
-let groups = [], selected = null, limit = PAGE_SIZE, lastPayload = '';
+let groups = [], selected = null, limit = PAGE_SIZE, lastPayload = '', fees = null;
 
 function renderCategories() {
   const counts = new Map(CATEGORIES.map(([id]) => [id, 0]));
@@ -41,7 +41,7 @@ function renderCatalog(error = false) {
     head.append(element('h2', 'model-section-title', section.family),
       element('span', 'model-section-count', `${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}`));
     const grid = element('div', 'catalog-grid');
-    grid.append(...section.items.map(g => showcaseCard(g)));
+    grid.append(...section.items.map(g => showcaseCard(g, { fees })));
     wrap.append(head, grid);
     return wrap;
   }));
@@ -53,7 +53,15 @@ async function refresh() {
     const data = await response.json();
     if (!response.ok || !data.ok || !Array.isArray(data.groups)) throw new Error(data.error || 'Falha');
     if (data.storeName) { $('storeName').textContent = data.storeName; document.title = data.storeName; }
-    const payload = JSON.stringify(data.groups);
+    if (data.hasLogo) {
+      const src = `/loja/${encodeURIComponent(slug)}/logo.png?v=${encodeURIComponent(data.logoVersion || '')}`;
+      if ($('storeLogo').getAttribute('src') !== src) $('storeLogo').src = src;
+      $('storeLogo').alt = data.storeName || 'Logo da loja';
+      $('storeLogo').hidden = false;
+      $('storeName').hidden = true;
+    } else { $('storeLogo').hidden = true; $('storeName').hidden = false; }
+    fees = data.fees || null;
+    const payload = JSON.stringify([data.groups, fees]);
     if (payload !== lastPayload) {
       lastPayload = payload;
       groups = data.groups;

@@ -88,8 +88,8 @@ A grade usa seis colunas em telas amplas, reduzindo até uma coluna no celular. 
 
 Arquivos de interface: `web/index.html`, `web/catalog.css`, `web/catalog.js`, `web/catalog-ui.js` e `web/admin.*`. O servidor Python serve uma lista explícita desses recursos. `scripts/deploy-vps.sh` publica o código e a interface após testes, sem copiar `fornecedores.json`, configurações, históricos, filas, sessões ou o banco de contas; esses dados devem permanecer no servidor.
 
-## Margens do lojista e vitrine
+## Margens do lojista e loja física
 
-Cada lojista, no próprio login, abre **Margens** e define a margem geral, por categoria e por modelo, em porcentagem ou em reais. Vale a regra mais específica (modelo, depois categoria, depois geral), sem arredondamento. O botão **Custo | Vitrine** alterna entre o custo dos fornecedores e o preço final da loja, mostrando o custo ao lado.
+Cada lojista, no próprio login, abre **Margens** e define a margem geral, por categoria e por modelo, em porcentagem ou em reais. Vale a regra mais específica (modelo, depois categoria, depois geral), sem arredondamento. O botão **Custo | Loja física** alterna entre o custo dos fornecedores e o preço final da loja. A engrenagem ao lado do nome do login abre as margens, as taxas da maquininha, o logo (PNG; fundo liso removido automaticamente) e o link público. Na loja física cada cor mostra só o valor e um ícone de cartão que abre a simulação de pagamento (à vista, débito e crédito 1x a 12x).
 
 A vitrine pública é opcional: o lojista escolhe o nome da loja e o link (`/loja/<link>`) e ativa ou desativa quando quiser. Ela mostra somente o preço final, sem custo, fornecedores, telefones ou textos das listas, e deixa de funcionar se a conta for pausada ou vencer. As regras ficam no banco de contas (`store_settings`) e o cálculo usa o mesmo código do navegador (`web/store-pricing.js`, executado no servidor por `scripts/showcase.mjs`).

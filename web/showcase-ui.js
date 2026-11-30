@@ -1,5 +1,7 @@
-// Cartão da vitrine (preço final). Usado na aba "Vitrine" do lojista e no link público.
+// Loja física: cartão do produto (preço final) + simulação de pagamento no cartão.
+// Usado no login do lojista (modo "Loja física") e no link público.
 import { money, swatch } from './catalog.js';
+import { sanitizeFees, cardTotal, MAX_INSTALLMENTS } from './store-pricing.js';
 
 export function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -8,14 +10,85 @@ export function element(tag, className, content) {
   return node;
 }
 
-function marginText(rule) {
-  if (!rule || !Number(rule.value)) return 'sem margem';
-  return rule.type === 'fixed' ? `+${money(rule.value)}` : `+${String(rule.value).replace('.', ',')}%`;
+const CARD_ICON = ['M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11Z', 'M3 9.5h18', 'M6.5 15h4'];
+function cardIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of CARD_ICON) {
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
 }
 
-const SOURCE_LABEL = { model: 'modelo', category: 'categoria', default: 'geral' };
+// Tabela de pagamento: à vista, débito e crédito 1x..12x (somente as formas configuradas).
+export function paymentOptions(price, fees) {
+  const clean = sanitizeFees(fees);
+  const rows = [{ label: 'À vista', detail: 'Pix ou dinheiro', total: price }];
+  if (clean.debit !== null) rows.push({ label: 'Débito', detail: '', total: cardTotal(price, clean.debit) });
+  for (let n = 1; n <= MAX_INSTALLMENTS; n++) {
+    const rate = clean.credit[String(n)];
+    if (rate === undefined) continue;
+    const total = cardTotal(price, rate);
+    rows.push({ label: n === 1 ? 'Crédito 1x' : `${n}x`, n, each: Math.round((total / n) * 100) / 100, total });
+  }
+  return rows;
+}
 
-export function showcaseCard(group, { showCost = false } = {}) {
+let simulationDialog = null;
+function ensureDialog() {
+  if (simulationDialog) return simulationDialog;
+  simulationDialog = element('dialog', 'payment-dialog');
+  simulationDialog.setAttribute('aria-labelledby', 'paymentTitle');
+  simulationDialog.addEventListener('click', event => {
+    const r = simulationDialog.getBoundingClientRect();
+    if (event.target === simulationDialog && (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)) simulationDialog.close();
+  });
+  document.body.append(simulationDialog);
+  return simulationDialog;
+}
+
+export function openPaymentSimulation(group, variant, fees, { emptyHint = '' } = {}) {
+  const dialog = ensureDialog();
+  const head = element('div', 'modal-header');
+  const titles = element('div');
+  const title = element('h2', '', [group.model, group.capacity].filter(Boolean).join(' · '));
+  title.id = 'paymentTitle';
+  titles.append(title, element('p', 'modal-subtitle', String(variant.color || '')));
+  const close = element('button', 'close-button');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Fechar simulação');
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  close.addEventListener('click', () => dialog.close());
+  head.append(titles, close);
+
+  const body = element('div', 'modal-body');
+  const rows = paymentOptions(variant.minimum, fees);
+  const table = element('div', 'payment-table');
+  for (const row of rows) {
+    const line = element('div', 'payment-row' + (row.label === 'À vista' ? ' cash' : ''));
+    const left = element('div', 'payment-label');
+    left.append(element('strong', '', row.label));
+    if (row.detail) left.append(element('span', '', row.detail));
+    const right = element('div', 'payment-value');
+    if (row.n && row.n > 1) {
+      right.append(element('strong', '', `${row.n}x de ${money(row.each)}`), element('span', '', `total ${money(row.total)}`));
+    } else {
+      right.append(element('strong', '', money(row.total)));
+    }
+    line.append(left, right);
+    table.append(line);
+  }
+  body.append(table);
+  if (rows.length === 1) body.append(element('p', 'modal-explainer', emptyHint || 'Pagamento no cartão sob consulta.'));
+  dialog.replaceChildren(head, body);
+  dialog.showModal();
+}
+
+// Cartão do produto: somente nome, armazenamento, cor, valor e o botão de simulação.
+export function showcaseCard(group, { fees = null, emptyHint = '' } = {}) {
   const article = element('article', 'product-card showcase-card');
   const header = element('div', 'card-head');
   const title = element('h2', 'product-name', String(group.model || '').toUpperCase());
@@ -25,12 +98,6 @@ export function showcaseCard(group, { showCost = false } = {}) {
     header.append(element('span', 'capacity', group.capacity.includes('·') ? group.capacity : group.capacity.replace(/\s+/g, '')));
   }
   article.append(header);
-  const isNew = group.condition === 'Novo / Lacrado';
-  const conditionText = isNew ? (group.sealed ? 'Lacrado' : 'Novo') : group.condition;
-  article.append(element('div', 'condition-label' + (isNew ? ' sealed' : ''), conditionText));
-  if (showCost && group.rule) {
-    article.append(element('div', 'margin-note', `Margem ${marginText(group.rule)} · regra ${SOURCE_LABEL[group.rule.source] || 'geral'}`));
-  }
   for (const variant of group.variants || []) {
     const row = element('div', 'variant-row');
     const color = element('div', 'variant-color');
@@ -38,12 +105,16 @@ export function showcaseCard(group, { showCost = false } = {}) {
     dot.style.backgroundColor = swatch(variant.key);
     dot.setAttribute('aria-hidden', 'true');
     color.append(dot, element('span', 'color-name', String(variant.color || '').toUpperCase()));
-    const pricing = element('div', 'price-stack');
-    pricing.append(element('span', 'price-label', 'À VISTA'), element('strong', 'price', money(variant.minimum)));
-    if (variant.card) pricing.append(element('span', 'card-note', `ou ${variant.card.n}x de ${money(variant.card.each)}`));
-    if (showCost && Number.isFinite(variant.cost)) pricing.append(element('span', 'cost-note', `custo ${money(variant.cost)}`));
     const actions = element('div', 'variant-actions');
-    actions.append(pricing);
+    const pricing = element('div', 'price-stack');
+    pricing.append(element('strong', 'price', money(variant.minimum)));
+    const button = element('button', 'eye-button card-button');
+    button.type = 'button';
+    button.append(cardIcon());
+    button.title = 'Simular pagamento no cartão';
+    button.setAttribute('aria-label', `Simular pagamento de ${group.model} ${variant.color}`);
+    button.addEventListener('click', event => { event.stopPropagation(); openPaymentSimulation(group, variant, fees, { emptyHint }); });
+    actions.append(pricing, button);
     row.append(color, actions);
     article.append(row);
   }

@@ -463,7 +463,7 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px
 .mode-btn { font-size: 12px; font-weight: 600; padding: 6px 12px; border: 0; background: transparent; color: #374151; }
 .mode-btn + .mode-btn { border-left: 1px solid var(--line); }
 .mode-btn.active { background: #111827; color: #fff; }
-body.showcase-mode .section-title::after { content: " · Vitrine"; color: var(--green); font-weight: 600; }
+body.showcase-mode .section-title::after { content: " · Loja física"; color: var(--green); font-weight: 600; }
 .margin-note { padding: 6px 12px; font-size: 10.5px; color: var(--muted); border-bottom: 1px solid #f3f4f6; }
 .cost-note { display: block; font-size: 10.5px; color: var(--muted); text-align: right; margin-top: 1px; }
 .showcase-card .variant-row { cursor: default; }
@@ -508,3 +508,34 @@ body.showcase-mode .section-title::after { content: " · Vitrine"; color: var(--
   .rule-row .rule-remove { grid-column: 2; }
   .rule-input input { width: 76px; }
 }
+
+/* Loja física: logo do lojista no lugar da marca */
+.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: #374151; }
+.icon-btn:hover { background: #f3f4f6; }
+.icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.store-logo { display: block; max-height: 36px; max-width: 220px; width: auto; height: auto; object-fit: contain; }
+.store-logo[hidden], .store-brand-name[hidden] { display: none; }
+body.store-brand .brand > svg, body.store-brand .brand > .brand-name:not(.store-brand-name) { display: none; }
+.public-store .store-logo { max-height: 44px; max-width: 260px; }
+.logo-editor { display: flex; gap: 14px; align-items: center; font-weight: 400; }
+.logo-preview { width: 180px; height: 80px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px;
+  background-color: #fff; background-image: linear-gradient(45deg,#eef0f3 25%,transparent 25%),linear-gradient(-45deg,#eef0f3 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#eef0f3 75%),linear-gradient(-45deg,transparent 75%,#eef0f3 75%);
+  background-size: 14px 14px; background-position: 0 0,0 7px,7px -7px,-7px 0; }
+.logo-preview img { max-width: 164px; max-height: 66px; object-fit: contain; }
+.logo-preview span { font-size: 12px; color: var(--muted); background: #fff; padding: 2px 6px; border-radius: 6px; }
+.logo-actions { display: grid; gap: 6px; justify-items: start; }
+.logo-upload { cursor: pointer; }
+@media (max-width: 640px) { .logo-editor { flex-direction: column; align-items: flex-start; } }
+
+/* Simulação de pagamento no cartão */
+.card-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.showcase-card .variant-row { cursor: default; }
+.payment-dialog { width: min(440px, calc(100% - 24px)); }
+.payment-table { display: grid; padding-top: 12px; }
+.payment-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid #f1f2f4; }
+.payment-row:first-child { border-top: 0; }
+.payment-row.cash { background: #f0fdf4; margin: 0 -24px; padding: 11px 24px; }
+.payment-label { display: grid; gap: 1px; font-size: 13.5px; }
+.payment-label span, .payment-value span { font-size: 11.5px; color: var(--muted); }
+.payment-value { display: grid; justify-items: end; gap: 1px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.payment-row.cash .payment-value strong { color: #047857; font-size: 16px; }

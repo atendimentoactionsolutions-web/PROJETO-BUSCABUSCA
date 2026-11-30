@@ -96,6 +96,29 @@ class StorePricingTests(unittest.TestCase):
         self.assertEqual(st["slug"], "joao")
         self.assertEqual(st["fees"], {"debit": None, "credit": {}})
 
+    def test_store_logo_png_only_persists_and_is_backed_up(self):
+        import base64, struct, zlib, glob
+        def png(w, h):
+            raw = b"".join(b"\x00" + b"\x00\x00\x00\x00" * w for _ in range(h))
+            chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        logo = png(40, 20)
+        st = access_control.save_store_logo("joao", "data:image/png;base64," + base64.b64encode(logo).decode())
+        self.assertTrue(st["hasLogo"])
+        access_control.save_store_settings("joao", {"rules": {"default": {"type": "percent", "value": 5}}})
+        access_control.init_db()
+        self.assertEqual(access_control.get_store_logo("joao"), logo)
+        self.assertTrue(access_control.get_store_settings("joao")["hasLogo"])
+        for bad in ("data:image/jpeg;base64,AAAA", "naoebase64!!", base64.b64encode(b"GIF89a....").decode(),
+                    base64.b64encode(png(2000, 10)).decode()):
+            with self.assertRaises(ValueError):
+                access_control.save_store_logo("joao", bad)
+        backups = sorted(glob.glob(os.path.join(access_control.get_backups_dir(), "accounts_*.json")))
+        data = json.load(open(backups[-1], encoding="utf-8"))
+        self.assertTrue(any(item.get("logo_png") for item in data["stores"]))
+        self.assertFalse(access_control.delete_store_logo("joao")["hasLogo"])
+
     def test_public_store_only_for_enabled_active_accounts(self):
         access_control.save_store_settings("joao", {"storeName": "João", "slug": "joao", "publicEnabled": False})
         self.assertEqual(access_control.find_public_store("joao"), (None, None))
@@ -148,6 +171,9 @@ class StorePricingTests(unittest.TestCase):
             self.assertEqual(data["storeName"], "Loja do João")
             cards = {g["model"]: g["variants"][0]["card"] for g in data["groups"]}
             self.assertEqual(cards["iPhone 17"], {"n": 10, "each": 588.89, "total": 5888.89})  # 5300 / 0,90
+            self.assertEqual(data["fees"], {"debit": None, "credit": {"10": 10.0}})
+            self.assertFalse(data["hasLogo"])
+            self.assertEqual(get("/loja/joao/logo.png")[0], 404)
             for word in SENSITIVE:
                 self.assertNotIn(word, raw)
             self.assertEqual(get("/api/loja/nao-existe")[0], 404)

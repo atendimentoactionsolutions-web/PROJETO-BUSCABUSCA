@@ -13,15 +13,17 @@
     <a class="brand" href="/" aria-label="O Fornecedor — início">
       <svg viewBox="0 0 24 28" aria-hidden="true"><path d="M16.7 4.4c1-1.2 1.6-2.6 1.5-4.1-1.5.1-3.3 1-4.3 2.2-.9 1-1.7 2.6-1.5 4 1.7.1 3.3-.8 4.3-2.1ZM20.9 14.5c0-3.3 2.7-4.8 2.8-4.9-1.6-2.3-4-2.6-4.9-2.7-2.1-.2-4.1 1.2-5.2 1.2-1 0-2.7-1.2-4.5-1.2C6.8 7 4.5 8.4 3.3 10.4.8 14.8 2.6 21.4 5 24.9c1.2 1.7 2.5 3.5 4.3 3.4 1.7-.1 2.4-1.1 4.5-1.1 2 0 2.7 1.1 4.5 1 1.9 0 3.1-1.7 4.2-3.4 1.4-1.9 2-3.8 2-3.9-.1 0-3.6-1.4-3.6-5.4Z" transform="translate(-1 -1) scale(.9)"/></svg>
       <span class="brand-name">O Fornecedor</span>
+      <img class="store-logo" id="storeLogo" alt="" hidden>
+      <span class="brand-name store-brand-name" id="storeBrandName" hidden></span>
     </a>
     <div class="topbar-actions">
       <div class="mode-switch" id="modeSwitch" role="group" aria-label="Modo de exibição">
         <button type="button" class="mode-btn active" data-mode="cost" aria-pressed="true" title="Ver preço de custo dos fornecedores">Custo</button>
-        <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false" title="Ver preço final da sua loja (custo + margem)">Vitrine</button>
+        <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false" title="Ver preço final da sua loja física (custo + margem)">Loja física</button>
       </div>
-      <button type="button" class="topbar-btn" id="btnMargins" title="Configurar margens de lucro e vitrine">Margens</button>
       <button type="button" class="topbar-btn" id="btnRefresh" title="Atualizar cotações agora">Atualizar</button>
       <span class="user-pill" id="userBadge" hidden></span>
+      <button type="button" class="icon-btn" id="btnMargins" title="Margens, taxas e loja física" aria-label="Configurar margens, taxas e loja física"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
       <a class="topbar-btn" id="adminNavBtn" href="/admin" hidden>Painel Admin</a>
       <button type="button" class="topbar-btn topbar-logout" id="btnLogout" hidden>Sair</button>
     </div>
@@ -43,13 +45,24 @@
     <div class="modal-body"><div id="supplierList"></div><p class="modal-explainer">Ofertas ordenadas do menor para o maior preço. A lista compara o mesmo modelo, capacidade e condição; cada linha informa a cor. Contato disponível somente quando há um telefone válido.</p></div>
   </dialog>
   <dialog id="marginsDialog" class="margins-dialog" aria-labelledby="marginsTitle">
-    <div class="modal-header"><div><h2 id="marginsTitle">Margens, taxas e vitrine</h2><p class="modal-subtitle">Preço da loja = custo + sua margem. Vale a regra mais específica: modelo, depois categoria, depois a geral.</p></div><button class="close-button" data-close="marginsDialog" aria-label="Fechar margens"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="modal-header"><div><h2 id="marginsTitle">Margens, taxas e loja física</h2><p class="modal-subtitle">Preço da loja = custo + sua margem. Vale a regra mais específica: modelo, depois categoria, depois a geral.</p></div><button class="close-button" data-close="marginsDialog" aria-label="Fechar margens"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <form class="modal-body margins-form" id="marginsForm" novalidate>
       <section class="margins-block">
         <h3>Sua loja</h3>
         <label class="field">Nome da loja<input id="storeNameInput" maxlength="80" autocomplete="organization" placeholder="Ex.: Loja do João"></label>
-        <label class="field">Link da vitrine<span class="slug-field"><span id="slugPrefix">/loja/</span><input id="storeSlugInput" maxlength="40" placeholder="loja-do-joao" autocomplete="off" spellcheck="false"></span></label>
-        <label class="switch-row"><input type="checkbox" id="storePublicInput"> Vitrine pública ativa — qualquer pessoa com o link vê os preços finais (nunca o custo nem os fornecedores)</label>
+        <div class="field">Logo da loja física
+          <div class="logo-editor">
+            <div class="logo-preview" id="logoPreview"><span>Sem logo</span></div>
+            <div class="logo-actions">
+              <label class="topbar-btn logo-upload">Enviar logo<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></label>
+              <button type="button" class="topbar-btn" id="logoRemove" hidden>Remover logo</button>
+              <label class="switch-row"><input type="checkbox" id="logoCutBg" checked> Remover fundo liso automaticamente</label>
+              <small class="hint">Use PNG sem fundo de preferência. Aparece no lugar da maçã e do nome “O Fornecedor” na loja física.</small>
+            </div>
+          </div>
+        </div>
+        <label class="field">Link público da loja física<span class="slug-field"><span id="slugPrefix">/loja/</span><input id="storeSlugInput" maxlength="40" placeholder="loja-do-joao" autocomplete="off" spellcheck="false"></span></label>
+        <label class="switch-row"><input type="checkbox" id="storePublicInput"> Link público ativo — qualquer pessoa com o link vê a loja física com os preços finais (nunca o custo nem os fornecedores)</label>
         <div class="link-row" id="publicLinkRow" hidden><a id="publicLink" target="_blank" rel="noopener"></a><button type="button" class="topbar-btn" id="copyLinkBtn">Copiar link</button></div>
       </section>
       <section class="margins-block">
@@ -70,7 +83,7 @@
       </section>
       <section class="margins-block">
         <h3>Taxas da maquininha</h3>
-        <p class="hint">Taxa em % de cada forma de pagamento. Deixe em branco o que você não oferece. A vitrine repassa a taxa (você recebe o valor à vista) e mostra o maior parcelamento.</p>
+        <p class="hint">Taxa em % de cada forma de pagamento. Deixe em branco o que você não oferece. A loja física repassa a taxa (você recebe o valor à vista) e mostra o maior parcelamento.</p>
         <div id="feeRules" class="fee-grid"></div>
         <p class="hint" id="feePreview"></p>
       </section>

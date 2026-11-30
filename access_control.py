@@ -229,6 +229,10 @@ def _create_schema(conn):
     store_cols = {r[1] for r in conn.execute("PRAGMA table_info(store_settings)").fetchall()}
     if "fees_json" not in store_cols:
         conn.execute("ALTER TABLE store_settings ADD COLUMN fees_json TEXT NOT NULL DEFAULT '{}'")
+    if "logo_png" not in store_cols:
+        conn.execute("ALTER TABLE store_settings ADD COLUMN logo_png BLOB")
+    if "logo_updated_at" not in store_cols:
+        conn.execute("ALTER TABLE store_settings ADD COLUMN logo_updated_at TEXT")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS account_audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -252,8 +256,14 @@ def _snapshot_backup(conn):
     try:
         rows = [_row_to_dict(r) for r in conn.execute("SELECT * FROM accounts ORDER BY username").fetchall()]
         try:
-            stores = [dict(r) for r in conn.execute("SELECT * FROM store_settings ORDER BY username").fetchall()]
-        except sqlite3.Error:
+            import base64
+            stores = []
+            for r in conn.execute("SELECT * FROM store_settings ORDER BY username").fetchall():
+                item = dict(r)
+                if isinstance(item.get("logo_png"), (bytes, bytearray)):
+                    item["logo_png"] = base64.b64encode(bytes(item["logo_png"])).decode("ascii")
+                stores.append(item)
+        except (sqlite3.Error, TypeError, ValueError):
             stores = []
         bdir = get_backups_dir()
         os.makedirs(bdir, mode=0o700, exist_ok=True)
@@ -727,7 +737,8 @@ def normalize_store_slug(value):
 def _store_row_to_dict(row, username):
     if not row:
         return {"username": username, "storeName": "", "slug": "", "publicEnabled": False,
-                "rules": sanitize_store_rules({}), "fees": sanitize_store_fees({}), "updatedAt": None}
+                "rules": sanitize_store_rules({}), "fees": sanitize_store_fees({}),
+                "hasLogo": False, "logoVersion": "", "updatedAt": None}
     try:
         rules = json.loads(row["rules_json"] or "{}")
     except (TypeError, ValueError):
@@ -743,6 +754,8 @@ def _store_row_to_dict(row, username):
         "publicEnabled": bool(row["public_enabled"]),
         "rules": sanitize_store_rules(rules),
         "fees": sanitize_store_fees(fees),
+        "hasLogo": bool(row["logo_png"]) if "logo_png" in row.keys() else False,
+        "logoVersion": (row["logo_updated_at"] if "logo_updated_at" in row.keys() else None) or "",
         "updatedAt": row["updated_at"],
     }
 
@@ -836,3 +849,92 @@ def find_public_store(slug):
     if not acc.get("active", True) or is_expired(acc):
         return None, None
     return settings, acc
+
+
+# ------------------------------------------------------------------------------
+# Logo da loja física (PNG, preferencialmente sem fundo)
+# ------------------------------------------------------------------------------
+STORE_LOGO_MAX_BYTES = 400 * 1024
+STORE_LOGO_MAX_SIDE = 1600
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def validate_store_logo(data):
+    """Aceita somente PNG real, até 400 KB e 1600 px; devolve os bytes."""
+    import base64
+    import struct
+    raw = data
+    if isinstance(data, str):
+        text = data.strip()
+        if text.startswith("data:"):
+            header, _, text = text.partition(",")
+            if header.lower() != "data:image/png;base64":
+                raise ValueError("Envie o logo em PNG.")
+        try:
+            raw = base64.b64decode(text, validate=True)
+        except (ValueError, TypeError):
+            raise ValueError("Imagem inválida.")
+    if not isinstance(raw, (bytes, bytearray)) or not raw:
+        raise ValueError("Imagem inválida.")
+    raw = bytes(raw)
+    if len(raw) > STORE_LOGO_MAX_BYTES:
+        raise ValueError("O logo precisa ter no máximo 400 KB.")
+    if not raw.startswith(PNG_SIGNATURE) or raw[12:16] != b"IHDR":
+        raise ValueError("Envie o logo em PNG.")
+    width, height = struct.unpack(">II", raw[16:24])
+    if not (1 <= width <= STORE_LOGO_MAX_SIDE and 1 <= height <= STORE_LOGO_MAX_SIDE):
+        raise ValueError("O logo precisa ter no máximo 1600 px de lado.")
+    return raw
+
+
+def save_store_logo(username, data):
+    u = normalize_username(username)
+    png = validate_store_logo(data)
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    with _db_lock:
+        init_db()
+        conn = _connect()
+        try:
+            if not conn.execute("SELECT 1 FROM accounts WHERE username = ?", (u,)).fetchone():
+                raise ValueError("Conta não encontrada.")
+            conn.execute(
+                """INSERT INTO store_settings (username, updated_at, logo_png, logo_updated_at) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(username) DO UPDATE SET logo_png=excluded.logo_png, logo_updated_at=excluded.logo_updated_at""",
+                (u, now, sqlite3.Binary(png), now),
+            )
+            _log_audit(conn, "store_logo", u, f"bytes={len(png)}")
+            conn.commit()
+            _snapshot_backup(conn)
+            row = conn.execute("SELECT * FROM store_settings WHERE username = ?", (u,)).fetchone()
+            return _store_row_to_dict(row, u)
+        finally:
+            conn.close()
+
+
+def delete_store_logo(username):
+    u = normalize_username(username)
+    with _db_lock:
+        init_db()
+        conn = _connect()
+        try:
+            conn.execute("UPDATE store_settings SET logo_png = NULL, logo_updated_at = ? WHERE username = ?",
+                         (time.strftime("%Y-%m-%d %H:%M:%S"), u))
+            _log_audit(conn, "store_logo_removed", u)
+            conn.commit()
+            _snapshot_backup(conn)
+            row = conn.execute("SELECT * FROM store_settings WHERE username = ?", (u,)).fetchone()
+            return _store_row_to_dict(row, u)
+        finally:
+            conn.close()
+
+
+def get_store_logo(username):
+    u = normalize_username(username)
+    with _db_lock:
+        init_db()
+        conn = _connect()
+        try:
+            row = conn.execute("SELECT logo_png FROM store_settings WHERE username = ?", (u,)).fetchone()
+            return bytes(row["logo_png"]) if row and row["logo_png"] else None
+        finally:
+            conn.close()

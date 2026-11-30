@@ -43,3 +43,14 @@ test('card fees are passed on: retailer receives the cash price',async()=>{
   assert.equal(bestInstallment(1000,{debit:1}),null);
   assert.deepEqual(sanitizeFees({debit:-1,credit:{0:2,3:31,4:4}}),{debit:null,credit:{4:4}});
 });
+test('payment simulation lists cash, debit and configured credit installments with the fee passed on',async()=>{
+  globalThis.document ??= undefined;
+  const {paymentOptions}=await import('../web/showcase-ui.js');
+  const rows=paymentOptions(5000,{debit:1.5,credit:{1:3,12:15}});
+  assert.deepEqual(rows.map(r=>r.label),['À vista','Débito','Crédito 1x','12x']);
+  assert.equal(rows[0].total,5000);
+  assert.equal(rows[1].total,5076.14);
+  assert.equal(rows[3].total,5882.35);
+  assert.equal(rows[3].each,490.2);
+  assert.equal(paymentOptions(5000,null).length,1);
+});
