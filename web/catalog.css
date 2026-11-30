@@ -479,6 +479,7 @@ body.showcase-mode .section-title::after { content: " · Vitrine"; color: var(--
 .switch-row { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: #374151; line-height: 1.45; }
 .switch-row input { margin-top: 2px; accent-color: var(--green); }
 .link-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
+.link-row[hidden] { display: none; }
 .link-row a { color: var(--green); font-weight: 600; word-break: break-all; }
 .rule-table { display: grid; gap: 6px; }
 .rule-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #f1f2f4; }
