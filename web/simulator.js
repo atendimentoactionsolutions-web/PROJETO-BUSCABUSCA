@@ -255,7 +255,7 @@ export function createSimulator({ catalog, fees, copy }) {
     if (!options.length) {
       const hint = !q.lines.length ? 'Informe o preço ou adicione um produto.'
         : q.balance <= 0 ? 'Sem saldo para parcelar.'
-        : 'Configure as taxas da maquininha na engrenagem ⚙.';
+        : 'Configure as taxas da maquininha na engrenagem ao lado do seu nome.';
       tableRows.replaceChildren(el('p', 'sim-hint', hint));
     } else {
       tableRows.replaceChildren(...options.map(o => {

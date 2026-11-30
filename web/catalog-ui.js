@@ -1,4 +1,4 @@
-import { CATEGORIES, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
+import { CATEGORIES, visibleCategoryTabs, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
 import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
 import { showcaseCard, selectBox } from './showcase-ui.js';
 import { exportRows, exportText, exportCsv, variantId } from './export.js';
@@ -7,18 +7,6 @@ import { createSimulator } from './simulator.js';
 
 const $ = id => document.getElementById(id);
 const eyePaths = ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z','M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'];
-const CATEGORY_ICONS = {
-  iphone: ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z','M11 18h2'],
-  seminovos: ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z','M11 18h2','M12 7v4l3 3'],
-  mac: ['M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1Z','M2 18h20'],
-  ipad: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z','M12 18h.01'],
-  watch: ['M9 2h6v3H9zM9 19h6v3H9z','M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z'],
-  airpods: ['M6 12a3 3 0 0 1 6 0v6H9a3 3 0 0 1-3-3v-3Z','M18 12a3 3 0 0 0-6 0v6h3a3 3 0 0 0 3-3v-3Z'],
-  accessories: ['M12 2v8M8 6h8M7 10h10l-1 8H8l-1-8Z','M10 18v4M14 18v4'],
-  imac: ['M3 4h18v12H3z','M8 20h8M12 16v4'],
-  cpo: ['M12 2l3 6 6 .9-4.5 4.4 1 6.2L12 16.5 6.5 19.5l1-6.2L3 8.9 9 8l3-6Z'],
-  seminovos: ['M4 4h16v16H4z','M4 9h16','M9 4v16','M12 15l2 2 4-4']
-};
 const PAGE_SIZE = 60;
 let catalog = [], selectedCategory = 'iphone', limit = PAGE_SIZE, refreshing = false, demo = false, serverPriced = false;
 let lastPayload = null, lastEtag = null, lastFetchedAt = 0, selection = null;
@@ -45,14 +33,18 @@ function icon(paths = eyePaths) {
   for (const data of paths) { const path = document.createElementNS(svg.namespaceURI,'path'); path.setAttribute('d',data); svg.append(path); }
   return svg;
 }
+function revealActiveTab() {
+  const tab = document.querySelector('#categories .category-tab.active');
+  if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 function renderCategories() {
   const counts = new Map(CATEGORIES.map(([id]) => [id, 0]));
   for (const g of catalog) counts.set(g.category, (counts.get(g.category) || 0) + 1);
-  $('categories').replaceChildren(...CATEGORIES.map(([id,label]) => {
+  $('categories').replaceChildren(...visibleCategoryTabs(counts, selectedCategory).map(([id,label]) => {
     const button = element('button','category-tab'+(id === selectedCategory ? ' active' : ''));
     button.type='button'; button.setAttribute('aria-pressed',String(id === selectedCategory));
-    button.append(icon(CATEGORY_ICONS[id] || eyePaths), element('span','',label), element('span','tab-count',String(counts.get(id) || 0)));
-    button.addEventListener('click',() => { selectedCategory=id; limit=PAGE_SIZE; renderCategories(); renderCatalog(); });
+    button.append(element('span','tab-label',label), element('span','tab-count',String(counts.get(id) || 0)));
+    button.addEventListener('click',() => { selectedCategory=id; limit=PAGE_SIZE; renderCategories(); renderCatalog(); revealActiveTab(); });
     return button;
   }));
 }
@@ -102,8 +94,6 @@ function card(group) {
   return article;
 }
 function renderCatalog(error = false) {
-  const catInfo = CATEGORIES.find(([id]) => id === selectedCategory);
-  if ($('sectionTitle')) $('sectionTitle').textContent = catInfo ? catInfo[1] : 'Produtos';
   const source = viewMode === 'showcase' ? showcaseSource() : catalog;
   const visible = sortCatalogForDisplay(
     source.filter(group => group.category === selectedCategory)

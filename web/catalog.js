@@ -2,6 +2,16 @@ export const CATEGORIES = [
   ['iphone', 'iPhones Novos'], ['seminovos', 'iPhones Seminovos'], ['mac', 'Mac'], ['ipad', 'iPad'], ['watch', 'Apple Watch'],
   ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['imac', 'iMac'], ['cpo', 'CPO'],
 ];
+// Abas de categoria: nomes curtos e ordem agrupada (iPhone → seminovos/CPO → Mac/iMac → iPad → Watch → AirPods → acessórios).
+export const CATEGORY_TABS = [
+  ['iphone', 'iPhone'], ['seminovos', 'Seminovos'], ['cpo', 'CPO'], ['mac', 'Mac'], ['imac', 'iMac'], ['ipad', 'iPad'],
+  ['watch', 'Apple Watch'], ['airpods', 'AirPods'], ['accessories', 'Acessórios'],
+];
+// Mostra só categorias com produtos (a selecionada sempre aparece; sem catálogo ainda, mostra todas).
+export function visibleCategoryTabs(counts, selected) {
+  const any = [...counts.values()].some(n => n > 0);
+  return CATEGORY_TABS.filter(([id]) => !any || counts.get(id) > 0 || id === selected);
+}
 export const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export const money = value => Number(value).toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumFractionDigits:Number.isInteger(Number(value)) ? 0 : 2});
 export function isSeminovoProduct(product) {

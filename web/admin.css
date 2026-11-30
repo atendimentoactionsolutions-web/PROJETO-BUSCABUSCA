@@ -89,3 +89,11 @@ tbody tr:last-child td { border-bottom: 0; }
   .section-heading { align-items: flex-start; flex-direction: column; }
   .account-counts { text-align: left; }
 }
+
+/* Acabamento: toque nativo e resposta ao clique */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+.button, .small-button { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease; -webkit-user-select: none; user-select: none; }
+.button:active:not(:disabled), .small-button:active:not(:disabled) { transform: scale(0.97); }
+table, .stat, [class*="count"] { font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .button, .small-button { transition: none; } }

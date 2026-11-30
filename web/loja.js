@@ -1,4 +1,4 @@
-import { CATEGORIES, sortCatalogForDisplay, catalogSections } from './catalog.js';
+import { CATEGORY_TABS, sortCatalogForDisplay, catalogSections } from './catalog.js';
 import { element, showcaseCard } from './showcase-ui.js';
 
 const $ = id => document.getElementById(id);
@@ -8,23 +8,21 @@ const slug = decodeURIComponent((location.pathname.split('/')[2] || '').trim());
 let groups = [], selected = null, limit = PAGE_SIZE, lastPayload = '', fees = null;
 
 function renderCategories() {
-  const counts = new Map(CATEGORIES.map(([id]) => [id, 0]));
+  const counts = new Map(CATEGORY_TABS.map(([id]) => [id, 0]));
   for (const g of groups) counts.set(g.category, (counts.get(g.category) || 0) + 1);
-  const available = CATEGORIES.filter(([id]) => counts.get(id));
+  const available = CATEGORY_TABS.filter(([id]) => counts.get(id));
   if (!selected || !counts.get(selected)) selected = available[0]?.[0] || 'iphone';
   $('categories').replaceChildren(...available.map(([id, label]) => {
     const button = element('button', 'category-tab' + (id === selected ? ' active' : ''));
     button.type = 'button';
     button.setAttribute('aria-pressed', String(id === selected));
-    button.append(element('span', '', label), element('span', 'tab-count', String(counts.get(id))));
-    button.addEventListener('click', () => { selected = id; limit = PAGE_SIZE; renderCategories(); renderCatalog(); });
+    button.append(element('span', 'tab-label', label), element('span', 'tab-count', String(counts.get(id))));
+    button.addEventListener('click', () => { selected = id; limit = PAGE_SIZE; renderCategories(); renderCatalog(); document.querySelector('#categories .category-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
     return button;
   }));
 }
 
 function renderCatalog(error = false) {
-  const info = CATEGORIES.find(([id]) => id === selected);
-  $('sectionTitle').textContent = info ? info[1] : 'Produtos';
   const visible = sortCatalogForDisplay(groups.filter(g => g.category === selected));
   const shown = visible.slice(0, limit);
   $('loadMore').hidden = visible.length <= limit;
