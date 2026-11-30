@@ -49,9 +49,6 @@ def database(root):
 
 DEFAULT_BLOCKED_SUPPLIERS = (
     ("bob cell 0277", "5511977770277"),
-    ("afz eletronicos 1926", "96176821926"),
-    ("afz electronicos", "96181618324"),
-    ("afz eletrônicos (fernanda)", ""),
 )
 
 
