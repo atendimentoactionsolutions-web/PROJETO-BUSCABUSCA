@@ -50,3 +50,6 @@ ancoras_mensagens.json
 *.tmp*
 .vscode/
 .DS_Store
+
+# Cópia local privada de dados da VPS para auditoria
+vps_copia/

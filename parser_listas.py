@@ -13,6 +13,13 @@ if hasattr(time, "tzset"):
 
 # Mapeamento de cores comuns nas listas da Santa Efigênia / Shopping Oriental
 COLOR_ALIASES = {
+    # iPhone 17 (paleta oficial: Sage = VERDE, Mist Blue = AZUL)
+    "SAGE": "VERDE",
+    "SALVIA": "VERDE",
+    "SÁLVIA": "VERDE",
+    "MIST BLUE": "AZUL",
+    "AZUL NEVOA": "AZUL",
+    "AZUL NÉVOA": "AZUL",
     "BLACK": "PRETO",
     "PRETO": "PRETO",
     "PRETA": "PRETO",
@@ -212,7 +219,11 @@ NON_ORIGINAL = re.compile(
     r"premium\s+1|top\s*line|qualidade\s+original|tipo\s+original|igual\s+(?:ao\s+)?original|"
     r"id[eê]ntic[oa]|original\s+china|super\s*clone|clones?|aaa\+?|r[eé]plicas?|paralel[oa]s?|"
     r"similares?|similar|gen[eé]ric[oa]s?|oem|c[oó]pias?|fakes?|fals[oa]s?|foxconn|"
-    r"n[aã]o\s+origina(?:l|is))\b",
+    r"n[aã]o\s+origina(?:l|is)|"
+    # Aparelhos com defeito declarado (peça não genuína, Face ID off etc.) nunca entram no catálogo.
+    r"n[aã]o\s+genu[ií]n[ao]s?|pe[cç]as?\s+desconhecid[ao]s?|"
+    r"face\s*id\s+(?:indispon[ií]vel|off|inoperante|n[aã]o\s+funciona)|sem\s+face\s*id|"
+    r"true\s*tone\s+(?:off|indispon[ií]vel)|tela\s+trocad[ao]|com\s+defeitos?|defeituos[oa]s?)\b",
     re.I,
 )
 SECTION_BREAK = "FIM DE SECAO EXCLUIDA"
@@ -822,7 +833,7 @@ def canonicalize_apple_model(model_name, full_line=""):
                 return "APPLE PENCIL 1"
         if "AIRTAG" in acc:
             is_gen2 = bool(re.search(r"\b(?:2\s*G(?:ERACAO|ER)?|GEN\s*2)\b|^AIRTAG\s+2\b", acc))
-            is_4p = bool(re.search(r"\b4\s*PACK\b|\b4PACK\b|\bCOM\s*4\b|\bPACK\s*COM\s*4\b", acc))
+            is_4p = bool(re.search(r"\b4\s*PACK\b|\b4PACK\b|\bCOM\s*4\b|\bPACK\s*COM\s*4\b|\bAIRTAG\s+D(?:E)?\s*4\b", acc))
             if is_gen2 and is_4p:
                 return "AIRTAG 2 GERACAO 4 PACK"
             if is_4p:
@@ -1439,6 +1450,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                                 extra_row["linhaOriginal"] = f"{base['linhaOriginal']} ({extra_c})"
                                 extra_row["contextoOriginal"] = ctx_with_color
                                 parsed_products.append(extra_row)
+                    evidence_lines = evidence_lines + pending_placeholder_lines
                     header_placeholder_indices = []
                     pending_placeholder_lines = []
                     header_placeholder_idx = None
