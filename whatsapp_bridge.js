@@ -1214,6 +1214,53 @@ async function startWhatsApp() {
       shouldSyncHistoryMessage: () => true
     });
 
+    // Baileys 7.0.0-rc14 solicita apenas um único lote offline_batch(100) ao conectar.
+    // Quando há mais de 100 stanzas na fila offline do servidor, continuamos pedindo lotes
+    // até receber CB:ib,,offline (receivedPendingNotifications=true) para não travar a entrega ao vivo.
+    let offlineSyncComplete = false;
+    let offlineBatchTimer = null;
+    let offlineBatchesRequested = 0;
+    const stopOfflineDrain = () => {
+      offlineSyncComplete = true;
+      if (offlineBatchTimer) {
+        clearInterval(offlineBatchTimer);
+        offlineBatchTimer = null;
+      }
+    };
+    const scheduleOfflineBatchDrain = (previewAttrs = {}) => {
+      if (offlineBatchTimer || offlineSyncComplete) return;
+      const totalHint = Number(previewAttrs.message || 0) + Number(previewAttrs.receipt || 0) + Number(previewAttrs.notification || 0);
+      addLog(`[OFFLINE] Fila pendente no servidor (${totalHint || 'múltiplos lotes'}); drenando lotes automaticamente...`);
+      offlineBatchTimer = setInterval(() => {
+        if (offlineSyncComplete || generation !== socketGeneration || stopping || !waSocket || typeof waSocket.sendNode !== 'function') {
+          stopOfflineDrain();
+          return;
+        }
+        offlineBatchesRequested++;
+        if (offlineBatchesRequested > 120) {
+          addLog('[OFFLINE] Limite de segurança de lotes offline atingido; encerrando drenagem.');
+          stopOfflineDrain();
+          return;
+        }
+        void waSocket.sendNode({
+          tag: 'ib',
+          attrs: {},
+          content: [{ tag: 'offline_batch', attrs: { count: '100' } }]
+        }).catch(() => {});
+      }, 2500);
+      offlineBatchTimer.unref?.();
+    };
+    waSocket.ws?.on?.('CB:ib,,offline_preview', node => {
+      const child = Array.isArray(node?.content) ? node.content.find(c => c?.tag === 'offline_preview') : null;
+      scheduleOfflineBatchDrain(child?.attrs || {});
+    });
+    waSocket.ws?.on?.('CB:ib,,offline', () => {
+      if (offlineBatchesRequested > 0) {
+        addLog(`[OFFLINE] Fila offline concluída após ${offlineBatchesRequested + 1} lotes; captura ao vivo liberada.`);
+      }
+      stopOfflineDrain();
+    });
+
     const leaveBlockedMembership = createBlockedMembershipGuard({
       getSocket: () => generation === socketGeneration ? waSocket : null,
       isConnected: () => connectionStatus === 'CONNECTED' && !stopping,
@@ -1375,7 +1422,8 @@ async function startWhatsApp() {
 
     waSocket.ev.on('connection.update', async (update) => {
       if (generation !== socketGeneration || stopping) return;
-      const { connection, lastDisconnect, qr } = update;
+      const { connection, lastDisconnect, qr, receivedPendingNotifications } = update;
+      if (receivedPendingNotifications) stopOfflineDrain();
 
       if (qr) {
         try {
@@ -1434,6 +1482,7 @@ async function startWhatsApp() {
       }
 
       if (connection === 'close') {
+        stopOfflineDrain();
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const errorMsg = lastDisconnect?.error?.message || 'Motivo desconhecido';
         const loggedOut = statusCode === DisconnectReason.loggedOut;

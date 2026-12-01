@@ -112,4 +112,7 @@ test('resolveWhatsAppVersion falls back to cached or Baileys version when WA Web
   assert.deepEqual(fallback, [2, 3000, 1043857760]);
   assert.match(source, /statusCode === 405/);
   assert.match(source, /\.\.\.\(waVersion \? \{ version: waVersion \} : \{\}\)/);
+  assert.match(source, /CB:ib,,offline_preview/);
+  assert.match(source, /offline_batch/);
+  assert.match(source, /CB:ib,,offline/);
 });
