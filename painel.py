@@ -1284,7 +1284,7 @@ def cleanup_old_products_on_start():
 
 catalog_monitor = {"checked": None, "issues": {}, "examples": [], "offers": 0}
 capture_monitor = {"checked": None, "status": "AGUARDANDO", "issues": [], "examples": []}
-android_capture_monitor = {"checked": None, "status": "AGUARDANDO", "active": 0, "models": 0, "captured": 0, "held": 0, "issues": []}
+android_capture_monitor = {"checked": None, "status": "AGUARDANDO", "active": 0, "models": 0, "captured": 0, "held": 0, "superseded": 0, "issues": []}
 android_guardian_monitor = {"checked": None, "status": "AGUARDANDO", "analyzed": 0, "valid": 0, "removed": 0, "issues": []}
 _android_capture_seen = set()
 _android_capture_seen_lock = threading.Lock()
@@ -1407,6 +1407,7 @@ def robot_dashboard_state():
                 f"{report.get('active', 0)} modelos ativos"
                 f" · {report.get('captured', 0)} capturados"
                 f" · {report.get('held', 0)} retidos"
+                f" · {report.get('superseded', 0)} substituídos"
                 f" · {len(report.get('issues', []))} pendências"
             )
         elif key == "android_guardian":
@@ -1588,9 +1589,10 @@ def audit_android_capture():
     global _android_capture_seen_day
     today_key = time.strftime("%Y-%m-%d")
     captured = []
-    saved = 0
     processed_keys = []
     held = 0
+    superseded = 0
+    missing = 0
     issues = []
     android_messages = 0
     with _android_capture_seen_lock:
@@ -1639,10 +1641,31 @@ def audit_android_capture():
             captured.extend(items)
             processed_keys.append(message_key)
     if captured:
-        saved = upsert_parsed_products(captured)
-        held = max(0, len(captured) - saved)
-        if held:
-            issues.append("Ofertas retidas ou substituídas pela validação")
+        upsert_parsed_products(captured)
+        outcomes = {}
+        with closing(daily_review.database(BASE_DIR)) as db:
+            for item in captured:
+                origin = item.get("mensagemOrigem")
+                key = json.dumps(offer_key(item), ensure_ascii=False)
+                if not origin or (origin, key) in outcomes:
+                    continue
+                row = db.execute(
+                    "SELECT status,motivo FROM resultados_captura WHERE dia=? AND origem=? AND oferta=?",
+                    (today_key, origin, key),
+                ).fetchone()
+                outcomes[(origin, key)] = row or ("missing", "resultado_de_captura_ausente")
+        for status, reason in outcomes.values():
+            if status == "held":
+                held += 1
+                issues.append(reason or "oferta_retida")
+            elif status == "superseded":
+                superseded += 1
+            elif status == "missing":
+                missing += 1
+                issues.append(reason or "oferta_ausente")
+    saved = sum(1 for status, _ in outcomes.values() if status == "present") if captured else 0
+    if missing:
+        issues.append(f"{missing} ofertas não aparecem no catálogo")
     with _android_capture_seen_lock:
         _android_capture_seen.update(processed_keys)
     active = [row for row in load_produtos(only_today=False) if row.get("categoria") == "Androids"]
@@ -1654,6 +1677,7 @@ def audit_android_capture():
         "models": models,
         "captured": saved if captured else 0,
         "held": held,
+        "superseded": superseded,
         "issues": list(dict.fromkeys(issues)),
     }
 

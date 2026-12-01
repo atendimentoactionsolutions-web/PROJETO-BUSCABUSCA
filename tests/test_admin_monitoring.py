@@ -118,16 +118,26 @@ class AdminMonitoringTests(unittest.TestCase):
                 "categoria": "Androids", "modelo": "REDMI 15C",
                 "capacidade": "8/256GB", "preco": 1080,
             }]
+            def persist(items):
+                daily_review.record_capture_outcomes(root, [{
+                    "item": item,
+                    "offerKey": json.dumps(painel.offer_key(item), ensure_ascii=False),
+                    "status": "present",
+                } for item in items])
+                return 1
+
             with patch.object(painel, "BASE_DIR", root), \
                     patch.object(painel, "_android_capture_seen", set()), \
                     patch.object(painel, "_android_capture_seen_day", ""), \
-                    patch.object(painel, "upsert_parsed_products", return_value=1) as save, \
+                    patch.object(painel, "upsert_parsed_products", side_effect=persist) as save, \
                     patch.object(painel, "load_produtos", return_value=active), \
                     patch.object(painel, "parse_supplier_message", side_effect=AssertionError("general parser used")):
                 report = painel.audit_android_capture()
 
             captured = save.call_args.args[0]
             self.assertEqual(report["captured"], 1)
+            self.assertEqual(report["held"], 0)
+            self.assertEqual(report["superseded"], 0)
             self.assertEqual(captured[0]["categoria"], "Androids")
             self.assertEqual(captured[0]["fornecedor"], "Fornecedor Android")
             self.assertEqual(captured[0]["mensagemOrigem"], '["5511999999999@s.whatsapp.net", "android-capture-test"]')
