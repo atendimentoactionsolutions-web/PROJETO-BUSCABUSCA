@@ -86,6 +86,7 @@ const chatLastMsgMap = new Map();
 const realMessageAnchorsMap = new Map(); // jid -> { key, messageTimestamp } real para fetchMessageHistory
 const groupSubjectCache = new Map();
 const groupMetaCache = new Map();
+const groupMetaLastAttempt = new Map();
 const contactNameCache = new Map();
 const pendingInviteCodes = new Set();
 const knownSupplierDigits = new Set();
@@ -922,9 +923,16 @@ async function forwardMessageToProductParser(msg, { isEdited = false, editTimest
     let groupName = '';
     let channelType = '';
     if (isGroup) {
-      const details = await getGroupDetails(remoteJid);
-      channelType = details.isCommunity ? 'Comunidade Arquivada' : 'Grupo Arquivado';
-      groupName = details.subject || groupSubjectCache.get(remoteJid) || joinedCommunity?.groupName || monitoredArchivedMap.get(remoteJid)?.name || channelType;
+      // The supplier list must be saved before any WhatsApp metadata request.
+      // Cached names and the JID preserve its origin; refresh metadata in background.
+      const meta = groupMetaCache.get(remoteJid);
+      channelType = meta?.isCommunity || meta?.isCommunityAnnounce || meta?.linkedParent
+        ? 'Comunidade Arquivada' : 'Grupo Arquivado';
+      groupName = meta?.subject || groupSubjectCache.get(remoteJid) || joinedCommunity?.groupName || monitoredArchivedMap.get(remoteJid)?.name || channelType;
+      if (!meta && Date.now() - (groupMetaLastAttempt.get(remoteJid) || 0) >= 15 * 60 * 1000) {
+        groupMetaLastAttempt.set(remoteJid, Date.now());
+        void getGroupDetails(remoteJid).catch(() => {});
+      }
     } else if (isNewsletter) {
       channelType = 'Canal do WhatsApp';
       groupName = groupSubjectCache.get(remoteJid) || monitoredArchivedMap.get(remoteJid)?.name || pushName || savedContactName || 'Canal Fornecedor';
