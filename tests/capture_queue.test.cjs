@@ -196,7 +196,7 @@ test('automatic wake starts text delivery during an active media delivery', asyn
   }});
   t.after(() => { releaseMedia(); queue.stop(); fs.rmSync(directory, { recursive: true, force: true }); });
   queue.enqueue({ ...payload('IMG'), mediaMessage: '{}' });
-  await startedGate;
+  await Promise.race([startedGate, new Promise((_, reject) => setTimeout(() => reject(new Error('mídia não iniciou')), 500))]);
   queue.enqueue(payload('TEXT'));
   await Promise.race([textGate, new Promise((_, reject) => setTimeout(() => reject(new Error('texto aguardou OCR')), 500))]);
   assert.equal(queue.status().pending, 1);
