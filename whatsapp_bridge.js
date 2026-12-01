@@ -14,7 +14,15 @@ const __dirname = path.dirname(__filename);
 
 const baileysModule = await import('@whiskeysockets/baileys');
 const makeWASocket = baileysModule.makeWASocket || baileysModule.default;
-const { useMultiFileAuthState, DisconnectReason, downloadMediaMessage, Browsers, BufferJSON } = baileysModule;
+const {
+  useMultiFileAuthState,
+  DisconnectReason,
+  downloadMediaMessage,
+  Browsers,
+  BufferJSON,
+  fetchLatestWaWebVersion,
+  fetchLatestBaileysVersion
+} = baileysModule;
 
 process.env.TZ ||= 'America/Sao_Paulo';
 const app = express();
@@ -38,6 +46,10 @@ let reconnectTimer = null;
 let reconnectAttempt = 0;
 let socketGeneration = 0;
 let stopping = false;
+let cachedWaWebVersion = null;
+let cachedWaWebVersionAt = 0;
+let forceWaWebVersionRefresh = false;
+const WA_WEB_VERSION_TTL_MS = 6 * 60 * 60 * 1000;
 let lastDisconnectReason = null;
 let saveCredentials = Promise.resolve();
 let lastDeepScanAt = 0;
@@ -1132,6 +1144,41 @@ async function inspectIncomingMessage(msg, options = {}) {
 
 }
 
+async function resolveWhatsAppVersion(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedWaWebVersion && (now - cachedWaWebVersionAt < WA_WEB_VERSION_TTL_MS)) {
+    return cachedWaWebVersion;
+  }
+  const isValidVersion = v => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(Number(n)));
+  if (typeof fetchLatestWaWebVersion === 'function') {
+    try {
+      const fetched = await withTimeout(fetchLatestWaWebVersion(), 8000, 'timeout ao consultar versão do WhatsApp Web');
+      if (isValidVersion(fetched?.version)) {
+        const version = fetched.version.map(Number);
+        const changed = !cachedWaWebVersion || cachedWaWebVersion.join('.') !== version.join('.');
+        cachedWaWebVersion = version;
+        cachedWaWebVersionAt = now;
+        if (changed) addLog(`Versão WhatsApp Web atualizada: ${version.join('.')}.`);
+        return version;
+      }
+    } catch (err) {
+      addLog(`Aviso ao consultar versão do WhatsApp Web: ${err.message}`);
+    }
+  }
+  if (cachedWaWebVersion) return cachedWaWebVersion;
+  if (typeof fetchLatestBaileysVersion === 'function') {
+    try {
+      const fetched = await withTimeout(fetchLatestBaileysVersion(), 5000, 'timeout ao consultar versão Baileys');
+      if (isValidVersion(fetched?.version)) {
+        cachedWaWebVersion = fetched.version.map(Number);
+        cachedWaWebVersionAt = now;
+        return cachedWaWebVersion;
+      }
+    } catch {}
+  }
+  return undefined;
+}
+
 async function startWhatsApp() {
   if (AUTOMATION_PAUSED) { setConnectionStatus('PAUSADO'); return; }
   if (connecting || stopping) return;
@@ -1147,11 +1194,14 @@ async function startWhatsApp() {
     setConnectionStatus('CONNECTING');
     const { state, saveCreds } = await useMultiFileAuthState(authFolder);
 
-    // Use the protocol version bundled with the installed, locked Baileys release.
+    const shouldRefreshVersion = forceWaWebVersionRefresh;
+    forceWaWebVersionRefresh = false;
+    const waVersion = await resolveWhatsAppVersion(shouldRefreshVersion);
     const browserConfig = Browsers?.macOS ? Browsers.macOS('Chrome') : ['BuscaBusca', 'Chrome', '1.0.0'];
     await saveCreds();
 
     waSocket = makeWASocket({
+      ...(waVersion ? { version: waVersion } : {}),
       logger: pino({ level: 'warn' }),
       auth: state,
       printQRInTerminal: false,
@@ -1406,9 +1456,14 @@ async function startWhatsApp() {
           addLog('Sessão aberta em outra instância. Reconexão pausada para evitar disputa de conexão.');
         } else {
           const attempt = reconnectAttempt++;
+          if (statusCode === 405) {
+            forceWaWebVersionRefresh = true;
+            cachedWaWebVersionAt = 0;
+            addLog('Erro 405 detectado: forçando atualização da versão do WhatsApp Web antes de reconectar.');
+          }
           setConnectionStatus(attempt < 3 ? 'RECONNECTING' : 'DISCONNECTED');
           if (attempt >= 3) connectedUser = null;
-          const isFastTransient = statusCode === DisconnectReason.restartRequired || statusCode === 428 || statusCode === 515;
+          const isFastTransient = statusCode === DisconnectReason.restartRequired || statusCode === 405 || statusCode === 428 || statusCode === 515;
           const delay = (isFastTransient && attempt === 0) ? 1500 : Math.min(60000, 3000 * 2 ** Math.min(attempt, 5));
           addLog(`Reconexão automática em ${(delay / 1000).toFixed(1)}s, preservando credenciais.`);
           scheduleReconnect(delay);

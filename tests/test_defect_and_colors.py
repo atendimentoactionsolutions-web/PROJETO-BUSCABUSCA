@@ -1,4 +1,5 @@
 import _runtime_isolation  # noqa: F401
+import time
 import unittest
 
 import parser_listas as parser
@@ -23,9 +24,11 @@ DEFECT_LIST = """🔥*SUPER PROMOÇÃO*🔥
 
 
 def parse(text):
+    today = time.localtime()
+    ts = int(time.mktime((*today[:3], 10, 0, 0, *today[6:])))
     return parser.parse_supplier_message(
         text, "TESTE", "5511999999999", "grupo",
-        msg_timestamp=1796040000, include_non_new=True,
+        msg_timestamp=ts, include_non_new=True,
     )
 
 
