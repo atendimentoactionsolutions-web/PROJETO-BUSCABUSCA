@@ -756,14 +756,24 @@ def _check_completeness(product, raw_model):
         and not is_cpo
     )
     if is_missing_color:
-        if u_model in ("MAC MINI M4", "MAC MINI M4 PRO", "MAC MINI M6", "MAC STUDIO M5 MAX"):
-            product["cor"] = "PRATA"
+        from color_guardian import lookup_official_rule
+        fixed_family = u_model.startswith(("MAC MINI ", "MAC STUDIO ", "APPLE TV "))
+        _, finishes, source_type = lookup_official_rule(u_model) if fixed_family else (None, None, None)
+        if source_type == "static_official" and len(finishes) == 1:
+            product["cor"] = next(iter(finishes))
         elif is_single_color_accessory:
             product["cor"] = "BRANCO"
         else:
             return False, "INCOMPLETO_SEM_COR"
 
     cap_norm = _norm_cap_for_guardian(product.get("capacidade"))
+
+    if u_model.startswith("APPLE TV "):
+        capacities = {"APPLE TV HD": {"32GB", "64GB"}, "APPLE TV 4K": {"32GB", "64GB", "128GB"},
+                      "APPLE TV 4K 1 GEN": {"32GB", "64GB"}, "APPLE TV 4K 2 GEN": {"32GB", "64GB"},
+                      "APPLE TV 4K 3 GEN": {"64GB", "128GB"}, "APPLE TV 4K 4 GEN": {"128GB"}}
+        if cap_norm not in capacities.get(u_model, set()):
+            return False, "CONFIGURACAO_APPLE_TV_INCOMPATIVEL"
 
     if u_model in ("MAC MINI M4", "MAC MINI M4 PRO"):
         pro = u_model.endswith(" PRO")

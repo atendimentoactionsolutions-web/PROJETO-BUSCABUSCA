@@ -43,6 +43,26 @@ class ReviewTests(unittest.TestCase):
                                    ('IPAD PRO M4 13" WI-FI + CELLULAR', '256GB', 8550),
                                    ('MACBOOK PRO M5 MAX 16"', '36/2TB', 28150)])
 
+    def test_fixed_finish_offers(self):
+        from price_guardian import validate_product
+        cases = [
+            ("Apple TV 4K 3ª geração 64GB", 1400, "PRETO"),
+            ("Apple TV HD 32GB", 800, "PRETO"),
+            ("Mac Studio M2 Max 32GB+512GB", 15000, "PRATA"),
+            ("Mac mini M2 16GB+256GB", 4500, "PRATA"),
+            ("Apple TV 4K 3ª geração 32GB", 1400, None),
+            ("Apple TV 4K 128GB azul", 1400, None),
+            ('MacBook Pro M6 14" 16GB+1TB', 16750, None),
+        ]
+        for model, price, finish in cases:
+            with self.subTest(model=model):
+                row, = self.parse(f"{model} R$ {price}")
+                ok, reason, item = validate_product(row, log_anomalies=False)
+                self.assertEqual(ok, bool(finish), reason)
+                if ok:
+                    self.assertEqual(item["cor"], finish)
+        self.assertFalse(self.parse("Controle para Apple TV 4K 64GB R$ 400"))
+
     def test_cable_prices_do_not_overwrite_mouse_colors(self):
         text = ("👑 MAGIC MOUSE 2 (USB-C)\n✔️PRETO\nR$. 700\n✔️BRANCO\nR$. 650\n"
                 "👑 CABO USB-C LIGHTNING (1M) - ORIGINAL\nR$. 80\n"

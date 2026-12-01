@@ -245,6 +245,7 @@ def resolve_emoji_color(raw_line, model_name):
 
 # Regras oficiais Apple (verificadas em apple.com): (regex_modelo, overrides_por_chave_ascii, cores_permitidas)
 OFFICIAL_MODEL_COLOR_RULES = [
+    (re.compile(r"^APPLE TV (?:HD|4K(?: [1-4] GEN)?)$"), {}, {"PRETO"}),
     (re.compile(r"^MAC MINI M\d+(?: PRO)?$", re.I), {}, {"PRATA"}),
     # Acessórios Apple
     (re.compile(r"\b(?:PENCIL|AIRTAG|FONTE|CARREGADOR|CABO)\b", re.I), {"branco": "BRANCO", "white": "BRANCO"}, {"BRANCO"}),
@@ -333,7 +334,7 @@ OFFICIAL_MODEL_COLOR_RULES = [
     (re.compile(r"\bIPAD\b.*\b(?:10|11|A16)\b", re.I),
      {"branco": "PRATA"},
      {"AZUL", "ROSA", "PRATA", "AMARELO"}),
-    (re.compile(r"^MAC STUDIO M5 MAX$", re.I), {}, {"PRATA"}),
+    (re.compile(r"^MAC STUDIO (?:M[125] (?:MAX|ULTRA)|M3 ULTRA|M4 MAX)$", re.I), {}, {"PRATA"}),
     (re.compile(r"^IPAD MINI A20 PRO\b", re.I), {}, {"ESTELAR", "MEIA-NOITE"}),
     (re.compile(r"\bIPAD\s+MINI\b.*\b(?:7|A17)\b", re.I),
      {"preto": "CINZA ESPACIAL", "branco": "ESTELAR"},

@@ -64,7 +64,10 @@ def model_status(model):
     # Algumas gerações aparecem apenas com o ano no título do guia.
     spec_articles = {"MACBOOK PRO M6 14": "148300", "MAC STUDIO M5 MAX": "128107",
                      "IPAD MINI A20 PRO WI FI": "149482", "IPAD MINI A20 PRO WI FI CELLULAR": "149482","IMAC M4 24": "121557", "MAC MINI M4": "121555", "MAC MINI M4 PRO": "121555",
-                     "MAC STUDIO M4 MAX": "122211", "MACBOOK AIR M1 13": "111883",
+                     "MAC MINI M2": "111837", "MAC MINI M2 PRO": "111837",
+                     "MAC STUDIO M1 MAX": "102231", "MAC STUDIO M1 ULTRA": "102231",
+                     "MAC STUDIO M2 MAX": "102231", "MAC STUDIO M2 ULTRA": "102231",
+                     "MAC STUDIO M3 ULTRA": "122211", "MAC STUDIO M4 MAX": "122211", "MACBOOK AIR M1 13": "111883",
                      "MACBOOK PRO M3 MAX 14": "117736", "MACBOOK NEO 13": "126322"}
     if m in spec_articles:
         return True

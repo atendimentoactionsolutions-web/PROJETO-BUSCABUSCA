@@ -510,3 +510,11 @@ test('category tabs keep CPO at the end after Acessórios', async () => {
   assert.deepEqual(CATEGORY_TABS.map(([id]) => id), expected);
   assert.deepEqual(CATEGORIES.map(([id]) => id), expected);
 });
+test('Apple TV retains storage variants in its own accessory family', async () => {
+  const {groupProducts, modelFamilyLabel} = await import('../web/catalog.js');
+  const groups = groupProducts(['64GB', '128GB'].map(capacidade => ({
+    ...base, modelo: 'APPLE TV 4K 3 GEN', categoria: 'Acessórios Apple', capacidade
+  })));
+  assert.deepEqual(groups.map(g => g.capacity).sort(), ['128 GB', '64 GB']);
+  assert.ok(groups.every(g => modelFamilyLabel(g) === 'Apple TV'));
+});

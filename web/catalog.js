@@ -97,7 +97,7 @@ export function modelLabel(value) {
   return String(value || 'Produto').toLowerCase().replace(/\b\w/g, c => c.toUpperCase())
     .replace(/\bIphone\b/g,'iPhone').replace(/\bIpad\b/g,'iPad').replace(/\bImac\b/g,'iMac')
     .replace(/\bMacbook\b/g,'MacBook').replace(/\bAirpods\b/g,'AirPods').replace(/\bUsb\b/g,'USB')
-    .replace(/\bGps\b/g,'GPS');
+    .replace(/\bGps\b/g,'GPS').replace(/\bApple Tv (4k|Hd)\b/g, (_, line) => 'Apple TV ' + line.toUpperCase());
 }
 export function colorLabel(value) {
   if (!value || value === '-') return 'Cor não informada';
@@ -896,7 +896,8 @@ export function modelFamilyLabel(group) {
   if (!model) return 'Outros';
   let label = model;
   if (cat === 'accessories') {
-    if (/AirTag 2/i.test(model)) label = 'AirTag 2ª Geração';
+    if (/^Apple TV\b/i.test(model)) label = 'Apple TV';
+    else if (/AirTag 2/i.test(model)) label = 'AirTag 2ª Geração';
     else if (/AirTag/i.test(model)) label = 'AirTag 1ª Geração';
     else if (/Apple Pencil Pro/i.test(model)) label = 'Apple Pencil Pro';
     else if (/Apple Pencil USB-C/i.test(model)) label = 'Apple Pencil USB-C';
@@ -998,7 +999,8 @@ export function groupProducts(products) {
     const {model, capacity, condition} = identityOf(offer);
     if (!model) continue;
     if (/\b(?:tablet\b|pelle|capinha|oura\s*ring|capinha\s+mause|kit\s+gamer|logitech|multilaser|redragon|hori|ledx\d*|airfryer|hopestar|primeira\s*linha|1a?\s*linha)\b/.test(`${model} ${normalize(offer.modelo)}`)) continue;
-    if ((category === 'accessories' || category === 'airpods') && /\d\s*(gb|tb)\b/i.test(capacity)) continue;
+    const appleTV = /^apple tv (?:hd|4k)\b/.test(model);
+    if (!appleTV && (category === 'accessories' || category === 'airpods') && /\d\s*(gb|tb)\b/i.test(capacity)) continue;
     if (category === 'airpods' && Number(offer.preco) < 400) continue;
     if (/\bearpods\b/.test(model) && Number(offer.preco) < 75) continue;
     const ck = colorKey(offer.cor, model, offer.linhaOriginal);
@@ -1016,7 +1018,7 @@ export function groupProducts(products) {
     if (category === 'ipad' && /\bipad\s+(?:pro|air\s*m[2-5])\b/.test(model) && !/\b(10\.9|11|12\.9|13)"/.test(model)) continue;
     if (category === 'watch' && (!/\b\d{2}\s*mm\b/i.test(capacity) || !/\bapple\s+watch\s+(?:ultra(?:\s*[2-9])?|s(?:1[0-9]|9)|se(?:\s*[2-9])?)\b/.test(model))) continue;
     const key = [category,model,capacity,normalize(condition)].join('|');
-    if (!groups.has(key)) groups.set(key,{key,category,model:modelLabel(model),capacity:(category === 'accessories' || /\b(?:airpods|earpods)\b/.test(model)) ? '' : capacityLabel(capacity),condition,offers:[],variants:[],minimum:Infinity,median:0});
+    if (!groups.has(key)) groups.set(key,{key,category,model:modelLabel(model),capacity:((category === 'accessories' && !appleTV) || /\b(?:airpods|earpods)\b/.test(model)) ? '' : capacityLabel(capacity),condition,offers:[],variants:[],minimum:Infinity,median:0});
     const group = groups.get(key);
     group.offers.push(offer);
     group.minimum = Math.min(group.minimum, Number(offer.preco));

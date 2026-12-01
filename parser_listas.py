@@ -179,7 +179,7 @@ NOVO_LACRADO_KEYWORDS = [
 
 PRODUCT_KEYWORDS = [
     "IPHONE", "IPH ", "IP ", "MACBOOK", "MAC BOOK", "MAC AIR", "MAC PRO", "MAC NEO", "MAC MINI", "IMAC", "MAC STUDIO",
-    "IPAD", "APPLE WATCH", "WATCH S", "WATCH SE", "WATCH ULTRA", "APPLE SE", "APPLE S1", "APPLE ULTRA", "ULTRA 2", "ULTRA 3", "ULTRA 4", "SERIE 9", "SERIE 10", "SERIES 9", "SERIES 10", "S10 ", "S11 ", "S12 ", "T-REX", "AMAZFIT",
+    "APPLE TV", "IPAD", "APPLE WATCH", "WATCH S", "WATCH SE", "WATCH ULTRA", "APPLE SE", "APPLE S1", "APPLE ULTRA", "ULTRA 2", "ULTRA 3", "ULTRA 4", "SERIE 9", "SERIE 10", "SERIES 9", "SERIES 10", "S10 ", "S11 ", "S12 ", "T-REX", "AMAZFIT",
     "AIRPODS", "EARPODS", "AIRTAG", "APPLE PENCIL", "PENCIL", "APPLE MOUSE", "MAGIC MOUSE", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC TRACKPAD", "TRACKPAD", "FONTE ORIGINAL", "CABO ORIGINAL",
     "REDMI", "POCO", "XIAOMI", "REALME", "GALAXY", "SAMSUNG", "MOTO ", "MOTOROLA", "INFINIX", "HONOR", "TECNO", "HOTWAV", "ITEL ", "OUKITEL",
     "PS5", "PLAYSTATION", "XBOX", "NINTENDO", "SWITCH", "JBL", "STARLINK", "GARMIN", "GOPRO", "DJI",
@@ -796,6 +796,13 @@ def canonicalize_apple_model(model_name, full_line=""):
 
     if excluded_power_accessory(u):
         return ""
+    if re.match(r"^APPLE TV\b", u):
+        if re.search(r"\b(?:REMOTE|CONTROLE|CAPA|SUPORTE|ASSINATURA)\b", u):
+            return ""
+        tv = re.fullmatch(r"APPLE TV (HD|4K)(?: ([1-4])(?:ST|ND|RD|TH|A|O)?(?: (?:GERACAO|GER|GENERATION|GEN))?)?(?: WI[ -]?FI)?(?: \+?\s*ETHERNET)?", u)
+        if not tv:
+            return ""
+        return f"APPLE TV {tv[1]}" + (f" {tv[2]} GEN" if tv[2] else "")
     # 1. Acessorios Apple (antes de iPad/Mac/Watch)
     if any(k in u for k in ["TECLADO", "MAGIC KEYBOARD", "SMART KEYBOARD", "MAGIC MOUSE", "APPLE MOUSE", "MAGIC TRACKPAD", "TRACKPAD", "APPLE PENCIL", "CANETA PENCIL", "PENCIL", "AIRTAG"]):
         acc = u
@@ -1066,6 +1073,9 @@ def normalize_model_name(raw_text):
     upper = re.sub(r"\b[124]\s*TB\b", " ", upper)
     upper = re.sub(r"\b(64|128|256|512)\b", " ", upper)
 
+    if upper.startswith("APPLE TV "):
+        upper = unicodedata.normalize("NFKD", upper).encode("ascii", "ignore").decode()
+        upper = upper.replace("(", " ").replace(")", " ")
     upper = re.sub(r"[^A-Z0-9\s\+\-/]", " ", upper)
     upper = re.sub(r"\s+", " ", upper).strip(" -/+")
     return canonicalize_apple_model(upper, raw_text)
@@ -1073,7 +1083,7 @@ def normalize_model_name(raw_text):
 
 def classify_category(model_name, full_text):
     u = (model_name + " " + full_text).upper()
-    if model_name.upper().startswith("CABO ") or "EARPODS" in u or any(k in u for k in ["APPLE PENCIL", "PENCIL", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC MOUSE", "APPLE MOUSE", "MAGIC TRACKPAD", "TRACKPAD", "AIRTAG", "FONTE ORIGINAL", "CABO ORIGINAL", "FONTE APPLE", "CABO APPLE", "CARREGADOR APPLE"]):
+    if model_name.upper().startswith(("APPLE TV ", "CABO ")) or "EARPODS" in u or any(k in u for k in ["APPLE PENCIL", "PENCIL", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC MOUSE", "APPLE MOUSE", "MAGIC TRACKPAD", "TRACKPAD", "AIRTAG", "FONTE ORIGINAL", "CABO ORIGINAL", "FONTE APPLE", "CABO APPLE", "CARREGADOR APPLE"]):
         return "Acessórios Apple"
     if "IPHONE" in u or re.search(r"\bIP\s*1[1-8]\b", u):
         return "iPhones"
@@ -1125,7 +1135,7 @@ def is_allowed_apple_product(model_name, category, is_semi, allow_seminovo=True)
     if any(k in u for k in ["REDMI", "XIAOMI", "POCO", "REALME", "SAMSUNG", "GALAXY", "MOTOROLA", "MOTO ", "INFINIX", "TECNO", "HONOR", "AMAZFIT", "T-REX", "HAYLOU", "HUAWEI", "HOTWAV", "ITEL ", "OUKITEL", "PS5", "PLAYSTATION", "XBOX", "NINTENDO", "PRIMEIRA LINHA", "1 LINHA", "1A LINHA", "ORIGINAL CHINA", "TABLET", "KIT GAMER", "GAMER", "LOGITECH", "MULTILASER", "REDRAGON", "RAY-BAN", "RAYBAN", "BRACELET", "DYSON", "ALEXA", "ECHO"]):
         return False
     # Permite estritamente produtos Apple
-    if not any(k in u for k in ["IPHONE", "MACBOOK", "MAC MINI", "IMAC", "MAC STUDIO", "IPAD", "APPLE WATCH", "WATCH", "AIRPODS", "EARPODS", "APPLE PENCIL", "PENCIL", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC MOUSE", "MAGIC TRACKPAD", "TRACKPAD", "AIRTAG", "CARREGADOR", "CABO", "FONTE"]):
+    if not any(k in u for k in ["IPHONE", "MACBOOK", "MAC MINI", "IMAC", "MAC STUDIO", "APPLE TV", "IPAD", "APPLE WATCH", "WATCH", "AIRPODS", "EARPODS", "APPLE PENCIL", "PENCIL", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC MOUSE", "MAGIC TRACKPAD", "TRACKPAD", "AIRTAG", "CARREGADOR", "CABO", "FONTE"]):
         return False
     return True
 
