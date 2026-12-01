@@ -143,3 +143,5 @@ Na exportação do catálogo, a única ação de saída é Copiar texto. A prév
 Acabamento único (01/12/2026). Em Mac mini com Apple Silicon, Mac Studio com chip identificado e Apple TV HD/4K, a lista pode omitir a cor quando a paleta oficial cadastrada tem um único acabamento. MacBook continua exigindo cor. Preservar capacidade e geração da Apple TV em Acessórios, inclusive na vitrine pública. Referências Apple de identificação: 102852, 102231 e 101605.
 
 Androids vem imediatamente após CPO no catálogo, com filtro de marca dentro da categoria. Publicar somente celulares com modelo, capacidade, preço e condição nova explícitos na oferta ou seção aplicável. Preservar variantes de RAM e rede. Preço de custo original, adicional fixo único de R$ 500 na Loja física e no link público para todos os Androids.
+
+Android possui dois robôs exclusivos a cada 5 minutos: captura/releitura das listas Android com evidência original e vistoria independente que valida modelos, RAM/armazenamento, preço e condição antes de manter ou remover ofertas. Ambos aparecem no painel administrativo com status, última execução e pendências.

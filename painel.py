@@ -1284,6 +1284,8 @@ def cleanup_old_products_on_start():
 
 catalog_monitor = {"checked": None, "issues": {}, "examples": [], "offers": 0}
 capture_monitor = {"checked": None, "status": "AGUARDANDO", "issues": [], "examples": []}
+android_capture_monitor = {"checked": None, "status": "AGUARDANDO", "active": 0, "models": 0, "captured": 0, "held": 0, "issues": []}
+android_guardian_monitor = {"checked": None, "status": "AGUARDANDO", "analyzed": 0, "valid": 0, "removed": 0, "issues": []}
 ROBOT_INTERVALS = {
     "colors": "5 min",
     "price": "5 min",
@@ -1291,6 +1293,8 @@ ROBOT_INTERVALS = {
     "capture": "5 min",
     "daily": "5 min",
     "coverage": "5 min",
+    "android_capture": "5 min",
+    "android_guardian": "5 min",
 }
 ROBOT_INTERVAL_SECONDS = {
     "colors": 300,
@@ -1299,6 +1303,8 @@ ROBOT_INTERVAL_SECONDS = {
     "capture": 300,
     "daily": 300,
     "coverage": 300,
+    "android_capture": 300,
+    "android_guardian": 300,
 }
 _robot_health_lock = threading.Lock()
 _robot_health = {}
@@ -1350,6 +1356,8 @@ def robot_dashboard_state():
         "capture": ("Monitor de inclusão de ofertas", capture_monitor, None, None),
         "daily": ("Revisão e releitura de listas", {}, None, None),
         "coverage": ("Auditor de comunidades e cobertura", last_coverage_audit, "monitoredTotal", None),
+        "android_capture": ("Captura exclusiva de Android", android_capture_monitor, "active", "models"),
+        "android_guardian": ("Vistoria exclusiva de Android", android_guardian_monitor, "analyzed", "valid"),
     }
     result = {}
     for key, (label, report, analyzed_key, valid_key) in definitions.items():
@@ -1391,6 +1399,20 @@ def robot_dashboard_state():
                         f"{PENDING_REASON_LABELS.get(reason, reason.replace('_', ' '))}: {count}"
                         for reason, count in reasons[:6]
                     ) + ")"
+        elif key == "android_capture":
+            detail = (
+                f"{report.get('active', 0)} modelos ativos"
+                f" · {report.get('captured', 0)} capturados"
+                f" · {report.get('held', 0)} retidos"
+                f" · {len(report.get('issues', []))} pendências"
+            )
+        elif key == "android_guardian":
+            detail = (
+                f"{report.get('analyzed', 0)} analisados"
+                f" · {report.get('valid', 0)} válidos"
+                f" · {report.get('removed', 0)} removidos"
+                f" · {len(report.get('issues', []))} pendências"
+            )
         elif analyzed_key:
             detail = f"{report.get(analyzed_key, 0)} verificados"
             if valid_key:
@@ -1557,6 +1579,121 @@ def capture_monitor_worker():
             record_robot_health("capture", error=exc)
             print(f"[MONITOR DE CAPTURA] Erro na conferência: {type(exc).__name__}: {exc}", flush=True)
         time.sleep(ROBOT_INTERVAL_SECONDS["capture"])
+
+
+def audit_android_capture():
+    today_key = time.strftime("%Y-%m-%d")
+    captured = []
+    held = 0
+    issues = []
+    android_messages = 0
+    with closing(daily_review.database(BASE_DIR)) as db:
+        rows = db.execute(
+            "SELECT dados FROM mensagens WHERE dia=?",
+            (today_key,),
+        ).fetchall()
+        for (raw,) in rows:
+            msg = json.loads(raw)
+            text = str(msg.get("text") or "").strip()
+            if not text:
+                continue
+            items = parse_supplier_message(
+                text,
+                str(msg.get("supplierName") or ""),
+                str(msg.get("supplierPhone") or ""),
+                str(msg.get("groupName") or msg.get("pushName") or ""),
+                msg_timestamp=msg.get("timestamp"),
+                include_non_new=True,
+                _gemini_retry=True,
+            )
+            for item in items:
+                if item.get("categoria") != "Androids":
+                    continue
+                android_messages += 1
+                ok, reason, validated = validate_product(dict(item), allow_seminovo=False, log_anomalies=False)
+                if not ok:
+                    held += 1
+                    issues.append(reason)
+                    continue
+                captured.append(validated)
+    if captured:
+        upsert_parsed_products(captured)
+    active = [row for row in load_produtos(only_today=False) if row.get("categoria") == "Androids"]
+    models = len({str(row.get("modelo") or "").strip().upper() for row in active})
+    return {
+        "checked": time.strftime("%d/%m/%Y %H:%M:%S"),
+        "status": "ALERTA" if issues else ("REVISAR" if android_messages and not captured else "OK"),
+        "active": len(active),
+        "models": models,
+        "captured": len(captured),
+        "held": held,
+        "issues": list(dict.fromkeys(issues)),
+    }
+
+
+def audit_android_guardian():
+    android = [row for row in load_produtos(only_today=False) if row.get("categoria") == "Androids"]
+    valid = []
+    removed = 0
+    issues = []
+    for row in android:
+        ok, reason, item = validate_product(dict(row), allow_seminovo=False, log_anomalies=False)
+        if ok:
+            valid.append(item)
+        else:
+            removed += 1
+            issues.append(reason)
+    if removed:
+        other = [row for row in load_produtos(only_today=False) if row.get("categoria") != "Androids"]
+        save_produtos(other + valid)
+    return {
+        "checked": time.strftime("%d/%m/%Y %H:%M:%S"),
+        "status": "ALERTA" if removed or issues else "OK",
+        "analyzed": len(android),
+        "valid": len(valid),
+        "removed": removed,
+        "issues": list(dict.fromkeys(issues)),
+    }
+
+
+def android_capture_worker():
+    time.sleep(20)
+    while True:
+        record_robot_start("android_capture")
+        try:
+            report = audit_android_capture()
+            android_capture_monitor.clear()
+            android_capture_monitor.update(report)
+            record_robot_health("android_capture", report=report)
+            atomic_json_write(os.path.join(BASE_DIR, "monitor_android_captura.json"), report)
+            add_panel_log(
+                f"[ROBÔ ANDROID CAPTURA] {report['captured']} capturados · "
+                f"{report['active']} ativos · {report['held']} retidos."
+            )
+        except Exception as exc:
+            record_robot_health("android_capture", error=exc)
+            print(f"[ROBÔ ANDROID CAPTURA] Erro: {type(exc).__name__}: {exc}", flush=True)
+        time.sleep(ROBOT_INTERVAL_SECONDS["android_capture"])
+
+
+def android_guardian_worker():
+    time.sleep(25)
+    while True:
+        record_robot_start("android_guardian")
+        try:
+            report = audit_android_guardian()
+            android_guardian_monitor.clear()
+            android_guardian_monitor.update(report)
+            record_robot_health("android_guardian", report=report)
+            atomic_json_write(os.path.join(BASE_DIR, "monitor_android_vistoria.json"), report)
+            add_panel_log(
+                f"[VISTORIA ANDROID] {report['analyzed']} analisados · "
+                f"{report['valid']} válidos · {report['removed']} removidos."
+            )
+        except Exception as exc:
+            record_robot_health("android_guardian", error=exc)
+            print(f"[VISTORIA ANDROID] Erro: {type(exc).__name__}: {exc}", flush=True)
+        time.sleep(ROBOT_INTERVAL_SECONDS["android_guardian"])
 
 
 def audit_catalog(rows):
@@ -2096,6 +2233,8 @@ def main():
     cleanup_old_products_on_start()
     threading.Thread(target=catalog_monitor_worker, daemon=True).start()
     threading.Thread(target=capture_monitor_worker, daemon=True).start()
+    threading.Thread(target=android_capture_worker, daemon=True).start()
+    threading.Thread(target=android_guardian_worker, daemon=True).start()
     threading.Thread(target=guardian_sweep_worker, daemon=True).start()
     threading.Thread(target=color_guardian_worker, daemon=True).start()
     threading.Thread(target=coverage_guardian_worker, daemon=True).start()

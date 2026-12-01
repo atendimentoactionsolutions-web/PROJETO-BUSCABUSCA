@@ -93,7 +93,10 @@ class AdminMonitoringTests(unittest.TestCase):
 
     def test_all_periodic_robots_report_five_minute_intervals(self):
         robots = painel.robot_dashboard_state()
-        self.assertEqual(set(robots), {"colors", "price", "catalog", "capture", "daily", "coverage"})
+        self.assertEqual(set(robots), {
+            "colors", "price", "catalog", "capture", "daily", "coverage",
+            "android_capture", "android_guardian",
+        })
         self.assertTrue(all(robot["intervalLabel"] == "5 min" for robot in robots.values()))
 
     def test_group_list_is_cached_and_refresh_errors_are_explicit(self):
