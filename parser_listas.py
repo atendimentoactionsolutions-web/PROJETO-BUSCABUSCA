@@ -443,6 +443,8 @@ def clean_line(line):
     )
     norm = re.sub(r"([a-zà-ÿ])(R\$)", r"\1 \2", norm)
     norm = re.sub(r"([A-Za-zÀ-ÿ])(?<![Rr])\$", r"\1 $", norm)
+    # Ex.: "Silver= 8550rs". Apenas o valor explicitamente marcado como reais.
+    norm = re.sub(r"=\s*(" + MONEY_NUMBER + r")\s*RS\s*$", r" R$ \1", norm, flags=re.I)
     cleaned = re.sub(r'[^\w\s\$\.,/\-\+\(\)%"]', " ", norm, flags=re.UNICODE)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned
@@ -997,6 +999,8 @@ def canonicalize_apple_model(model_name, full_line=""):
                 return f"IPAD AIR {gen_m.group(1)} {conn}{cpo_suffix}"
             return f"{p} {conn}{cpo_suffix}"
         if re.search(r"\bIPAD\s+MINI\b", p):
+            if re.search(r"\bA20 PRO\b", p):
+                return f"IPAD MINI A20 PRO {conn}{cpo_suffix}"
             if re.search(r"\b(?:7|A17)\b", p):
                 return f"IPAD MINI 7 {conn}{cpo_suffix}"
             gen_m = re.search(r"\bIPAD\s+MINI\s+([1-9])\b", p)
@@ -1193,7 +1197,10 @@ def fold_multiline_device_blocks(lines):
         j = i + 1
         while j < len(lines):
             line = lines[j]
-            if detail.fullmatch(line):
+            if header.upper().startswith("IPAD") and re.fullmatch(r"(?:Modelo A\d{4}|Ano 20\d{2})", line, re.I):
+                original.append(line)
+                specs.append(line)
+            elif detail.fullmatch(line):
                 # Não escolher entre duas capacidades/tamanhos conflitantes.
                 capacity = extract_capacity(line)
                 if capacity != "-" and any(extract_capacity(previous) not in ("-", capacity) for previous in specs):
@@ -1592,6 +1599,9 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             if color != "-" or len(line) <= 35:
                 cond_val = explicit_condition or header_condition or section_condition
                 variant_model = current_header_model
+                if re.fullmatch(r'MACBOOK PRO M[1-9] (?:14|16)"', variant_model) and re.search(r"\bMAX\s*CHIP\b", u):
+                    chip, size = variant_model.rsplit(" ", 1)
+                    variant_model = f"{chip} MAX {size}"
                 if variant_model.startswith("AIRTAG"):
                     pm = re.search(r"\b([14])\s*PACK\b", u)
                     if pm:

@@ -25,6 +25,24 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual([(r["preco"], r["condicao"]) for r in rows],
                          [(6900, "Seminovo"), (4200, "Condição não informada")])
 
+    def test_supplier_mac_and_ipad_blocks_survive_validation(self):
+        from price_guardian import validate_product
+        import apple_reference
+        text = ('Mac Studio M5 Max 36GB+512GB\n18C CPU | 32C GPU (A3545) $22.200\n'
+                'IPAD MINI 128GB A20 PRO WI FI\nR$5600\nSTARLIGHT\n'
+                'Ipad Pro 7th M4 13” 256gb Wifi+Cellular\nSilver= 8550rs\n'
+                'MAC PRO M5 16.2" 36GB+2TB\n18C CPU | 32C GPU (A3429)\nSilver (MaxChip) $28.150')
+        results = []
+        for row in self.parse(text, include_non_new=True):
+            ok, reason, item = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+            self.assertTrue(ok, reason)
+            self.assertTrue(apple_reference.model_status(item['modelo']), item['modelo'])
+            results.append((item['modelo'], item['capacidade'], item['preco']))
+        self.assertEqual(results, [('MAC STUDIO M5 MAX', '36/512GB', 22200),
+                                   ('IPAD MINI A20 PRO WI-FI', '128GB', 5600),
+                                   ('IPAD PRO M4 13" WI-FI + CELLULAR', '256GB', 8550),
+                                   ('MACBOOK PRO M5 MAX 16"', '36/2TB', 28150)])
+
     def test_cable_prices_do_not_overwrite_mouse_colors(self):
         text = ("👑 MAGIC MOUSE 2 (USB-C)\n✔️PRETO\nR$. 700\n✔️BRANCO\nR$. 650\n"
                 "👑 CABO USB-C LIGHTNING (1M) - ORIGINAL\nR$. 80\n"

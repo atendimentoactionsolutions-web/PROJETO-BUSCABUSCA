@@ -213,6 +213,7 @@ export function colorKey(value, modelName = '', rawLine = '') {
       return pickAllowed(c, ['blue', 'pink', 'silver', 'yellow']);
     }
     if (/\bipad\s*mini\b/.test(m)) {
+      if (/\ba20 pro\b/.test(m)) return pickAllowed(({estelar:'starlight','meia-noite':'midnight'}[base] || base), ['midnight','starlight']);
       let c = base;
       if (['space gray', 'space', 'gray', 'cinza espacial', 'preto', 'black'].includes(base)) c = 'space gray';
       else if (['starlight', 'estelar', 'branco', 'white'].includes(base)) c = 'starlight';
@@ -614,7 +615,7 @@ function identityOf(offer) {
     } else if (bareInch) {
       inches = bareInch[1];
     } else if (/\bipad\s+mini\b/.test(model)) {
-      inches = '8.3';
+      inches = /\ba20 pro\b/.test(model) ? '8.5' : '8.3';
     }
     if (inches) {
       if (inches === '11' && /\bipad\s+11\b/.test(model)) {

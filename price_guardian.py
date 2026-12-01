@@ -664,6 +664,8 @@ MODEL_COLOR_RULES = [
     (re.compile(r"\bIPAD\b.*\b(?:10|11|A16)\b", re.I),
      {"branco": "PRATA"},
      {"AZUL", "ROSA", "PRATA", "AMARELO"}),
+    (re.compile(r"^MAC STUDIO M5 MAX$", re.I), {}, {"PRATA"}),
+    (re.compile(r"^IPAD MINI A20 PRO\b", re.I), {}, {"ESTELAR", "MEIA-NOITE"}),
     (re.compile(r"\bIPAD\s+MINI\b.*\b(?:7|A17)\b", re.I),
      {"preto": "CINZA ESPACIAL", "branco": "ESTELAR"},
      {"CINZA ESPACIAL", "ESTELAR", "ROXO", "AZUL"}),
@@ -754,7 +756,7 @@ def _check_completeness(product, raw_model):
         and not is_cpo
     )
     if is_missing_color:
-        if u_model in ("MAC MINI M4", "MAC MINI M4 PRO", "MAC MINI M6"):
+        if u_model in ("MAC MINI M4", "MAC MINI M4 PRO", "MAC MINI M6", "MAC STUDIO M5 MAX"):
             product["cor"] = "PRATA"
         elif is_single_color_accessory:
             product["cor"] = "BRANCO"
@@ -845,7 +847,7 @@ def _check_completeness(product, raw_model):
         is_ipad_pro = bool(re.search(r"\bIPAD\s+PRO\b", ipad_u) and re.search(r"\bM\d\b", ipad_u))
         is_ipad_air_m = bool(re.search(r"\bIPAD\s+AIR\b", ipad_u) and re.search(r"\bM[2-5]\b", ipad_u))
         is_ipad_air_legacy = bool(re.search(r"\bIPAD\s+AIR\b", ipad_u) and re.search(r"\b(?:M1|[345](?:\s*GER(?:ACAO)?)?)\b", ipad_u))
-        is_ipad_mini = bool(re.search(r"\bIPAD\s+MINI\s*(?:[567]|A17)\b", ipad_u))
+        is_ipad_mini = bool(re.search(r"\bIPAD\s+MINI\s*(?:[567]|A17|A20 PRO)\b", ipad_u))
         is_ipad_base = bool(re.search(r"\bIPAD\s+(?:(?:9|10|11)(?:TH|\s*GER(?:A\s*O|ACAO)?|\s*A16|\b)|A16\b)", ipad_u))
         if not (is_ipad_pro or is_ipad_air_m or is_ipad_air_legacy or is_ipad_mini or is_ipad_base):
             return False, f"INCOMPLETO_MODELO_IPAD: {u_model}"
