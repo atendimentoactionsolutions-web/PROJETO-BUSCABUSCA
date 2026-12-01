@@ -1286,6 +1286,9 @@ catalog_monitor = {"checked": None, "issues": {}, "examples": [], "offers": 0}
 capture_monitor = {"checked": None, "status": "AGUARDANDO", "issues": [], "examples": []}
 android_capture_monitor = {"checked": None, "status": "AGUARDANDO", "active": 0, "models": 0, "captured": 0, "held": 0, "issues": []}
 android_guardian_monitor = {"checked": None, "status": "AGUARDANDO", "analyzed": 0, "valid": 0, "removed": 0, "issues": []}
+_android_capture_seen = set()
+_android_capture_seen_lock = threading.Lock()
+_android_capture_seen_day = ""
 ROBOT_INTERVALS = {
     "colors": "5 min",
     "price": "5 min",
@@ -1582,42 +1585,66 @@ def capture_monitor_worker():
 
 
 def audit_android_capture():
+    global _android_capture_seen_day
     today_key = time.strftime("%Y-%m-%d")
     captured = []
+    saved = 0
+    processed_keys = []
     held = 0
     issues = []
     android_messages = 0
+    with _android_capture_seen_lock:
+        if _android_capture_seen_day != today_key:
+            _android_capture_seen.clear()
+            _android_capture_seen_day = today_key
+    from android_catalog import BRAND, offers as android_offers
+    from parser_listas import clean_line
     with closing(daily_review.database(BASE_DIR)) as db:
         rows = db.execute(
-            "SELECT dados FROM mensagens WHERE dia=?",
+            "SELECT chave,dados FROM mensagens WHERE dia=?",
             (today_key,),
         ).fetchall()
-        for (raw,) in rows:
+        latest = daily_review.latest_message_keys(db, today_key)
+        for message_key, raw in rows:
             msg = json.loads(raw)
             text = str(msg.get("text") or "").strip()
-            if not text:
+            if not text or not BRAND.search(text):
                 continue
-            items = parse_supplier_message(
-                text,
-                str(msg.get("supplierName") or ""),
-                str(msg.get("supplierPhone") or ""),
-                str(msg.get("groupName") or msg.get("pushName") or ""),
-                msg_timestamp=msg.get("timestamp"),
-                include_non_new=True,
-                _gemini_retry=True,
-            )
+            origin = daily_review.message_origin(msg)
+            if origin and latest.get(origin) != message_key:
+                continue
+            with _android_capture_seen_lock:
+                if message_key in _android_capture_seen:
+                    continue
+            lines = [clean_line(line) for line in text.splitlines()]
+            items = list(android_offers(lines) or [])
+            android_messages += bool(items)
+            if not items:
+                with _android_capture_seen_lock:
+                    _android_capture_seen.add(message_key)
+                continue
+            timestamp = msg.get("timestamp")
+            if not isinstance(timestamp, (int, float)):
+                issues.append("Horário de origem inválido")
+                continue
             for item in items:
-                if item.get("categoria") != "Androids":
-                    continue
-                android_messages += 1
-                ok, reason, validated = validate_product(dict(item), allow_seminovo=False, log_anomalies=False)
-                if not ok:
-                    held += 1
-                    issues.append(reason)
-                    continue
-                captured.append(validated)
+                item.update(
+                    fornecedor=str(msg.get("supplierName") or ""),
+                    telefone=str(msg.get("supplierPhone") or ""),
+                    origem=str(msg.get("groupName") or msg.get("pushName") or msg.get("supplierName") or ""),
+                    data=time.strftime("%d/%m/%Y", time.localtime(timestamp)),
+                    hora=time.strftime("%H:%M:%S", time.localtime(timestamp)),
+                )
+            daily_review.attach_message_source(items, msg)
+            captured.extend(items)
+            processed_keys.append(message_key)
     if captured:
-        upsert_parsed_products(captured)
+        saved = upsert_parsed_products(captured)
+        held = max(0, len(captured) - saved)
+        if held:
+            issues.append("Ofertas retidas ou substituídas pela validação")
+    with _android_capture_seen_lock:
+        _android_capture_seen.update(processed_keys)
     active = [row for row in load_produtos(only_today=False) if row.get("categoria") == "Androids"]
     models = len({str(row.get("modelo") or "").strip().upper() for row in active})
     return {
@@ -1625,7 +1652,7 @@ def audit_android_capture():
         "status": "ALERTA" if issues else ("REVISAR" if android_messages and not captured else "OK"),
         "active": len(active),
         "models": models,
-        "captured": len(captured),
+        "captured": saved if captured else 0,
         "held": held,
         "issues": list(dict.fromkeys(issues)),
     }

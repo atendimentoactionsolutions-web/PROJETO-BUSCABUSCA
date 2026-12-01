@@ -1,5 +1,6 @@
 import http.client
 import json
+import tempfile
 import threading
 import time
 import unittest
@@ -7,6 +8,7 @@ from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 import painel
+import daily_review
 
 
 class AdminMonitoringTests(unittest.TestCase):
@@ -98,6 +100,37 @@ class AdminMonitoringTests(unittest.TestCase):
             "android_capture", "android_guardian",
         })
         self.assertTrue(all(robot["intervalLabel"] == "5 min" for robot in robots.values()))
+
+    def test_android_capture_robot_uses_android_parser_and_preserves_message_source(self):
+        with tempfile.TemporaryDirectory() as root:
+            message = {
+                "supplierName": "Fornecedor Android",
+                "supplierPhone": "5511999999999",
+                "text": "CELULARES NOVOS\nRedmi 15C 8/256 preto R$ 1.080",
+                "groupName": "Lista Android",
+                "timestamp": time.time(),
+                "remoteJid": "5511999999999@s.whatsapp.net",
+                "messageId": "android-capture-test",
+                "editKey": "",
+            }
+            daily_review.save_message(root, message)
+            active = [{
+                "categoria": "Androids", "modelo": "REDMI 15C",
+                "capacidade": "8/256GB", "preco": 1080,
+            }]
+            with patch.object(painel, "BASE_DIR", root), \
+                    patch.object(painel, "_android_capture_seen", set()), \
+                    patch.object(painel, "_android_capture_seen_day", ""), \
+                    patch.object(painel, "upsert_parsed_products", return_value=1) as save, \
+                    patch.object(painel, "load_produtos", return_value=active), \
+                    patch.object(painel, "parse_supplier_message", side_effect=AssertionError("general parser used")):
+                report = painel.audit_android_capture()
+
+            captured = save.call_args.args[0]
+            self.assertEqual(report["captured"], 1)
+            self.assertEqual(captured[0]["categoria"], "Androids")
+            self.assertEqual(captured[0]["fornecedor"], "Fornecedor Android")
+            self.assertEqual(captured[0]["mensagemOrigem"], '["5511999999999@s.whatsapp.net", "android-capture-test"]')
 
     def test_group_list_is_cached_and_refresh_errors_are_explicit(self):
         groups = [{"id": "supplier@g.us", "monitored": True}]
