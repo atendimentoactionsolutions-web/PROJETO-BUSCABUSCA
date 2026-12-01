@@ -19,6 +19,12 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual([row["preco"] for row in rows], [amount])
                 self.assertEqual(bool(review_quoted_price(rows[0])), review)
 
+    def test_battery_range_belongs_only_to_its_product(self):
+        rows = self.parse("iPhone 17 Pro Max 256GB\nBattery 95—100%🔋\n⚪️branco—R$6900\n"
+                          "iPhone 16 128GB\nPreto R$ 4200", include_non_new=True)
+        self.assertEqual([(r["preco"], r["condicao"]) for r in rows],
+                         [(6900, "Seminovo"), (4200, "Condição não informada")])
+
     def test_cable_prices_do_not_overwrite_mouse_colors(self):
         text = ("👑 MAGIC MOUSE 2 (USB-C)\n✔️PRETO\nR$. 700\n✔️BRANCO\nR$. 650\n"
                 "👑 CABO USB-C LIGHTNING (1M) - ORIGINAL\nR$. 80\n"
@@ -471,7 +477,8 @@ class ReviewTests(unittest.TestCase):
             {'modelo': 'IPHONE 13 PRO', 'capacidade': '256GB', 'cor': 'GRAFITE', 'preco': 2650, 'condicao': 'Condição não informada'},
             allow_seminovo=True, log_anomalies=False,
         )
-        self.assertFalse(ok_13)
+        self.assertTrue(ok_13)
+        self.assertEqual(item_13["condicao"], "Seminovo")
 
         ok_12, reason_12, _ = validate_product(
             {'modelo': 'IPHONE 12 PRO', 'capacidade': '256GB', 'cor': 'GRAFITE', 'preco': 1750, 'condicao': 'Condição não informada'},

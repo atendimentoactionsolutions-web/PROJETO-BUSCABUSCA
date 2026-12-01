@@ -135,3 +135,5 @@ Gravações que omitem rules ou fees preservam a coluna existente. Catálogo aut
 No catálogo logado, o seletor Custo / Loja física fica imediatamente ao lado do menu ☰ em celulares e computadores. Nome da conta, configurações, Sair e acesso administrativo autorizado ficam no menu.
 
 Na exportação do catálogo, a única ação de saída é Copiar texto. A prévia e os filtros continuam disponíveis.
+
+37. A captura persiste a mensagem antes de resolver a origem. Grupos sem nome confirmado aguardam em disco; conferir nome e JID antes do OCR e da ingestão. A consulta de origem pendente pode ser repetida uma vez por minuto por grupo. O painel mostra envio, entrada e confirmação das listas com ofertas aceitas, e sinaliza espera a partir de 60 segundos. A exceção histórica de descontinuados na faixa 13–17 prevalece sobre o item 35; preço baixo isolado continua insuficiente para outros modelos. Linhas de bateria como “Battery 95—100%” pertencem apenas ao aparelho no bloco vigente.

@@ -65,7 +65,7 @@ export class CaptureQueue {
     const id = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
     if (this.unreadableIds.has(id)) throw new Error('Lista possui registro ilegível; recuperar o arquivo preservado antes de repetir.');
     if (this.items.has(id)) return false;
-    this.save({ id, payload, status: 'PENDING', attempts: 0, nextAttempt: 0, updatedAt: this.now() });
+    this.save({ id, payload, sentAt: payload.timestamp * 1000, receivedAt: this.now(), status: 'PENDING', attempts: 0, nextAttempt: 0, updatedAt: this.now() });
     this.wake();
     return true;
   }
@@ -100,15 +100,19 @@ export class CaptureQueue {
       && !this.active.has(entry.id) && ![...this.active.values()].some(active => active.source === sourceKey(entry)));
     const item = ready.find(entry => !isMedia(entry) && ![...this.active.values()].some(active => active.media === false))
       || ready.find(entry => isMedia(entry) && ![...this.active.values()].some(active => active.media === true));
-    if (!item) return;
+    if (!item) {
+      const retry = [...this.items.values()].filter(e => e.status === 'PENDING' && e.nextAttempt > this.now());
+      if (retry.length) this.wake(Math.max(1, Math.min(...retry.map(e => e.nextAttempt)) - this.now()));
+      return;
+    }
     this.active.set(item.id, { media: isMedia(item), source: sourceKey(item) });
     this.busy = true;
     // A second lane can start immediately when a photo is already being processed.
     this.wake();
     try {
       this.prune();
-      let error;
-      try { await this.deliver(item.payload); }
+      let error, result;
+      try { result = await this.deliver(item.payload); }
       catch (failure) { error = failure; }
       const next = { ...item, attempts: item.attempts + 1, updatedAt: this.now() };
       if (error) {
@@ -118,6 +122,7 @@ export class CaptureQueue {
         this.log(`[CAPTURA] ${next.status === 'FAILED' ? 'Lista exige conferência' : 'Lista salva; nova tentativa agendada'}: ${error.message}`);
       } else {
         next.status = 'DONE';
+        if (result?.parsedCount > 0) next.publishedAt = next.updatedAt;
         delete next.payload;
         delete next.error;
       }
@@ -137,7 +142,12 @@ export class CaptureQueue {
   status() {
     const items = [...this.items.values()];
     const last = items.reduce((latest, item) => item.updatedAt > (latest?.updatedAt || 0) ? item : latest, null);
+    const publication = items.reduce((latest, item) => item.publishedAt > (latest?.publishedAt || 0) ? item : latest, null);
+    const waiting = items.filter(item => item.status === 'PENDING' && item.receivedAt);
     return {
+      lastPublication: publication && { sentAt: publication.sentAt, receivedAt: publication.receivedAt, publishedAt: publication.publishedAt },
+      oldestPendingSeconds: waiting.length ? Math.floor((this.now() - Math.min(...waiting.map(i => i.receivedAt))) / 1000) : 0,
+      pendingReason: waiting.find(i => i.error)?.error || null,
       pending: items.filter(item => item.status === 'PENDING').length,
       failed: items.filter(item => item.status === 'FAILED').length + this.unreadable,
       lastProcessedAt: items.reduce((latest, item) => item.status === 'DONE' ? Math.max(latest, item.updatedAt) : latest, 0) || null,

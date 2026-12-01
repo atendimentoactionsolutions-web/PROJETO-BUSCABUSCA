@@ -145,3 +145,22 @@ test('unidentified communities and explicitly blocked group IDs cannot be joined
   assert.equal((await context.processInviteCode('BLOCKED')).status,'FORA_ESCOPO');
   assert.equal(accepted,0);
 });
+
+test('first group message waits for its name and a blocked name never reaches ingestion', async () => {
+  const start = source.indexOf('deliver: async payload =>');
+  const end = source.indexOf('\n});', start);
+  const names = new Map(), posted = [];
+  const ctx = { groupMetaCache: names, groupSubjectCache: new Map(), groupMetaLastAttempt: new Map(),
+    getGroupDetails: async () => {}, isSafeGroupName: name => name !== 'iFindz',
+    isNeverArchiveGroup: () => false, isInviteBlocked: () => false, PANEL_INGEST_URL: 'panel',
+    deliverCapture: async (_, body) => { posted.push(body); return { parsedCount: 0 }; } };
+  const deliver = vm.runInNewContext('({' + source.slice(start,end) + '}).deliver', ctx);
+  const msg = {remoteJid:'group@g.us', timestamp:Math.floor(Date.now()/1000)};
+  await assert.rejects(deliver(msg), /confirmação/);
+  names.set(msg.remoteJid,{subject:'iFindz'});
+  await deliver(msg);
+  assert.equal(posted.length,0);
+  names.set(msg.remoteJid,{subject:'Grupo autorizado'});
+  await deliver(msg);
+  assert.equal(posted[0].groupName,'Grupo autorizado');
+});

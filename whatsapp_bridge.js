@@ -164,6 +164,21 @@ const captureQueue = new CaptureQueue({
     const dateOptions = { timeZone: 'America/Sao_Paulo' };
     const sameDay = new Date(Number(payload.timestamp) * 1000).toLocaleDateString('en-CA', dateOptions)
       === new Date().toLocaleDateString('en-CA', dateOptions);
+    if (sameDay && payload.remoteJid?.endsWith('@g.us')) {
+      const jid = payload.remoteJid;
+      const subject = groupMetaCache.get(jid)?.subject;
+      if (!subject || subject === jid.split('@')[0]) {
+        if (Date.now() - (groupMetaLastAttempt.get(jid) || 0) >= 60000) {
+          groupMetaLastAttempt.set(jid, Date.now());
+          void getGroupDetails(jid).catch(() => {});
+        }
+        throw new Error('Aguardando confirmação do nome do grupo');
+      }
+      if (!isSafeGroupName(subject, jid) || isNeverArchiveGroup(jid, subject) || isInviteBlocked('', jid)) {
+        return { parsedCount: 0 };
+      }
+      body.groupName = subject;
+    }
     // Let the panel acknowledge expired lists without repeatedly downloading old media.
     if (mediaMessage && sameDay) {
       body.hasImage = true;
@@ -192,12 +207,13 @@ const captureQueue = new CaptureQueue({
     if (data.parsedCount > 0) {
       addLog(`[PRODUTO] ${data.parsedCount} produtos capturados de "${data.supplierName}" (${payload.channelType}).`);
       registerMonitoredArchivedChat(payload.remoteJid, {
-        name: payload.groupName || data.supplierName,
+        name: body.groupName || data.supplierName,
         type: payload.channelType,
         lastActivity: new Date().toLocaleString('pt-BR'),
         addProducts: data.parsedCount
       });
     }
+    return data;
   }
 });
 
@@ -788,7 +804,7 @@ function extractPlainTextFromMessage(m) {
 
 async function getGroupDetails(groupJid) {
   if (!groupJid || !groupJid.endsWith('@g.us')) return { subject: '', isCommunity: false };
-  if (groupMetaCache.has(groupJid)) {
+  if (groupMetaCache.get(groupJid)?.subject) {
     const meta = groupMetaCache.get(groupJid);
     return {
       subject: meta.subject || groupSubjectCache.get(groupJid) || '',
@@ -924,15 +940,12 @@ async function forwardMessageToProductParser(msg, { isEdited = false, editTimest
     let channelType = '';
     if (isGroup) {
       // The supplier list must be saved before any WhatsApp metadata request.
-      // Cached names and the JID preserve its origin; refresh metadata in background.
+      // Delivery verifies the subject before posting to the panel.
       const meta = groupMetaCache.get(remoteJid);
       channelType = meta?.isCommunity || meta?.isCommunityAnnounce || meta?.linkedParent
         ? 'Comunidade Arquivada' : 'Grupo Arquivado';
       groupName = meta?.subject || groupSubjectCache.get(remoteJid) || joinedCommunity?.groupName || monitoredArchivedMap.get(remoteJid)?.name || channelType;
-      if (!meta && Date.now() - (groupMetaLastAttempt.get(remoteJid) || 0) >= 15 * 60 * 1000) {
-        groupMetaLastAttempt.set(remoteJid, Date.now());
-        void getGroupDetails(remoteJid).catch(() => {});
-      }
+
     } else if (isNewsletter) {
       channelType = 'Canal do WhatsApp';
       groupName = groupSubjectCache.get(remoteJid) || monitoredArchivedMap.get(remoteJid)?.name || pushName || savedContactName || 'Canal Fornecedor';
@@ -1578,6 +1591,15 @@ async function startWhatsApp() {
           saveJoinedCommunities();
           saveMonitoredArchived();
           addLog(`[CONVITE] Aprovação confirmada em "${record.groupName}".`);
+        }
+      }
+    });
+
+    waSocket.ev.on('groups.update', groups => {
+      for (const group of groups || []) {
+        if (group.id && group.subject) {
+          groupMetaCache.set(group.id, { ...groupMetaCache.get(group.id), ...group });
+          groupSubjectCache.set(group.id, group.subject);
         }
       }
     });

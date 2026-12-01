@@ -928,6 +928,7 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
     is_seminovo = _is_seminovo_condition(product.get("condicao", ""), product.get("categoria", ""))
     if (is_seminovo and (product.get("is_seminovo") or product.get("mensagemOrigem")) and
             (product.get("contextoOriginal") or product.get("linhaOriginal")) and
+            not DISCONTINUED_NEW_IPHONE_RE.search(raw_model) and
             not _has_hidden_seminovo_signal(dict(product, condicao=""))):
         return _reject("CONDICAO_SEMINOVO_SEM_EVIDENCIA")
     if is_seminovo and not allow_seminovo:
@@ -944,7 +945,7 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
 
     # 2.8. Modelos descontinuados que não existem mais novos/lacrados (ex: 11, 12, 13, 14 Plus/Pro/Pro Max)
     if not is_cpo and not is_seminovo and DISCONTINUED_NEW_IPHONE_RE.search(raw_model):
-        if allow_seminovo and _is_allowed_seminovo_iphone(raw_model) and _has_hidden_seminovo_signal(dict(product, condicao="")):
+        if allow_seminovo and _is_allowed_seminovo_iphone(raw_model):
             is_seminovo = True
             product["condicao"] = "Seminovo"
         elif allow_seminovo and not _is_allowed_seminovo_iphone(raw_model):
@@ -1024,7 +1025,7 @@ def _has_hidden_seminovo_signal(item):
         "NFKC",
         f"{item.get('contextoOriginal') or ''} {item.get('linhaOriginal') or ''} {item.get('condicao') or ''}",
     ).upper()
-    if re.search(r"\b(?:SEMI[\s-]*NOV[OA]S?|VITRINE|SWAP|USAD[OA]S?|GRADE\s*[AB]\+?|[AÁ]S\s*IS|ASIS|HSO|ATIVAD[OA]S?|DESLACRAD[OA]S?|OPEN\s*BOX|RECONDICIONAD[OA]S?|BATERIA\s*\d|CICLOS?|(?:30|60|90)\s*DIAS\s*(?:DE\s*)?GARANTIA|GARANTIA\s*(?:DE\s*)?(?:1\s*M[ÊE]S|PELA\s+LOJA|COM\s+FORNECEDOR))\b", raw):
+    if re.search(r"\b(?:SEMI[\s-]*NOV[OA]S?|VITRINE|SWAP|USAD[OA]S?|GRADE\s*[AB]\+?|[AÁ]S\s*IS|ASIS|HSO|ATIVAD[OA]S?|DESLACRAD[OA]S?|OPEN\s*BOX|RECONDICIONAD[OA]S?|(?:BATERIA|BATTERY)\s*\d+|CICLOS?|(?:30|60|90)\s*DIAS\s*(?:DE\s*)?GARANTIA|GARANTIA\s*(?:DE\s*)?(?:1\s*M[ÊE]S|PELA\s+LOJA|COM\s+FORNECEDOR))\b", raw):
         if not re.search(r"N[ÃA]O\s+(?:A\s+PARTIR\s+DO\s+MOMENTO\s+EM\s+QUE\s+FOI\s+)?ATIVAD[OA]", raw):
             return True
     if re.search(r"(?:^|\s)(?:8\d|9\d)\s*%", raw):

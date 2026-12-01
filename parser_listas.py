@@ -653,7 +653,7 @@ def _has_used_battery_or_partial_warranty(text):
         return True
     if re.search(r"\bGARANTIA\s+(?:DA\s+)?(?:APPLE\s+)?AT[EÉ]\b|\bGARANTIA\s+APPLE\s+\d{2}/\d{2}", u):
         return True
-    if re.search(r"\bCICLOS?\b|\bBATERIA\s*(?:\d{2,3}\s*%?|DE\s+\d{2,3})|\bBAT\.?\s*\d{2,3}", u):
+    if re.search(r"\bBATTERY\s+\d{2,3}(?:\s+\d{2,3})?\s*%|\bCICLOS?\b|\bBATERIA\s*(?:\d{2,3}\s*%?|DE\s+\d{2,3})|\bBAT\.?\s*\d{2,3}", u):
         return True
     if re.search(r"(?:^|\s)(?:8\d|9\d)\s*%", u):
         return True
@@ -1355,7 +1355,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 continue
             cap_spec = (mac_mini_capacity(line) if _is_mac_model(current_header_model) else extract_capacity(line)) if current_header_model else "-"
             battery_detail = bool(
-                re.match(r"^(?:BAT(?:ERIA)?[. :]*)?(?:\d{1,3}\s*%|\d+\s*(?:CICLOS?|CYCLES?|CYCLUS)\b)", u)
+                re.match(r"^(?:BAT(?:ERIA|TERY)?[. :]*(?:\d{2,3}\s+)?)?(?:\d{1,3}\s*%|\d+\s*(?:CICLOS?|CYCLES?|CYCLUS)\b)", u)
                 or (cap_spec != "-" and re.search(r"\b\d{2,3}\s*%|\bAS\s*IS\b|\bATIVAD[OA]|\bGARANTIA\b", u))
             )
             if current_header_model and (re.match(r"^\(", line) or battery_detail):

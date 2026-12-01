@@ -141,6 +141,9 @@ function showGroups(data) {
   const lastReceived = wa.lastReceivedAt ? formatTime(wa.lastReceivedAt) : 'Sem mensagem recebida nesta sessão';
   const lastProcessed = wa.capture?.lastProcessedAt ? formatTime(wa.capture.lastProcessedAt) : 'Nenhuma lista processada nesta sessão';
   $('captureDetail').textContent = `Última mensagem recebida: ${lastReceived} · Última lista processada: ${lastProcessed}${wa.capture?.lastError ? ` · Erro: ${wa.capture.lastError}` : ''}`;
+  const publication = wa.capture?.lastPublication;
+  if (publication) $('captureDetail').textContent += ` · Última publicação: fornecedor ${formatTime(publication.sentAt)}, recebida ${formatTime(publication.receivedAt)}, confirmada ${formatTime(publication.publishedAt)}`;
+  if (wa.capture?.oldestPendingSeconds >= 60) $('captureDetail').textContent += ` · Atenção: lista na fila há ${wa.capture.oldestPendingSeconds}s (${wa.capture.pendingReason || 'processamento em andamento'})`;
   $('updatedAt').textContent = `Atualizado em ${formatTime(data.updatedAt)} · atualiza automaticamente a cada 15 segundos`;
 
   const coverage = data.coverageAudit || {};
