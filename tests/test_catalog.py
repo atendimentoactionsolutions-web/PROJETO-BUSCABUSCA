@@ -196,16 +196,14 @@ class CatalogTests(unittest.TestCase):
         with patch.object(painel, 'BASE_DIR', self.folder.name):
             report = painel.perform_guardian_sweep(log_anomalies=False)
         self.assertTrue(report['changed'])
-        self.assertEqual(report['removed'], 3)       # AirPods R$ 58 + iPhone 12 Pro (<13) + iPhone 17 Pro 512GB invertido
-        self.assertEqual(report['reclassified'], 2)  # iPhone 13 Pro + iPhone 15 Rosa R$ 2450
+        self.assertEqual(report['removed'], 5)       # Ofertas sem condição comprovada também são retidas
+        self.assertEqual(report['reclassified'], 0)
         healed = painel.load_produtos()
         self.assertFalse(any(p['modelo'] == 'AIRPODS PRO 2' for p in healed))
         self.assertFalse(any(p['modelo'] == 'IPHONE 12 PRO' for p in healed))
         self.assertFalse(any(p['modelo'] == 'IPHONE 17 PRO' and p['capacidade'] == '512GB' for p in healed))
-        ip15_rosa = next(p for p in healed if p['modelo'] == 'IPHONE 15' and p['cor'] == 'ROSA')
-        self.assertEqual(ip15_rosa['condicao'], 'Seminovo')
-        ip13_pro = next(p for p in healed if p['modelo'] == 'IPHONE 13 PRO')
-        self.assertEqual(ip13_pro['condicao'], 'Seminovo')
+        self.assertFalse(any(p['modelo'] == 'IPHONE 15' and p['cor'] == 'ROSA' for p in healed))
+        self.assertFalse(any(p['modelo'] == 'IPHONE 13 PRO' for p in healed))
 
         # Releitura (daily_review) NÃO pode reinserir exatamente a mesma oferta removida pela Vistoria 5min (fim do vai-e-volta 34->33)
         with patch.object(painel, 'BASE_DIR', self.folder.name):

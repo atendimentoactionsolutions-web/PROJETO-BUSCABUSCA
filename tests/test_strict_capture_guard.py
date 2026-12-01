@@ -7,6 +7,22 @@ import price_guardian
 
 
 class StrictCaptureGuardTests(unittest.TestCase):
+    def test_whatsapp_price_alone_never_proves_seminovo_condition(self):
+        base = {
+            "modelo": "IPHONE 15", "categoria": "iPhones", "capacidade": "128GB",
+            "cor": "ROSA", "preco": 2450, "fornecedor": "TESTE",
+            "mensagemOrigem": "mensagem-teste", "linhaOriginal": "iPhone 15 128GB Rosa R$ 2450",
+        }
+        for condition in ("Condição não informada", "Seminovo"):
+            ok, _, _ = price_guardian.validate_product(
+                {**base, "condicao": condition}, allow_seminovo=True, log_anomalies=False)
+            self.assertFalse(ok)
+        ok, reason, item = price_guardian.validate_product(
+            {**base, "condicao": "Seminovo", "contextoOriginal": "SEMINOVOS\niPhone 15 128GB Rosa R$ 2450"},
+            allow_seminovo=True, log_anomalies=False)
+        self.assertTrue(ok, reason)
+        self.assertEqual(item["condicao"], "Seminovo")
+
     def test_blocks_non_original_and_first_line_in_guardian(self):
         cases = [
             ("AIRPODS PRO 2", "AirPods Pro 2 1ª linha lacrado R$ 1200", 1200),

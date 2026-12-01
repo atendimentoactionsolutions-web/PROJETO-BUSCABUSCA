@@ -1256,12 +1256,22 @@ def cleanup_old_products_on_start():
         expired = len(valid) != len(atuais_todos)
         snapshot = [dict(p) for p in valid]
         latest = {}
+        rejected_outcomes = []
         for row in valid:
-            ok, _, item = validate_product(dict(row), allow_seminovo=True)
+            ok, reason, item = validate_product(dict(row), allow_seminovo=True)
             if ok:
                 key = offer_key(item)
                 if key not in latest or item.get("hora", "") >= latest[key].get("hora", ""):
                     latest[key] = item
+            elif row.get("mensagemOrigem"):
+                rejected_outcomes.append({
+                    "item": row,
+                    "offerKey": json.dumps(offer_key(row), ensure_ascii=False),
+                    "status": "held",
+                    "reason": reason or "validacao_rejeitada_no_inicio",
+                })
+        if rejected_outcomes:
+            daily_review.record_capture_outcomes(BASE_DIR, rejected_outcomes)
         valid, _ = equalize_catalog_prices(list(latest.values()))
         if expired:
             archive_produtos(atuais_todos)

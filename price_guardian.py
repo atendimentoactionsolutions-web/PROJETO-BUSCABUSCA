@@ -926,9 +926,8 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
     # 2. Classificação de Seminovo vs Novo / Lacrado
     is_cpo = "CPO" in raw_model.upper() or "CPO" in str(product.get("condicao") or "").upper()
     is_seminovo = _is_seminovo_condition(product.get("condicao", ""), product.get("categoria", ""))
-    if (is_seminovo and product.get("is_seminovo") and
+    if (is_seminovo and (product.get("is_seminovo") or product.get("mensagemOrigem")) and
             (product.get("contextoOriginal") or product.get("linhaOriginal")) and
-            not DISCONTINUED_NEW_IPHONE_RE.search(raw_model) and
             not _has_hidden_seminovo_signal(dict(product, condicao=""))):
         return _reject("CONDICAO_SEMINOVO_SEM_EVIDENCIA")
     if is_seminovo and not allow_seminovo:
@@ -945,11 +944,13 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
 
     # 2.8. Modelos descontinuados que não existem mais novos/lacrados (ex: 11, 12, 13, 14 Plus/Pro/Pro Max)
     if not is_cpo and not is_seminovo and DISCONTINUED_NEW_IPHONE_RE.search(raw_model):
-        if allow_seminovo and _is_allowed_seminovo_iphone(raw_model):
+        if allow_seminovo and _is_allowed_seminovo_iphone(raw_model) and _has_hidden_seminovo_signal(dict(product, condicao="")):
             is_seminovo = True
             product["condicao"] = "Seminovo"
-        elif allow_seminovo:
+        elif allow_seminovo and not _is_allowed_seminovo_iphone(raw_model):
             return _reject(f"SEMINOVO_IPHONE_FORA_DA_FAIXA: {raw_model}", "SEMINOVO_FORA_DA_FAIXA")
+        elif allow_seminovo:
+            return _reject(f"CONDICAO_NAO_COMPROVADA: {raw_model}", "CONDICAO_NAO_COMPROVADA")
         else:
             return _reject(f"MODELO_DESCONTINUADO_NOVO: {raw_model}", "SEMINOVO_BLOQUEADO")
 
@@ -987,6 +988,7 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
             and "IPHONE" in raw_model.upper()
             and "DUO" not in raw_model.upper()
             and raw_cond_low in ("", "condição não informada")
+            and _has_hidden_seminovo_signal(dict(product, condicao=""))
             and semi_bound
             and semi_bound[0] <= raw_price <= semi_bound[1]
         ):

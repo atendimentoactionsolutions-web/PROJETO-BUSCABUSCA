@@ -465,15 +465,13 @@ class ReviewTests(unittest.TestCase):
             {'modelo': 'IPHONE 15', 'capacidade': '128GB', 'cor': 'ROSA', 'preco': 2450, 'condicao': 'Condição não informada'},
             allow_seminovo=True, log_anomalies=False,
         )
-        self.assertTrue(ok_15_low)
-        self.assertEqual(item_15_low['condicao'], 'Seminovo')
+        self.assertFalse(ok_15_low)
 
         ok_13, _, item_13 = validate_product(
             {'modelo': 'IPHONE 13 PRO', 'capacidade': '256GB', 'cor': 'GRAFITE', 'preco': 2650, 'condicao': 'Condição não informada'},
             allow_seminovo=True, log_anomalies=False,
         )
-        self.assertTrue(ok_13)
-        self.assertEqual(item_13['condicao'], 'Seminovo')
+        self.assertFalse(ok_13)
 
         ok_12, reason_12, _ = validate_product(
             {'modelo': 'IPHONE 12 PRO', 'capacidade': '256GB', 'cor': 'GRAFITE', 'preco': 1750, 'condicao': 'Condição não informada'},
