@@ -644,7 +644,9 @@ def extract_colors_list(text):
 def strip_warranty_activation_disclaimer(text):
     """Remove frases explicativas de garantia Apple onde 'ativado' não significa aparelho usado."""
     u = (text or "").upper().replace("_", " ")
-    u = re.sub(r"N[ÃA]O\s+(?:A\s+PARTIR\s+DO\s+MOMENTO\s+EM\s+QUE\s+FOI\s+)?ATIVAD[OA]S?", "", u)
+    u = re.sub(r"(?:NUNCA|N[ÃA]O)\s+(?:FOI\s+|FORAM\s+|A\s+PARTIR\s+DO\s+MOMENTO\s+EM\s+QUE\s+FOI\s+)?ATIVAD[OA]S?", "", u)
+    u = re.sub(r"ACESS[ÓO]RIOS\s+APPLE\s+J[ÁA]\s+V[ÊE]M\s+ATIVAD[OA]S?", "ACESSÓRIOS APPLE", u)
+    u = re.sub(r"V[ÊE]M\s+ATIVAD[OA]S?\s+PELO\s+SISTEMA(?:\s+DA\s+APPLE)?", "", u)
     u = re.sub(r"AP[ÓO]S\s+A\s+ATIVA[ÇC][ÃA]O(?:\s+DO\s+APARELHO)?", "", u)
     u = re.sub(r"CONTAR\s+(?:DO|A\s+PARTIR\s+DO)\s+MOMENTO\s+EM\s+QUE\s+SAI\s+DA\s+F[ÁA]BRICA", "", u)
     return u
@@ -1376,7 +1378,11 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 re.match(r"^(?:BAT(?:ERIA|TERY)?[. :]*(?:\d{2,3}\s+)?)?(?:\d{1,3}\s*%|\d+\s*(?:CICLOS?|CYCLES?|CYCLUS)\b)", u)
                 or (cap_spec != "-" and re.search(r"\b\d{2,3}\s*%|\bAS\s*IS\b|\bATIVAD[OA]|\bGARANTIA\b", u))
             )
-            if current_header_model and (re.match(r"^\(", line) or battery_detail):
+            item_level_note = bool(
+                re.search(r"\b(?:SEM\s+CAIXA|S/\s*CAIXA|CAIXA\s+RASGADA|CAIXA\s+ABERTA|NOVO\s*/\s*SEM\s+CAIXA)\b", u)
+                and not re.search(r"\b(?:LISTA|TABELA|LINHA|SEMINOVOS|ATIVADOS|DESLACRADOS|LACRADOS|APARELHOS|IPHONES?)\b", u)
+            )
+            if current_header_model and (re.match(r"^\(", line) or battery_detail or item_level_note):
                 if cap_spec != "-" and current_header_capacity == "-":
                     current_header_capacity = cap_spec
                 header_condition = explicit_condition
@@ -1396,12 +1402,20 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 section_seminovo = explicit_condition not in ("Novo / Lacrado", "Novo — lacre não informado", "CPO")
             continue
 
-        if re.match(r"^(?:LINHA\s+IPHONE\s+\d+|MACBOOKS?\s+IPADS?.*|IMAC|IPAD|AIRPODS(?:\s+MAX)?|APPLE\s+WATCH|WATCHES|MACBOOK)\s*$", u):
-            if "IPHONE" in u:
-                current_header_model = normalize_model_name(u)
+        section_heading = re.sub(r"^[\s\-_—–•|*#.:/]+|[\s\-_—–•|*#.:/]+$", "", strip_warranty_activation_disclaimer(u)).strip()
+        if re.match(
+            r"^(?:LINHA\s+IPHONE\s+\d+|"
+            r"(?:(?:LISTA|TABELA|LINHA|CATEGORIA)\s+(?:DE\s+)?)?"
+            r"(?:MACBOOKS?(?:\s+IPADS?.*)?|MAC\s*MINI|MAC\s*STUDIO|IMAC|IPADS?|AIRPODS(?:\s+MAX)?|"
+            r"APPLE\s+WATCH(?:ES)?(?:\s*&\s*[A-Z]+)?|WATCHES|REL[ÓO]GIOS(?:\s*/\s*ACESS[ÓO]RIOS)?|"
+            r"ACESS[ÓO]RIOS(?:\s+APPLE)?))\s*$",
+            section_heading,
+        ):
+            if "IPHONE" in section_heading:
+                current_header_model = normalize_model_name(section_heading)
             else:
                 current_header_model = ""
-                if section_condition == "CPO":
+                if section_condition == "CPO" or (section_seminovo and has_explicit_novo):
                     section_condition = "Novo / Lacrado" if has_explicit_novo else "Condição não informada"
                     section_seminovo = False
             current_header_capacity = "-"
@@ -1410,6 +1424,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             header_placeholder_idx = None
             header_placeholder_indices = []
             pending_placeholder_lines = []
+            header_condition = None
+            evidence_lines = []
             continue
 
         price = line_price_probe

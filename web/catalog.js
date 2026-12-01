@@ -34,19 +34,19 @@ export function categoryOf(product) {
   const model = normalize(product.modelo).replace(/(\d)(cpo)\b/g, '$1 $2');
   const category = normalize(product.categoria);
   const cond = normalize(product.condicao);
-  if (isSeminovoProduct(product)) return 'seminovos';
   if (/\bcpo\b/.test(`${model} ${cond}`)) return 'cpo';
   if (/\b(?:smart|magic) keyboard\b/.test(model)) return 'accessories';
-  if (/\b(earpods|teclado|keyboard|magic\s*mouse|magic\s*trackpad|trackpad|pencil|airtag|fonte|carregador|cabo|magsafe|adapter|adaptador)\b/.test(model) || category.includes('acessorio')) return 'accessories';
+  if (/\b(earpods|teclado|keyboard|magic\s*mouse|magic\s*trackpad|trackpad|pencil|airtag|apple\s*tv|fonte|carregador|cabo|magsafe|adapter|adaptador)\b/.test(model) || category.includes('acessorio')) return 'accessories';
   if (/\bimac\b/.test(model)) return 'imac';
-  if (category.includes('iphone') || model.includes('iphone')) {
-    if (/\biphone\s+(?:[78]|x[rs]?|se(?:\s*[23])?|11|12|13|14\s+(?:plus|pro))\b/.test(model)) return 'seminovos';
-    return 'iphone';
-  }
   if (category.includes('mac') || /macbook|mac mini|mac studio/.test(model)) return 'mac';
   if (category.includes('ipad') || model.includes('ipad')) return 'ipad';
   if (category.includes('watch') || model.includes('watch')) return 'watch';
   if (category.includes('airpods') || model.includes('airpods')) return 'airpods';
+  if (isSeminovoProduct(product)) return 'seminovos';
+  if (category.includes('iphone') || model.includes('iphone')) {
+    if (/\biphone\s+(?:[78]|x[rs]?|se(?:\s*[23])?|11|12|13|14\s+(?:plus|pro))\b/.test(model)) return 'seminovos';
+    return 'iphone';
+  }
   return 'accessories';
 }
 export function getDfuDelta(product, category = null) {
@@ -1012,7 +1012,8 @@ export function groupProducts(products) {
     if ((category === 'mac' || category === 'imac') && (!/\bram\b/i.test(capacity) || !hasStorage)) continue;
     if (category === 'mac' && /\bmacbook\b/.test(model) && !/\b(13|14|15|16)"/.test(model)) continue;
     if ((category === 'iphone' || category === 'ipad' || ((category === 'cpo' || category === 'seminovos') && /\b(iphone|ipad)\b/.test(model) && !/\b(?:keyboard|teclado|pencil|capa|folio)\b/.test(model))) && !hasStorage) continue;
-    if (category === 'seminovos' && /\biphone\b/.test(model)) {
+    if (category === 'seminovos') {
+      if (!/\biphone\b/.test(model)) continue;
       if (/\b(?:duo|dou|fold)\b/.test(model)) continue;
       const gm = model.match(/\biphone\s*(\d{1,2})(?:e)?\b/);
       const gen = gm ? parseInt(gm[1], 10) : 0;

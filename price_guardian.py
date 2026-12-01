@@ -1282,15 +1282,17 @@ def compute_dfu_delta(product):
 
 
 def classify_vitrine_category(product):
-    """Mapeia produto Apple para a categoria oficial da vitrine (IPH, SEMI, MCB, IMAC, IPAD, RLG, PODS, ACSS, CPO)."""
+    """Mapeia produto Apple para a categoria oficial da vitrine (IPH, SEMI, MCB, IMAC, IPAD, RLG, PODS, ACSS, CPO).
+
+    Seminovos (`SEMI`) é exclusivo para iPhones Seminovos; acessórios, AirPods, Watch, iPad,
+    MacBook/Mac e iMac permanecem sempre na sua própria categoria sem mistura.
+    """
     model = str(product.get("modelo") or "").upper()
     cond = str(product.get("condicao") or "")
     cat = str(product.get("categoria") or "").upper()
-    if product.get("is_seminovo") or _is_seminovo_condition(cond, cat):
-        return "SEMI"
     if "CPO" in model or "CPO" in cond.upper():
         return "CPO"
-    if "EARPODS" in model or any(k in model for k in ("TECLADO", "KEYBOARD", "MAGIC MOUSE", "APPLE MOUSE", "TRACKPAD", "PENCIL", "AIRTAG", "FONTE", "CARREGADOR", "CABO", "MAGSAFE", "ADAPTADOR", "FOLIO", "CAPA")) or "ACESS" in cat:
+    if "EARPODS" in model or any(k in model for k in ("TECLADO", "KEYBOARD", "MAGIC MOUSE", "APPLE MOUSE", "TRACKPAD", "PENCIL", "AIRTAG", "APPLE TV", "FONTE", "CARREGADOR", "CABO", "MAGSAFE", "ADAPTADOR", "FOLIO", "CAPA")) or "ACESS" in cat:
         return "ACSS"
     if "AIRPODS" in model or "AIRPODS" in cat:
         return "PODS"
@@ -1302,6 +1304,8 @@ def classify_vitrine_category(product):
         return "IPAD"
     if "WATCH" in model or "WATCH" in cat:
         return "RLG"
+    if product.get("is_seminovo") or _is_seminovo_condition(cond, cat):
+        return "SEMI"
     if "IPHONE" in model or "IPHONE" in cat:
         if DISCONTINUED_NEW_IPHONE_RE.search(model):
             return "SEMI"

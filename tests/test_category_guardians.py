@@ -54,6 +54,44 @@ class CategoryGuardiansTest(unittest.TestCase):
             self.assertEqual(state["robots"]["cat_ipad"]["modelsLearned"]["IPAD MINI A20 PRO WI-FI | 128GB"]["minPrice"], 5600.0)
             self.assertEqual(reports["cat_seminovos"]["learning"]["trainingDay"], 1)
 
+    def test_non_iphone_items_never_mix_into_seminovos_and_parser_resets_sections(self):
+        import time
+        import parser_listas as pl
+
+        # 1. Classificação estrita de categoria (nenhum acessório/AirPods/Watch/iPad/Mac cai em cat_seminovos)
+        for prod, expected_bucket in [
+            ({"modelo": "APPLE PENCIL USB-C", "categoria": "Acessórios Apple", "condicao": "Ativado", "preco": 500}, "cat_airpods_acessorios"),
+            ({"modelo": "MAGIC MOUSE 2", "categoria": "Acessórios Apple", "condicao": "Seminovo", "preco": 600}, "cat_airpods_acessorios"),
+            ({"modelo": "AIRPODS 4 ANC", "categoria": "AirPods", "condicao": "Ativado", "preco": 900}, "cat_airpods_acessorios"),
+            ({"modelo": "APPLE WATCH S12 42MM GPS", "categoria": "Apple Watch", "condicao": "Seminovo", "preco": 2650}, "cat_watch"),
+            ({"modelo": 'IPAD AIR M4 13" WI-FI', "categoria": "iPad", "condicao": "Deslacrado", "preco": 5900}, "cat_ipad"),
+            ({"modelo": 'MACBOOK AIR M5 13"', "categoria": "MacBook & iMac", "condicao": "Ativado", "preco": 7950}, "cat_mac"),
+            ({"modelo": "IPHONE 15", "categoria": "iPhones", "condicao": "Seminovo", "preco": 2650}, "cat_seminovos"),
+        ]:
+            self.assertEqual(cg.classify_robot_bucket(prod), expected_bucket, prod)
+
+        # 2. Parser não vaza "NUNCA FOI ATIVADO" nem "MacBook Semi Novo" para Watch/Acessórios seguintes
+        noon_ts = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
+        msg = (
+            "📱 Tabela de iPhone Lacrado\n"
+            "💻 Lista de MacBook Semi Novo\n"
+            "MacBook Air M1 13\" 8/256GB Space Gray R$ 3.850\n"
+            "⌚️ Lista de Apple Watch\n"
+            "Apple Watch S12 42mm GPS Preto R$ 2.650\n"
+            "🖱️ Tabela de Acessorios\n"
+            "Apple Pencil USB-C R$ 550\n"
+            "Magic Mouse 2 Branco R$ 600\n"
+            "Acessórios APPLE JÁ VEM ATIVADOS\n"
+            "Apple Pencil Pro R$ 850\n"
+        )
+        rows = pl.parse_supplier_message(msg, "Fornecedor Teste", "5511999990000", msg_timestamp=noon_ts, include_non_new=True)
+        by_mod = {r["modelo"]: r for r in rows}
+        self.assertEqual(by_mod['MACBOOK AIR M1 13"']["condicao"], "Seminovo")
+        self.assertEqual(by_mod["APPLE WATCH S12 42MM GPS"]["condicao"], "Novo / Lacrado")
+        self.assertEqual(by_mod["APPLE PENCIL USB-C"]["condicao"], "Novo / Lacrado")
+        self.assertEqual(by_mod["MAGIC MOUSE 2"]["condicao"], "Novo / Lacrado")
+        self.assertEqual(by_mod["APPLE PENCIL PRO"]["condicao"], "Novo / Lacrado")
+
 
 if __name__ == "__main__":
     unittest.main()

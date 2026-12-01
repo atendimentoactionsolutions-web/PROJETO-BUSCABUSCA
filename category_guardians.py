@@ -86,17 +86,13 @@ def _median(values):
 
 
 def classify_robot_bucket(product):
-    """Mapeia uma oferta para exatamente um dos 6 robôs especialistas de categoria."""
+    """Mapeia uma oferta para exatamente um dos 6 robôs especialistas de categoria.
+
+    Seminovos (`cat_seminovos`) recebe exclusivamente iPhones Seminovos; acessórios,
+    AirPods, Apple Watch, iPad e Mac/iMac permanecem sempre no seu próprio robô.
+    """
     if not isinstance(product, dict):
         return "cat_airpods_acessorios"
-    model = str(product.get("modelo") or "").upper()
-    cond = str(product.get("condicao") or "").upper()
-    cat = str(product.get("categoria") or "").upper()
-
-    if "CPO" in model or "CPO" in cond:
-        return "cat_airpods_acessorios"
-    if product.get("is_seminovo") or _is_seminovo_condition(cond, cat):
-        return "cat_seminovos"
 
     vit = classify_vitrine_category(product)
     if vit == "SEMI":
@@ -123,7 +119,7 @@ def _audit_single_offer(robot_key, item):
     if not cor or cor in ("-", "COR NÃO INFORMADA", "COR NAO INFORMADA"):
         return False, "SEM_COR", None
 
-    allow_semi = robot_key == "cat_seminovos"
+    allow_semi = robot_key != "cat_iphone_novos"
     valid, reason, cleaned = validate_product(dict(item), allow_seminovo=allow_semi, log_anomalies=False)
     if not valid or not cleaned:
         return False, reason or "VALIDACAO_REJEITADA", None
@@ -132,14 +128,18 @@ def _audit_single_offer(robot_key, item):
     c_cap = str(cleaned.get("capacidade") or "").upper()
 
     if robot_key == "cat_iphone_novos":
+        if "IPHONE" not in c_model:
+            return False, "NAO_IPHONE_EM_NOVOS", None
         if DISCONTINUED_NEW_IPHONE_RE.search(c_model):
             return False, "IPHONE_DESCONTINUADO_EM_NOVOS", None
         if not _STORAGE_RE.search(c_cap):
             return False, "IPHONE_NOVO_SEM_GB", None
     elif robot_key == "cat_seminovos":
-        if "IPHONE" in c_model and not _is_allowed_seminovo_iphone(c_model):
+        if "IPHONE" not in c_model:
+            return False, "NAO_IPHONE_EM_SEMINOVOS", None
+        if not _is_allowed_seminovo_iphone(c_model):
             return False, "SEMINOVO_FORA_DA_FAIXA_13_17", None
-        if "IPHONE" in c_model and not _STORAGE_RE.search(c_cap):
+        if not _STORAGE_RE.search(c_cap):
             return False, "SEMINOVO_SEM_GB", None
     elif robot_key == "cat_mac":
         if not (_RAM_SSD_RE.search(c_cap) or (_STORAGE_RE.search(c_cap) and "/" in c_cap)):
