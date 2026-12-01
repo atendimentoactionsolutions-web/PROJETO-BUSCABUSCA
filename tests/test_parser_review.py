@@ -652,3 +652,37 @@ class ReviewTests(unittest.TestCase):
                 ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
                 self.assertTrue(ok, reason)
                 self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, raw.splitlines()))
+
+    def test_maher_cell_shorthand_battery_and_trailing_dollar(self):
+        from collections import defaultdict
+        import daily_review
+        from price_guardian import validate_product
+
+        maher = (
+            " IPHONE SWAP\n"
+            "📞13 128 🇨🇳🔋100%\n"
+            "❄️Rosa        💸1880,00$\n"
+            "📞13 128 Dubai 🇦🇪🔋85 /100%\n"
+            "❄️Branco      💸1699,00$\n"
+            "📞13 pro 128 🇨🇳 🔋100% 🔥🔥🔥\n"
+            "❄️Azul             💸2349,00$"
+        )
+        dt = parser.time.struct_time((2026, 12, 1, 9, 20, 0, 1, 335, 0))
+        with patch.object(parser.time, "localtime", return_value=dt):
+            rows = parser.parse_supplier_message(maher, "MAHER CELL 7851", "96181947851", include_non_new=True)
+        self.assertEqual(
+            [(r["modelo"], r["capacidade"], r["cor"], r["preco"], r["condicao"]) for r in rows],
+            [
+                ("IPHONE 13", "128GB", "ROSA", 1880.0, "Seminovo"),
+                ("IPHONE 13", "128GB", "BRANCO", 1699.0, "Seminovo"),
+                ("IPHONE 13 PRO", "128GB", "AZUL", 2349.0, "Seminovo"),
+            ],
+        )
+        lines = [parser.clean_line(l) for l in maher.splitlines()]
+        pos = defaultdict(list)
+        for idx, l in enumerate(lines):
+            pos[l].append(idx)
+        for row in rows:
+            ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+            self.assertTrue(ok, reason)
+            self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, maher.splitlines()))

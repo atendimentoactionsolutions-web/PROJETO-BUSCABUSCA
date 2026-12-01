@@ -475,13 +475,13 @@ def extract_price_from_line(line, has_emoji_color=False):
         if 100 <= val <= 45000:
             return val
 
-    m_end = re.search(r"(?:[\-\:\=\(]|(?:\s))(\d{3,5}(?:,\d{2})?)\)?\s*$", scrubbed)
+    m_end = re.search(r"(?:[\-\:\=\(]|(?:\s))(\d{3,5}(?:,\d{2})?)\)?\s*\$?\s*$", scrubbed)
     if m_end:
         val = parse_num_br(m_end.group(1))
         if val not in (64, 128, 256, 512, 1024, 2023, 2024, 2025, 2026, 2027) and 120 <= val <= 45000:
             return val
 
-    m_bare = re.fullmatch(r"\s*(\d{3,5}(?:,\d{2})?)\s*", scrubbed)
+    m_bare = re.fullmatch(r"\s*(\d{3,5}(?:,\d{2})?)\s*\$?\s*", scrubbed)
     if m_bare:
         val = parse_num_br(m_bare.group(1))
         floor = 150 if has_emoji_color else 400
@@ -754,11 +754,12 @@ def is_shorthand_iphone_line(line):
     for alias in sorted(COLOR_ALIASES.keys(), key=len, reverse=True):
         u = re.sub(r"\b" + re.escape(alias) + r"\b", " ", u)
     u = re.sub(
-        r"\b(?:(?:LL|HN|AH|CH|ZA|ZP|JA|BR|BZ|BE|VC|QL|ZD|LZ|KH|TH|TA|AE|AA)(?:/A)?|E-SIM|ESIM|ANATEL|VIRTUAL|F[IÍ]SICO|FISICO|NANO[\s-]*SIM|DUAL[\s-]*SIM|COM\s+CHIP|SEM\s+CHIP|1\s*CHIP(?:\s*\+\s*1)?|CHIP|LACRAD[OA]S?|NOV[OA]S?|ATIVAD[OA]S?|SEMINOV[OA]S?|HSO|[AÁ]S\s*IS|ASIS|CPO|202[0-9]|BAT(?:ERIA)?|GARANTIA|\d{2,3}\s*[%+])\b",
+        r"\b(?:(?:LL|HN|AH|CH|ZA|ZP|JA|BR|BZ|BE|VC|QL|ZD|LZ|KH|TH|TA|AE|AA)(?:/A)?|E-SIM|ESIM|ANATEL|VIRTUAL|F[IÍ]SICO|FISICO|NANO[\s-]*SIM|DUAL[\s-]*SIM|COM\s+CHIP|SEM\s+CHIP|1\s*CHIP(?:\s*\+\s*1)?|CHIP|LACRAD[OA]S?|NOV[OA]S?|ATIVAD[OA]S?|SEMINOV[OA]S?|HSO|[AÁ]S\s*IS|ASIS|CPO|DUBAI|AMERICANO|CHINA|PRA\s+CIMA|A\s+CIMA|ACIMA|202[0-9]|BAT(?:ERIA)?|GARANTIA)\b",
         " ",
         u,
     )
-    u = re.sub(r"\b\d{2,3}\s*\+", " ", u)
+    u = re.sub(r"(?:\b\d{2,3}\s*/\s*%?\s*\d{2,3}\s*%?|\b\d{2,3}\s*[%+]|%\s*\d{2,3}\b)", " ", u)
+    u = re.sub(r"\b(?:8[0-9]|9[0-9]|100)\s*$", " ", u)
     u = re.sub(r"\s+", " ", u).strip(" -/+")
     if re.match(
         r"^(?:IPHONE\s+|IP\s+|IPH\s+)?(?:1[1-8]E?|SE(?:\s*[23])?|X[RS]?|[78]|DUO|DOU|FOLD)\s*(?:(?:AIR|MINI|PLUS|PRO\s*MAX|PRO|PM|DUO|DOU|FOLD))?\s*(?:(?:64|128|256|512|1024)\s*(?:GB|G)?|[124]\s*TB?)?$",
