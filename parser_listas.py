@@ -333,7 +333,8 @@ def _is_clear_ocr_text(text):
     u = strip_tradein_disclaimers(raw).upper()
     has_apple = any(k in u for k in ("IPHONE", "MACBOOK", "IPAD", "WATCH", "AIRPODS", "AIRTAG", "PENCIL", "IMAC", "MAC MINI", "MAGIC"))
     has_price = bool(re.search(r"(?:R\$|\$)\s*\d{2,5}|\b[1-9]\d{2,4}(?:[.,]\d{2})?\b", u))
-    if not (has_apple and has_price):
+    from android_catalog import BRAND
+    if not ((has_apple or BRAND.search(u)) and has_price):
         return False
     has_semi = any(k in u for k in SEMINOVO_KEYWORDS)
     has_new = any(k in u for k in NOVO_LACRADO_KEYWORDS)
@@ -361,7 +362,7 @@ def analyze_product_image(image_base64):
                 "TRAVA DE SEGURANÇA CANÔNICA E ANTI-CONFUSÃO (OBRIGATÓRIO):\n"
                 "1. Identifique a condição exata na primeira linha: escreva exatamente 'LACRADOS' se forem produtos novos lacrados originais Apple, "
                 "'CPO' se forem Apple CPO, 'DESLACRADO' se for caixa aberta/open box/sem lacre, ou 'SEMINOVO' se for usado/vitrine/as-is/bateria.\n"
-                "2. Ignore e DESCARTE totalmente: Android, Xiaomi, Realme, Garmin, videogames, capas, películas ('pelle'), "
+                "2. Ignore e DESCARTE totalmente: Garmin, videogames, capas, películas ('pelle'), "
                 "qualquer item 1ª linha / réplica / paralelo / similar / OEM / genérico / Foxconn / original china, e itens ativados/seminovos/open box.\n"
                 "3. REGRA NA DÚVIDA DESCARTE: se a imagem estiver borrada, cortada, confusa, ambígua, misturar novo com seminovo sem separação clara, "
                 "não deixar claro se o produto é Apple 100% original, ou se modelo/cor/armazenamento/preço não estiverem 100% legíveis, "
@@ -1674,4 +1675,9 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
 
     # Texto gerado por IA não pode virar evidência do fornecedor. Ofertas que
     # o parser não consegue vincular ao original ficam fora do catálogo.
+    from android_catalog import offers as android_offers
+    for item in android_offers(clean_entries):
+        item.update(fornecedor=supplier_name, telefone=supplier_phone, origem=group_name or supplier_name,
+                    data=date_str, hora=time_str)
+        parsed_products.append(item)
     return parsed_products

@@ -220,3 +220,19 @@ export function showcaseCard(group, { fees = null, emptyHint = '', selection = n
   }
   return article;
 }
+
+export function renderAndroidBrands(groups, category) {
+  const filter = document.getElementById('androidFilter');
+  filter.hidden = category !== 'android';
+  if (filter.hidden) return;
+  const select = document.getElementById('androidBrand');
+  const previous = select.value;
+  const brands = [...new Set(groups.filter(g => g.category === 'android').map(g => g.model.split(' ')[0]))].sort();
+  select.replaceChildren(new Option('Todas as marcas', ''), ...brands.map(b => new Option(b, b)));
+  if (brands.includes(previous)) select.value = previous;
+}
+
+export function matchesAndroidBrand(group) {
+  const brand = document.getElementById('androidBrand').value;
+  return group.category !== 'android' || !brand || group.model.split(' ')[0] === brand;
+}

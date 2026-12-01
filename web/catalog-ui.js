@@ -1,3 +1,4 @@
+import { renderAndroidBrands, matchesAndroidBrand } from './showcase-ui.js';
 import { CATEGORIES, visibleCategoryTabs, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
 import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
 import { showcaseCard, selectBox, revealActiveTab } from './showcase-ui.js';
@@ -36,6 +37,7 @@ function icon(paths = eyePaths) {
 function renderCategories() {
   const counts = new Map(CATEGORIES.map(([id]) => [id, 0]));
   for (const g of catalog) counts.set(g.category, (counts.get(g.category) || 0) + 1);
+  renderAndroidBrands(catalog, selectedCategory);
   $('categories').replaceChildren(...visibleCategoryTabs(counts, selectedCategory).map(([id,label]) => {
     const button = element('button','category-tab'+(id === selectedCategory ? ' active' : ''));
     button.type='button'; button.setAttribute('aria-pressed',String(id === selectedCategory));
@@ -90,10 +92,11 @@ function card(group) {
   }
   return article;
 }
+$('androidBrand').addEventListener('change', () => { limit = PAGE_SIZE; renderCatalog(); });
 function renderCatalog(error = false) {
   const source = viewMode === 'showcase' ? showcaseSource() : catalog;
   const visible = sortCatalogForDisplay(
-    source.filter(group => group.category === selectedCategory)
+    source.filter(group => group.category === selectedCategory && matchesAndroidBrand(group))
   );
   const shown = visible.slice(0, limit);
   $('loadMore').hidden=visible.length<=limit;
@@ -416,7 +419,7 @@ function openMargins() {
   $('storeSlugInput').value = settings.slug || '';
   $('storePublicInput').checked = Boolean(settings.publicEnabled);
   $('defaultRule').replaceChildren(marginEditors.default);
-  $('categoryRules').replaceChildren(...CATEGORY_IDS.map(id => {
+  $('categoryRules').replaceChildren(...CATEGORY_IDS.filter(id => id !== 'android').map(id => {
     const row = element('div', 'rule-row rule-row-category');
     const input = ruleInput(rules.categories[id], { allowEmpty: true, label: CATEGORY_LABELS[id] });
     marginEditors.categories.set(id, input);

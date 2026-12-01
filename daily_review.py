@@ -326,6 +326,14 @@ def evidence_block(row, positions, lines, raw_lines=None):
 
 
 def _evidence_color_matches(row, matched, lines, raw_lines=None):
+    if row.get("categoria") == "Androids":
+        # O parser Android já associou todas as cores ao mesmo preço. Reconfere
+        # o bloco localizado no original, inclusive linhas com várias cores.
+        from android_catalog import offers
+        evidence = [row.get("androidMarcaOriginal") or "", row["contextoOriginal"].splitlines()[0]]
+        evidence.extend(lines[i] for i in matched)
+        fields = ("modelo", "capacidade", "cor", "preco", "condicao")
+        return any(all(item[k] == row[k] for k in fields) for item in offers(evidence))
     expected = str(row.get("cor") or "-").strip()
     if not expected or expected == "-":
         return True

@@ -901,7 +901,8 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
     except (ValueError, TypeError):
         return False, "PRECO_NAO_NUMERICO", None
 
-    if raw_model:
+    android = product.get("categoria") == "Androids"
+    if raw_model and not android:
         try:
             from parser_listas import canonicalize_apple_model
         except ImportError:
@@ -921,7 +922,15 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
         return False, "MODELO_INVALIDO", None
 
     # 1. Checar termos proibidos e itens não-originais (1ª linha, réplica, paralelo, similar, OEM, Foxconn)
-    for pat in FORBIDDEN_PATTERNS:
+    if android:
+        from android_catalog import offers as android_offers
+        context = str(product.get("contextoOriginal") or "").splitlines()
+        evidence = [product.get("androidMarcaOriginal") or ""] + context
+        fields = ("modelo", "capacidade", "preco", "condicao", "cor")
+        if product.get("is_seminovo") or not any(all(row[k] == product.get(k) for k in fields)
+                                                  for row in android_offers(evidence)):
+            return _reject("ANDROID_SEM_EVIDENCIA_DE_OFERTA_NOVA")
+    for pat in (FORBIDDEN_PATTERNS[1:] if android else FORBIDDEN_PATTERNS):
         if pat.search(raw_model):
             return _reject(f"MODELO_PROIBIDO: {raw_model}")
     orig_blob = unicodedata.normalize(
@@ -951,7 +960,7 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
         product["condicao"] = "Seminovo"
 
     # 2.5. Trava estrita de completude (não aceitar itens faltando cor, GB, RAM, mm ou modelo exato)
-    complete_ok, complete_reason = _check_completeness(product, raw_model)
+    complete_ok, complete_reason = (True, "OK") if android else _check_completeness(product, raw_model)
     if not complete_ok:
         return _reject(complete_reason)
 
@@ -1290,6 +1299,8 @@ def classify_vitrine_category(product):
         return "SEMI"
     if "CPO" in model or "CPO" in cond.upper():
         return "CPO"
+    if cat == "ANDROIDS":
+        return "ANDROID"
     if "EARPODS" in model or any(k in model for k in ("TECLADO", "KEYBOARD", "MAGIC MOUSE", "APPLE MOUSE", "TRACKPAD", "PENCIL", "AIRTAG", "FONTE", "CARREGADOR", "CABO", "MAGSAFE", "ADAPTADOR", "FOLIO", "CAPA")) or "ACESS" in cat:
         return "ACSS"
     if "AIRPODS" in model or "AIRPODS" in cat:

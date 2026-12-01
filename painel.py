@@ -1760,7 +1760,7 @@ def build_api_v1_feed(query_params=None):
         "date": get_today_str(),
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "dfuActive": True,
-        "appleOnly": True,
+        "appleOnly": all(item["vitrineCategory"] != "ANDROID" for item in offers),
         "whatsappStatus": wa.get("status", "CONNECTING"),
         "totalOffers": len(offers),
         "totalSuppliers": len(suppliers_set),

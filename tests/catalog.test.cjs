@@ -506,7 +506,7 @@ test('iPhone Duo DFU markup is 200 instead of 100', async () => {
 
 test('category tabs keep CPO at the end after Acessórios', async () => {
   const { CATEGORIES, CATEGORY_TABS } = await import('../web/catalog.js');
-  const expected = ['iphone', 'seminovos', 'mac', 'imac', 'ipad', 'watch', 'airpods', 'accessories', 'cpo'];
+  const expected = ['iphone', 'seminovos', 'mac', 'imac', 'ipad', 'watch', 'airpods', 'accessories', 'cpo', 'android'];
   assert.deepEqual(CATEGORY_TABS.map(([id]) => id), expected);
   assert.deepEqual(CATEGORIES.map(([id]) => id), expected);
 });
@@ -517,4 +517,15 @@ test('Apple TV retains storage variants in its own accessory family', async () =
   })));
   assert.deepEqual(groups.map(g => g.capacity).sort(), ['128 GB', '64 GB']);
   assert.ok(groups.every(g => modelFamilyLabel(g) === 'Apple TV'));
+});
+test('Androids appear after CPO and add a single R$500 retail margin', async () => {
+  const {groupProducts, visibleCategoryTabs} = await import('../web/catalog.js');
+  const {showcaseGroups} = await import('../web/store-pricing.js');
+  assert.deepEqual(visibleCategoryTabs(new Map([['cpo', 1]]), 'cpo').map(([id])=>id), ['cpo','android']);
+  const offer = {...base, modelo:'REDMI 15C', categoria:'Androids',capacidade:'8/256GB',cor:'-',preco:1080};
+  const groups = groupProducts([offer,{...offer,condicao:'Seminovo',preco:850}]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].variants[0].minimum, 1080);
+  const [retail] = showcaseGroups(groups,{default:{type:'fixed',value:700}});
+  assert.equal(retail.variants[0].minimum,1580);
 });

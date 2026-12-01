@@ -1,16 +1,16 @@
 export const CATEGORIES = [
   ['iphone', 'iPhones Novos'], ['seminovos', 'iPhones Seminovos'], ['mac', 'Mac'], ['imac', 'iMac'], ['ipad', 'iPad'], ['watch', 'Apple Watch'],
-  ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['cpo', 'CPO'],
+  ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['cpo', 'CPO'], ['android', 'Androids'],
 ];
 // Abas de categoria: nomes curtos e ordem combinada (iPhone → Seminovos → Mac/iMac → iPad → Watch → AirPods → Acessórios → CPO).
 export const CATEGORY_TABS = [
   ['iphone', 'iPhone'], ['seminovos', 'Seminovos'], ['mac', 'Mac'], ['imac', 'iMac'], ['ipad', 'iPad'],
-  ['watch', 'Apple Watch'], ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['cpo', 'CPO'],
+  ['watch', 'Apple Watch'], ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['cpo', 'CPO'], ['android', 'Androids'],
 ];
 // Mostra só categorias com produtos (a selecionada sempre aparece; sem catálogo ainda, mostra todas).
 export function visibleCategoryTabs(counts, selected) {
   const any = [...counts.values()].some(n => n > 0);
-  return CATEGORY_TABS.filter(([id]) => !any || counts.get(id) > 0 || id === selected);
+  return CATEGORY_TABS.filter(([id]) => id === 'android' || !any || counts.get(id) > 0 || id === selected);
 }
 export const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export const money = value => Number(value).toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumFractionDigits:Number.isInteger(Number(value)) ? 0 : 2});
@@ -34,6 +34,7 @@ export function categoryOf(product) {
   const model = normalize(product.modelo).replace(/(\d)(cpo)\b/g, '$1 $2');
   const category = normalize(product.categoria);
   const cond = normalize(product.condicao);
+  if (category === 'androids') return 'android';
   if (isSeminovoProduct(product)) return 'seminovos';
   if (/\bcpo\b/.test(`${model} ${cond}`)) return 'cpo';
   if (/\b(?:smart|magic) keyboard\b/.test(model)) return 'accessories';
@@ -396,6 +397,7 @@ function identityOf(offer) {
     .replace(/\b(\d*)gera\s+o\b/g, (_, d) => (d ? `${d} geracao` : 'geracao'))
     .replace(/\bs\s+rie\b/g, 'serie');
   let capacity = normalize(offer.capacidade).replace(/\s+/g, '').replace(/(\d+)t\b/g, '$1tb');
+  if (normalize(offer.categoria) === 'androids') capacity = capacity.replace(/^(\d+)\/(\d+gb)$/, '$1gb ram · $2');
   model = model.replace(/\b(\d+)\s*t\b/g, '$1tb');
   const embedded = model.match(/\b(\d+)\s*(gb|tb)\b/);
   if ((!capacity || capacity === '-') && embedded) capacity = embedded[1] + embedded[2];
@@ -998,13 +1000,14 @@ export function groupProducts(products) {
     const category = categoryOf(offer);
     const {model, capacity, condition} = identityOf(offer);
     if (!model) continue;
+    if (category === 'android' && (isSeminovoProduct(offer) || !/^novo(?: \/ lacrado| — lacre não informado)$/i.test(offer.condicao || ''))) continue;
     if (/\b(?:tablet\b|pelle|capinha|oura\s*ring|capinha\s+mause|kit\s+gamer|logitech|multilaser|redragon|hori|ledx\d*|airfryer|hopestar|primeira\s*linha|1a?\s*linha)\b/.test(`${model} ${normalize(offer.modelo)}`)) continue;
     const appleTV = /^apple tv (?:hd|4k)\b/.test(model);
     if (!appleTV && (category === 'accessories' || category === 'airpods') && /\d\s*(gb|tb)\b/i.test(capacity)) continue;
     if (category === 'airpods' && Number(offer.preco) < 400) continue;
     if (/\bearpods\b/.test(model) && Number(offer.preco) < 75) continue;
     const ck = colorKey(offer.cor, model, offer.linhaOriginal);
-    if (ck === 'cor nao informada') continue;
+    if (category !== 'android' && ck === 'cor nao informada') continue;
     const hasStorage = /\b\d+(?:\.\d+)?\s*(?:gb|tb)\b/i.test(capacity);
     if ((category === 'mac' || category === 'imac') && (!/\bram\b/i.test(capacity) || !hasStorage)) continue;
     if (category === 'mac' && /\bmacbook\b/.test(model) && !/\b(13|14|15|16)"/.test(model)) continue;
@@ -1030,7 +1033,7 @@ export function groupProducts(products) {
     const colors = new Map();
     for (const offer of group.offers) {
       const key = colorKey(offer.cor, identityOf(offer).model, offer.linhaOriginal);
-      if (key === 'cor nao informada') continue;
+      if (group.category !== 'android' && key === 'cor nao informada') continue;
       if (!colors.has(key)) colors.set(key,{key,color:(/\bS11\b/i.test(group.model) ? ({'rose gold':'Ouro rosa','silver':'Prateado','jet black':'Preto brilhante','space gray':'Cinza-espacial','slate':'Ardósia'}[key] || colorLabel(key)) : colorLabel(key)),offers:[],minimum:Infinity,note:''});
       const variant=colors.get(key);
       variant.offers.push(offer);
