@@ -568,9 +568,6 @@ def audit_and_heal_color(product, u_model=None, allow_learn=False):
     model = (u_model or str(product.get("modelo") or "")).upper().strip()
     raw_color = str(product.get("cor") or "").strip()
 
-    if product.get("categoria") == "Androids":
-        return True, "OK", raw_color or "-"
-
     # Preserva marcadores explícitos de confirmação (Watch SE 3 azul / Smart Keyboard space gray)
     if (raw_color == "Cor da caixa a confirmar" and re.search(r"\bWATCH SE\s*3\b", model)) or (
         raw_color == "Cor a confirmar" and model.startswith("SMART KEYBOARD")

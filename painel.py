@@ -1284,11 +1284,6 @@ def cleanup_old_products_on_start():
 
 catalog_monitor = {"checked": None, "issues": {}, "examples": [], "offers": 0}
 capture_monitor = {"checked": None, "status": "AGUARDANDO", "issues": [], "examples": []}
-android_capture_monitor = {"checked": None, "status": "AGUARDANDO", "active": 0, "models": 0, "captured": 0, "held": 0, "superseded": 0, "issues": []}
-android_guardian_monitor = {"checked": None, "status": "AGUARDANDO", "analyzed": 0, "valid": 0, "removed": 0, "issues": []}
-_android_capture_seen = set()
-_android_capture_seen_lock = threading.Lock()
-_android_capture_seen_day = ""
 ROBOT_INTERVALS = {
     "colors": "5 min",
     "price": "5 min",
@@ -1296,8 +1291,6 @@ ROBOT_INTERVALS = {
     "capture": "5 min",
     "daily": "5 min",
     "coverage": "5 min",
-    "android_capture": "5 min",
-    "android_guardian": "5 min",
 }
 ROBOT_INTERVAL_SECONDS = {
     "colors": 300,
@@ -1306,8 +1299,6 @@ ROBOT_INTERVAL_SECONDS = {
     "capture": 300,
     "daily": 300,
     "coverage": 300,
-    "android_capture": 300,
-    "android_guardian": 300,
 }
 _robot_health_lock = threading.Lock()
 _robot_health = {}
@@ -1359,8 +1350,6 @@ def robot_dashboard_state():
         "capture": ("Monitor de inclusão de ofertas", capture_monitor, None, None),
         "daily": ("Revisão e releitura de listas", {}, None, None),
         "coverage": ("Auditor de comunidades e cobertura", last_coverage_audit, "monitoredTotal", None),
-        "android_capture": ("Captura exclusiva de Android", android_capture_monitor, "active", "models"),
-        "android_guardian": ("Vistoria exclusiva de Android", android_guardian_monitor, "analyzed", "valid"),
     }
     result = {}
     for key, (label, report, analyzed_key, valid_key) in definitions.items():
@@ -1402,21 +1391,6 @@ def robot_dashboard_state():
                         f"{PENDING_REASON_LABELS.get(reason, reason.replace('_', ' '))}: {count}"
                         for reason, count in reasons[:6]
                     ) + ")"
-        elif key == "android_capture":
-            detail = (
-                f"{report.get('active', 0)} modelos ativos"
-                f" · {report.get('captured', 0)} capturados"
-                f" · {report.get('held', 0)} retidos"
-                f" · {report.get('superseded', 0)} substituídos"
-                f" · {len(report.get('issues', []))} pendências"
-            )
-        elif key == "android_guardian":
-            detail = (
-                f"{report.get('analyzed', 0)} analisados"
-                f" · {report.get('valid', 0)} válidos"
-                f" · {report.get('removed', 0)} removidos"
-                f" · {len(report.get('issues', []))} pendências"
-            )
         elif analyzed_key:
             detail = f"{report.get(analyzed_key, 0)} verificados"
             if valid_key:
@@ -1583,168 +1557,6 @@ def capture_monitor_worker():
             record_robot_health("capture", error=exc)
             print(f"[MONITOR DE CAPTURA] Erro na conferência: {type(exc).__name__}: {exc}", flush=True)
         time.sleep(ROBOT_INTERVAL_SECONDS["capture"])
-
-
-def audit_android_capture():
-    global _android_capture_seen_day
-    today_key = time.strftime("%Y-%m-%d")
-    captured = []
-    processed_keys = []
-    held = 0
-    superseded = 0
-    missing = 0
-    issues = []
-    android_messages = 0
-    with _android_capture_seen_lock:
-        if _android_capture_seen_day != today_key:
-            _android_capture_seen.clear()
-            _android_capture_seen_day = today_key
-    from android_catalog import BRAND, offers as android_offers
-    from parser_listas import clean_line
-    with closing(daily_review.database(BASE_DIR)) as db:
-        rows = db.execute(
-            "SELECT chave,dados FROM mensagens WHERE dia=?",
-            (today_key,),
-        ).fetchall()
-        latest = daily_review.latest_message_keys(db, today_key)
-        for message_key, raw in rows:
-            msg = json.loads(raw)
-            text = str(msg.get("text") or "").strip()
-            if not text or not BRAND.search(text):
-                continue
-            origin = daily_review.message_origin(msg)
-            if origin and latest.get(origin) != message_key:
-                continue
-            with _android_capture_seen_lock:
-                if message_key in _android_capture_seen:
-                    continue
-            lines = [clean_line(line) for line in text.splitlines()]
-            items = list(android_offers(lines) or [])
-            android_messages += bool(items)
-            if not items:
-                with _android_capture_seen_lock:
-                    _android_capture_seen.add(message_key)
-                continue
-            timestamp = msg.get("timestamp")
-            if not isinstance(timestamp, (int, float)):
-                issues.append("Horário de origem inválido")
-                continue
-            for item in items:
-                item.update(
-                    fornecedor=str(msg.get("supplierName") or ""),
-                    telefone=str(msg.get("supplierPhone") or ""),
-                    origem=str(msg.get("groupName") or msg.get("pushName") or msg.get("supplierName") or ""),
-                    data=time.strftime("%d/%m/%Y", time.localtime(timestamp)),
-                    hora=time.strftime("%H:%M:%S", time.localtime(timestamp)),
-                )
-            daily_review.attach_message_source(items, msg)
-            captured.extend(items)
-            processed_keys.append(message_key)
-    if captured:
-        upsert_parsed_products(captured)
-        outcomes = {}
-        with closing(daily_review.database(BASE_DIR)) as db:
-            for item in captured:
-                origin = item.get("mensagemOrigem")
-                key = json.dumps(offer_key(item), ensure_ascii=False)
-                if not origin or (origin, key) in outcomes:
-                    continue
-                row = db.execute(
-                    "SELECT status,motivo FROM resultados_captura WHERE dia=? AND origem=? AND oferta=?",
-                    (today_key, origin, key),
-                ).fetchone()
-                outcomes[(origin, key)] = row or ("missing", "resultado_de_captura_ausente")
-        for status, reason in outcomes.values():
-            if status == "held":
-                held += 1
-                issues.append(reason or "oferta_retida")
-            elif status == "superseded":
-                superseded += 1
-            elif status == "missing":
-                missing += 1
-                issues.append(reason or "oferta_ausente")
-    saved = sum(1 for status, _ in outcomes.values() if status == "present") if captured else 0
-    if missing:
-        issues.append(f"{missing} ofertas não aparecem no catálogo")
-    with _android_capture_seen_lock:
-        _android_capture_seen.update(processed_keys)
-    active = [row for row in load_produtos(only_today=False) if row.get("categoria") == "Androids"]
-    models = len({str(row.get("modelo") or "").strip().upper() for row in active})
-    return {
-        "checked": time.strftime("%d/%m/%Y %H:%M:%S"),
-        "status": "ALERTA" if issues else ("REVISAR" if android_messages and not captured else "OK"),
-        "active": len(active),
-        "models": models,
-        "captured": saved if captured else 0,
-        "held": held,
-        "superseded": superseded,
-        "issues": list(dict.fromkeys(issues)),
-    }
-
-
-def audit_android_guardian():
-    android = [row for row in load_produtos(only_today=False) if row.get("categoria") == "Androids"]
-    valid = []
-    removed = 0
-    issues = []
-    for row in android:
-        ok, reason, item = validate_product(dict(row), allow_seminovo=False, log_anomalies=False)
-        if ok:
-            valid.append(item)
-        else:
-            removed += 1
-            issues.append(reason)
-    if removed:
-        other = [row for row in load_produtos(only_today=False) if row.get("categoria") != "Androids"]
-        save_produtos(other + valid)
-    return {
-        "checked": time.strftime("%d/%m/%Y %H:%M:%S"),
-        "status": "ALERTA" if removed or issues else "OK",
-        "analyzed": len(android),
-        "valid": len(valid),
-        "removed": removed,
-        "issues": list(dict.fromkeys(issues)),
-    }
-
-
-def android_capture_worker():
-    time.sleep(20)
-    while True:
-        record_robot_start("android_capture")
-        try:
-            report = audit_android_capture()
-            android_capture_monitor.clear()
-            android_capture_monitor.update(report)
-            record_robot_health("android_capture", report=report)
-            atomic_json_write(os.path.join(BASE_DIR, "monitor_android_captura.json"), report)
-            add_panel_log(
-                f"[ROBÔ ANDROID CAPTURA] {report['captured']} capturados · "
-                f"{report['active']} ativos · {report['held']} retidos."
-            )
-        except Exception as exc:
-            record_robot_health("android_capture", error=exc)
-            print(f"[ROBÔ ANDROID CAPTURA] Erro: {type(exc).__name__}: {exc}", flush=True)
-        time.sleep(ROBOT_INTERVAL_SECONDS["android_capture"])
-
-
-def android_guardian_worker():
-    time.sleep(25)
-    while True:
-        record_robot_start("android_guardian")
-        try:
-            report = audit_android_guardian()
-            android_guardian_monitor.clear()
-            android_guardian_monitor.update(report)
-            record_robot_health("android_guardian", report=report)
-            atomic_json_write(os.path.join(BASE_DIR, "monitor_android_vistoria.json"), report)
-            add_panel_log(
-                f"[VISTORIA ANDROID] {report['analyzed']} analisados · "
-                f"{report['valid']} válidos · {report['removed']} removidos."
-            )
-        except Exception as exc:
-            record_robot_health("android_guardian", error=exc)
-            print(f"[VISTORIA ANDROID] Erro: {type(exc).__name__}: {exc}", flush=True)
-        time.sleep(ROBOT_INTERVAL_SECONDS["android_guardian"])
 
 
 def audit_catalog(rows):
@@ -1948,7 +1760,7 @@ def build_api_v1_feed(query_params=None):
         "date": get_today_str(),
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "dfuActive": True,
-        "appleOnly": all(item["vitrineCategory"] != "ANDROID" for item in offers),
+        "appleOnly": True,
         "whatsappStatus": wa.get("status", "CONNECTING"),
         "totalOffers": len(offers),
         "totalSuppliers": len(suppliers_set),
@@ -2284,8 +2096,6 @@ def main():
     cleanup_old_products_on_start()
     threading.Thread(target=catalog_monitor_worker, daemon=True).start()
     threading.Thread(target=capture_monitor_worker, daemon=True).start()
-    threading.Thread(target=android_capture_worker, daemon=True).start()
-    threading.Thread(target=android_guardian_worker, daemon=True).start()
     threading.Thread(target=guardian_sweep_worker, daemon=True).start()
     threading.Thread(target=color_guardian_worker, daemon=True).start()
     threading.Thread(target=coverage_guardian_worker, daemon=True).start()

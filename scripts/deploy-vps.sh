@@ -74,7 +74,7 @@ systemctl stop disparador-pxt
 mv "$app/node_modules" "$backup/node_modules"
 mv "$release/node_modules" "$app/node_modules"
 mkdir -p "$app/web" "$app/tests" "$app/scripts"
-for file in painel.py android_catalog.py daily_review.py color_guardian.py coverage_guardian.py access_control.py whatsapp_bridge.js capture_queue.js invite_queue.js invite_policy.js parser_listas.py price_guardian.py apple_reference.py apple_reference_seed.json package.json package-lock.json README.md .gitignore INICIAR_DISPARADOR.bat; do
+for file in painel.py daily_review.py color_guardian.py coverage_guardian.py access_control.py whatsapp_bridge.js capture_queue.js invite_queue.js invite_policy.js parser_listas.py price_guardian.py apple_reference.py apple_reference_seed.json package.json package-lock.json README.md .gitignore INICIAR_DISPARADOR.bat; do
   cp "$release/$file" "$app/$file"
 done
 cp "$release/web/"*.html "$release/web/"*.css "$release/web/"*.js "$app/web/"
@@ -84,7 +84,7 @@ cp "$release/scripts/review_catalog.py" "$app/scripts/review_catalog.py"
 cp "$release/scripts/audit_display.mjs" "$app/scripts/"
 cp "$release/scripts/patch-baileys.cjs" "$app/scripts/patch-baileys.cjs"
 cp "$release/scripts/showcase.mjs" "$app/scripts/showcase.mjs"
-for file in audit_prods.cjs clean_groups.cjs purge_unwanted.cjs price_guardian.cjs disparador.py delivery_tracking.js; do
+for file in android_catalog.py audit_prods.cjs clean_groups.cjs purge_unwanted.cjs price_guardian.cjs disparador.py delivery_tracking.js; do
   rm -f "$app/$file"
 done
 rm -f "$app/tests/test_campaign.py" "$app/tests/delivery_tracking.test.cjs"

@@ -1,4 +1,3 @@
-import { renderAndroidBrands, matchesAndroidBrand } from './showcase-ui.js';
 import { CATEGORY_TABS, sortCatalogForDisplay, catalogSections } from './catalog.js';
 import { element, showcaseCard, revealActiveTab } from './showcase-ui.js';
 
@@ -13,7 +12,6 @@ function renderCategories() {
   for (const g of groups) counts.set(g.category, (counts.get(g.category) || 0) + 1);
   const available = CATEGORY_TABS.filter(([id]) => counts.get(id));
   if (!selected || !counts.get(selected)) selected = available[0]?.[0] || 'iphone';
-  renderAndroidBrands(groups, selected);
   $('categories').replaceChildren(...available.map(([id, label]) => {
     const button = element('button', 'category-tab' + (id === selected ? ' active' : ''));
     button.type = 'button';
@@ -24,9 +22,8 @@ function renderCategories() {
   }));
 }
 
-$('androidBrand').addEventListener('change', () => { limit = PAGE_SIZE; renderCatalog(); });
 function renderCatalog(error = false) {
-  const visible = sortCatalogForDisplay(groups.filter(g => g.category === selected && matchesAndroidBrand(g)));
+  const visible = sortCatalogForDisplay(groups.filter(g => g.category === selected));
   const shown = visible.slice(0, limit);
   $('loadMore').hidden = visible.length <= limit;
   if (!visible.length) {

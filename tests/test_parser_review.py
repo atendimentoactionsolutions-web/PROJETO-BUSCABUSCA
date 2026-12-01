@@ -8,6 +8,14 @@ class ReviewTests(unittest.TestCase):
         with patch.object(parser.time, 'localtime', return_value=parser.time.struct_time((2026,11,13,12,0,0,4,317,0))):
             return parser.parse_supplier_message(text, 'Fornecedor', '5511000000000', **kw)
 
+    def test_android_phone_offers_are_not_captured(self):
+        for text in (
+                "SAMSUNG GALAXY S25 ULTRA 256GB PRETO R$ 5.000",
+                "Redmi Note 14 256GB Azul R$ 1.500",
+                "Motorola Edge 60 256GB Azul R$ 2.500"):
+            with self.subTest(text=text):
+                self.assertEqual(self.parse(text, include_non_new=True), [])
+
     def test_supplier_amounts_preserve_cents_and_review_payment_options(self):
         from price_guardian import review_quoted_price
         for text, amount, review in [

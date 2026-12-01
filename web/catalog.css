@@ -1050,20 +1050,3 @@ input, select, textarea { color: inherit; }
 @media (max-width: 380px) {
   .sim-trade-fields { grid-template-columns: minmax(0, 1fr); }
 }
-
-#androidFilter:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: .65rem;
-  margin: .75rem 0;
-}
-#androidBrand {
-  font: inherit;
-  font-size: 16px;
-  min-height: 42px;
-  padding: .4rem .75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  color: var(--ink);
-  background: var(--surface);
-}

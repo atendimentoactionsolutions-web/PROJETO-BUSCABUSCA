@@ -127,7 +127,6 @@ export function bestInstallment(price, fees) {
 // 1) exceção do modelo; 2) seminovo; 3) regras por nome, na ordem cadastrada; 4) categoria; 5) geral.
 export function ruleFor(group, rules) {
   const r = rules || {};
-  if (group?.category === 'android') return { type: 'fixed', value: 500, source: 'category' };
   const byModel = r.models?.[modelRuleKey(group?.model)];
   if (byModel) return { ...byModel, source: 'model' };
   if (group?.category === 'seminovos' && r.categories?.seminovos) return { ...r.categories.seminovos, source: 'category' };

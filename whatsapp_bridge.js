@@ -891,9 +891,9 @@ async function forwardMessageToProductParser(msg, { isEdited = false, editTimest
       !isNeverArchiveGroup(remoteJid, groupSubject) &&
       !isInviteBlocked('', remoteJid);
 
-    const looksLikePrivateProductList =
+    const looksLikePrivateAppleList =
       !isGroup &&
-      (/(?:iphone|ipad|macbook|imac|mac\s*(?:mini|studio|pro|air|neo)|apple\s*watch|watch\s*(?:ultra|s\d+|se)|airpods|apple\s*pencil|magic\s*(?:mouse|keyboard|trackpad)|airtag|samsung|galaxy|redmi|poco|realme|xiaomi|motorola|infinix|hotwav|honor|tecno)/i.test(text || '') || hasImg);
+      (/(?:iphone|ipad|macbook|imac|mac\s*(?:mini|studio|pro|air|neo)|apple\s*watch|watch\s*(?:ultra|s\d+|se)|airpods|apple\s*pencil|magic\s*(?:mouse|keyboard|trackpad)|airtag)/i.test(text || '') || hasImg);
 
     // Processar mensagens dos 204 fornecedores (inclusive no privado), canais (@newsletter) ou comunidades/grupos monitorados
     const isSupplier =
@@ -901,7 +901,7 @@ async function forwardMessageToProductParser(msg, { isEdited = false, editTimest
       isKnownSupplierJid(participantJid) ||
       isMonitoredSupplierGroup ||
       isNewsletter ||
-      looksLikePrivateProductList;
+      looksLikePrivateAppleList;
     if (!isSupplier) {
       return false;
     }
