@@ -21,6 +21,7 @@ export class CaptureQueue {
     Object.assign(this, { directory, deliver, log, now });
     this.items = new Map();
     this.busy = false;
+    this.active = new Map();
     this.stopped = false;
     this.timer = null;
     this.unreadable = 0;
@@ -79,7 +80,7 @@ export class CaptureQueue {
   }
 
   wake(delay = 0) {
-    if (this.stopped || this.busy) return;
+    if (this.stopped || this.active.size === 2) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;
@@ -92,13 +93,20 @@ export class CaptureQueue {
   }
 
   async run() {
-    if (this.busy || this.stopped) return;
+    if (this.stopped || this.active.size === 2) return;
+    const isMedia = entry => !!(entry.payload?.mediaMessage || entry.payload?.hasImage || entry.payload?.imageBase64);
+    const sourceKey = entry => [entry.payload?.remoteJid, entry.payload?.participantJid, entry.payload?.messageId].join('|');
+    const ready = [...this.items.values()].filter(entry => entry.status === 'PENDING' && entry.nextAttempt <= this.now()
+      && !this.active.has(entry.id) && ![...this.active.values()].some(active => active.source === sourceKey(entry)));
+    const item = ready.find(entry => !isMedia(entry) && ![...this.active.values()].some(active => active.media === false))
+      || ready.find(entry => isMedia(entry) && ![...this.active.values()].some(active => active.media === true));
+    if (!item) return;
+    this.active.set(item.id, { media: isMedia(item), source: sourceKey(item) });
     this.busy = true;
+    // A second lane can start immediately when a photo is already being processed.
+    this.wake();
     try {
       this.prune();
-      const ready = [...this.items.values()].filter(entry => entry.status === 'PENDING' && entry.nextAttempt <= this.now());
-      const item = ready.find(entry => !entry.payload?.mediaMessage && !entry.payload?.hasImage && !entry.payload?.imageBase64) || ready[0];
-      if (!item) return;
       let error;
       try { await this.deliver(item.payload); }
       catch (failure) { error = failure; }
@@ -115,9 +123,14 @@ export class CaptureQueue {
       }
       this.save(next);
     } finally {
-      this.busy = false;
-      const pending = [...this.items.values()].filter(item => item.status === 'PENDING');
-      if (pending.length) this.wake(Math.max(50, pending.reduce((delay, item) => Math.min(delay, item.nextAttempt - this.now()), 60000)));
+      this.active.delete(item.id);
+      this.busy = this.active.size > 0;
+      const active = [...this.active.values()];
+      const pending = [...this.items.values()].filter(entry => entry.status === 'PENDING'
+        && !this.active.has(entry.id)
+        && !active.some(worker => worker.source === sourceKey(entry))
+        && !active.some(worker => worker.media === isMedia(entry)));
+      if (pending.length) this.wake(Math.max(50, pending.reduce((delay, entry) => Math.min(delay, entry.nextAttempt - this.now()), 60000)));
     }
   }
 

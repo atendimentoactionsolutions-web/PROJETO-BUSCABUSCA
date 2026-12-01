@@ -157,3 +157,50 @@ test('text-only lists are prioritized ahead of slower image/OCR messages', async
   await f.queue.run();
   assert.deepEqual(order, ['TXT1', 'IMG1', 'IMG2']);
 });
+
+test('text is published while an unrelated image is still in OCR, without overtaking its edit', async t => {
+  let finishImage;
+  const imageGate = new Promise(resolve => { finishImage = resolve; });
+  const started = [];
+  const f = await fixture(t, async item => {
+    started.push(item.messageId + (item.editKey || ''));
+    if (item.messageId === 'IMG') await imageGate;
+  });
+  f.queue.enqueue({ ...payload('IMG'), mediaMessage: '{}' });
+  const imageRun = f.queue.run();
+  await Promise.resolve();
+  f.queue.enqueue({ ...payload('IMG'), editKey: 'edit1' });
+  f.queue.enqueue(payload('TEXT'));
+  await f.queue.run();
+  assert.deepEqual(started, ['IMG', 'TEXT']);
+  assert.equal(f.queue.status().pending, 2);
+  finishImage();
+  await imageRun;
+  await f.queue.run();
+  assert.deepEqual(started, ['IMG', 'TEXT', 'IMGedit1']);
+  assert.equal(f.queue.status().pending, 0);
+});
+
+test('automatic wake starts text delivery during an active media delivery', async t => {
+  const { CaptureQueue } = await import('../capture_queue.js');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'buscabusca-capture-live-'));
+  let releaseMedia;
+  const mediaGate = new Promise(resolve => { releaseMedia = resolve; });
+  let mediaStarted;
+  const startedGate = new Promise(resolve => { mediaStarted = resolve; });
+  let textDelivered;
+  const textGate = new Promise(resolve => { textDelivered = resolve; });
+  const queue = new CaptureQueue({ directory, deliver: async item => {
+    if (item.messageId === 'IMG') { mediaStarted(); await mediaGate; }
+    if (item.messageId === 'TEXT') textDelivered();
+  }});
+  t.after(() => { releaseMedia(); queue.stop(); fs.rmSync(directory, { recursive: true, force: true }); });
+  queue.enqueue({ ...payload('IMG'), mediaMessage: '{}' });
+  await startedGate;
+  queue.enqueue(payload('TEXT'));
+  await Promise.race([textGate, new Promise((_, reject) => setTimeout(() => reject(new Error('texto aguardou OCR')), 500))]);
+  assert.equal(queue.status().pending, 1);
+  releaseMedia();
+  for (let i = 0; i < 20 && queue.status().pending; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(queue.status().pending, 0);
+});
