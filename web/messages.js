@@ -140,7 +140,7 @@ export function cardMessage(group) {
 
 // rows: saída de exportRows (categoria, modelo, capacidade, cor, preço, card opcional)
 export function priceListMessage(rows, { cost = false, withCard = false } = {}) {
-  const sectionOrder = category => category === 'seminovos' ? -1 : (CATEGORY_ORDER[category] ?? 99);
+  const sectionOrder = category => CATEGORY_ORDER[category] ?? 99;
   const sorted = [...rows].sort((a, b) => sectionOrder(a.category) - sectionOrder(b.category));
   const out = [];
   let category = null, product = null;

@@ -45,13 +45,44 @@ test('card and price lists use the agreed format; cost list has no commercial fo
   assert.equal(cardMessage(mac),'MACBOOK AIR M5 13" 16GB 512GB\n\nPrata • R$\u00a09.200,00\n\nProduto novo lacrado com 1 ano de garantia Apple.\nEmitimos nota fiscal.\n\nValores válidos para pagamento à vista.\nConsulte opções de parcelamento no cartão.');
   const usedCard=cardMessage({model:'iPhone 15',capacity:'128 GB',category:'seminovos',variants:[{color:'Azul',minimum:3150}]});
   assert.ok(!usedCard.includes('lacrado') && usedCard.endsWith('Consulte opções de parcelamento no cartão.'));
-  const rows=[{category:'iphone',model:'iPhone 17',capacity:'256 GB',color:'Preto',price:5950},{category:'seminovos',model:'iPhone 15',capacity:'128 GB',color:'Azul',price:3150}];
+  const rows=[{category:'seminovos',model:'iPhone 15',capacity:'128 GB',color:'Azul',price:3150},{category:'iphone',model:'iPhone 17',capacity:'256 GB',color:'Preto',price:5950}];
   const list=priceListMessage(rows);
-  assert.ok(list.startsWith('-----------------\nIPHONES SEMINOVOS\n-----------------\n\nIPHONE 15 128GB\n\nAzul • R$'));
+  assert.ok(list.startsWith('-----------------\nIPHONES NOVOS\n-----------------\n\nIPHONE 17 256GB\n\nPreto • R$'));
   assert.match(list,/-----------------\nIPHONES SEMINOVOS\n-----------------/);
-  assert.ok(list.indexOf('3 meses de garantia da loja.') < list.indexOf('IPHONES NOVOS'));
+  assert.ok(list.indexOf('IPHONES NOVOS') < list.indexOf('IPHONES SEMINOVOS'));
+  assert.ok(list.indexOf('1 ano de garantia Apple.') < list.indexOf('IPHONES SEMINOVOS'));
   assert.equal(list.split('Emitimos nota fiscal.').length - 1, 2);
-  assert.ok(list.endsWith('1 ano de garantia Apple.\nEmitimos nota fiscal.\nParcelamos em até 18x. Consulte as taxas da maquininha.'));
+  assert.ok(list.endsWith('3 meses de garantia da loja.\nEmitimos nota fiscal.\nParcelamos em até 18x. Consulte as taxas da maquininha.'));
   const cost=priceListMessage(rows,{cost:true});
   assert.ok(!/garantia|nota fiscal|à vista/i.test(cost));
+});
+
+test('priceListMessage exports all 9 categories in exact catalog order from iPhones Novos through CPO',async()=>{
+  const {priceListMessage}=await import('../web/messages.js');
+  const shuffled=[
+    {category:'cpo',model:'iPhone 14',capacity:'128 GB',color:'Preto',price:3200},
+    {category:'accessories',model:'Apple Pencil Pro',capacity:'',color:'Branco',price:750},
+    {category:'seminovos',model:'iPhone 15',capacity:'128 GB',color:'Azul',price:2600},
+    {category:'airpods',model:'AirPods Pro 3',capacity:'',color:'Branco',price:1400},
+    {category:'watch',model:'Apple Watch Ultra 4 GPS + Cellular',capacity:'49MM',color:'Preto',price:5200},
+    {category:'ipad',model:'iPad Mini A20 Pro 8.5" Wi-Fi',capacity:'128 GB',color:'Estelar',price:5600},
+    {category:'imac',model:'iMac M4 24"',capacity:'16GB RAM · 256GB',color:'Prata',price:9500},
+    {category:'mac',model:'MacBook Air M5 13"',capacity:'16GB RAM · 512GB',color:'Prata',price:7850},
+    {category:'iphone',model:'iPhone 18 Pro Max',capacity:'256 GB',color:'Glacier',price:8600},
+  ];
+  const list=priceListMessage(shuffled);
+  const sections=[...list.matchAll(/-----------------\n(.+)\n-----------------/g)].map(m=>m[1]);
+  assert.deepEqual(sections,[
+    'IPHONES NOVOS',
+    'IPHONES SEMINOVOS',
+    'MACBOOK',
+    'IMAC',
+    'IPAD',
+    'APPLE WATCH',
+    'AIRPODS',
+    'ACESSÓRIOS',
+    'CPO',
+  ]);
+  assert.ok(list.includes('IPHONE 18 PRO MAX 256GB'));
+  assert.ok(list.includes('IPHONE 14 128GB'));
 });

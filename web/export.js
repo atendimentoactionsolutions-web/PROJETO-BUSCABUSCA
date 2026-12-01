@@ -16,15 +16,20 @@ export function initialExportScope(requestedScope, currentCategory) {
 // groups: grupos já com o preço desejado em variant.minimum (custo ou loja física).
 // scope: {type:'all'} | {type:'category', category} | {type:'selected', ids:Set}
 export function exportRows(groups, scope, { cardOf = null } = {}) {
-  const sorted = [...(groups || [])].sort((a, b) => (CATEGORY_ORDER[a.category] ?? 99) - (CATEGORY_ORDER[b.category] ?? 99));
   const byCategory = new Map();
-  for (const g of sorted) {
+  for (const g of (groups || [])) {
+    if (!g || !g.category) continue;
     if (!byCategory.has(g.category)) byCategory.set(g.category, []);
     byCategory.get(g.category).push(g);
   }
+  const orderedCategories = [
+    ...CATEGORIES.map(([id]) => id).filter(id => byCategory.has(id)),
+    ...[...byCategory.keys()].filter(id => CATEGORY_ORDER[id] === undefined),
+  ];
   const rows = [];
-  for (const [category, list] of byCategory) {
+  for (const category of orderedCategories) {
     if (scope?.type === 'category' && category !== scope.category) continue;
+    const list = byCategory.get(category) || [];
     for (const group of sortCatalogForDisplay(list)) {
       for (const variant of group.variants || []) {
         if (scope?.type === 'selected' && !scope.ids?.has(variantId(group, variant))) continue;

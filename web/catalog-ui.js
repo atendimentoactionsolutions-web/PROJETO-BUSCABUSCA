@@ -575,15 +575,26 @@ function exportState() {
   });
   return { rows, priceMode };
 }
+function buildExportText() {
+  const { rows, priceMode } = exportState();
+  const withCard = priceMode === 'showcase' && $('exportCard').checked;
+  return {
+    rows,
+    categoriesCount: new Set(rows.map(r => r.category)).size,
+    text: priceListMessage(rows, { cost: priceMode === 'cost', withCard }),
+  };
+}
 function refreshExportPreview() {
   const hasFees = Boolean(bestInstallment(1000, storeSettings?.fees));
   const priceMode = document.querySelector('input[name=exportPrice]:checked')?.value;
   $('exportCardRow').hidden = !(priceMode === 'showcase' && hasFees);
   const n = picks.ids.size;
   $('exportSelectedCount').textContent = n ? `(${n})` : '(nenhum — use “Selecionar produtos”)';
-  const { rows } = exportState();
-  $('exportPreview').value = priceListMessage(rows, { cost: priceMode === 'cost', withCard: priceMode === 'showcase' && $('exportCard').checked });
-  $('exportStatus').textContent = `${rows.length} ${rows.length === 1 ? 'valor' : 'valores'}`;
+  const { rows, categoriesCount, text } = buildExportText();
+  $('exportPreview').value = text;
+  $('exportPreview').scrollTop = 0;
+  const valuesLabel = `${rows.length} ${rows.length === 1 ? 'valor' : 'valores'}`;
+  $('exportStatus').textContent = categoriesCount > 1 ? `${categoriesCount} categorias · ${valuesLabel}` : valuesLabel;
 }
 function openExport(defaultScope) {
   const counts = new Map();
@@ -599,16 +610,27 @@ function openExport(defaultScope) {
 if ($('btnExport')) {
   $('btnExport').addEventListener('click', () => openExport());
   for (const input of document.querySelectorAll('#exportDialog input, #exportCategory')) input.addEventListener('change', refreshExportPreview);
-  $('exportCategory').addEventListener('focus', () => { document.querySelector('input[name=exportScope][value=category]').checked = true; });
+  $('exportCategory').addEventListener('focus', () => { document.querySelector('input[name=exportScope][value=category]').checked = true; refreshExportPreview(); });
   $('exportCategory').addEventListener('change', () => { document.querySelector('input[name=exportScope][value=category]').checked = true; refreshExportPreview(); });
   $('exportPick').addEventListener('click', () => { $('exportDialog').close(); setSelecting(true); });
   $('selectionDone').addEventListener('click', () => setSelecting(false));
   $('selectionClear').addEventListener('click', () => { picks.ids.clear(); updateSelectionBar(); renderCatalog(); });
   $('selectionExport').addEventListener('click', () => openExport('selected'));
   $('exportCopy').addEventListener('click', async () => {
-    const text = $('exportPreview').value;
-    try { await navigator.clipboard.writeText(text); $('exportStatus').textContent = 'Texto copiado.'; }
-    catch (_) { $('exportPreview').select(); $('exportStatus').textContent = 'Selecionei o texto: use Copiar do seu aparelho.'; }
+    const { rows, categoriesCount, text } = buildExportText();
+    $('exportPreview').value = text;
+    try {
+      await navigator.clipboard.writeText(text);
+      const summary = categoriesCount > 1 ? `${categoriesCount} categorias · ${rows.length} valores` : `${rows.length} ${rows.length === 1 ? 'valor' : 'valores'}`;
+      $('exportStatus').textContent = `Texto copiado (${summary}).`;
+    } catch (_) {
+      const box = $('exportPreview');
+      box.focus();
+      box.select();
+      box.setSelectionRange(0, text.length);
+      const copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+      $('exportStatus').textContent = copied ? 'Texto copiado.' : 'Selecionei o texto completo: use Copiar do seu aparelho.';
+    }
   });
 }
 
