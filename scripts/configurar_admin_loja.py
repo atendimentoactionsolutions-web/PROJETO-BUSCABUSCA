@@ -53,7 +53,7 @@ ADMIN_RULES = {
         'macbook pro m4 max 16"': fixed(2500),
         "iphone duo": fixed(2300),
     },
-    "seminovoReference": "trimmed",
+    "seminovoReference": "min",
 }
 
 # Taxa base 2,69% + adicional por parcela = taxa total da operação (não é juros mensal).

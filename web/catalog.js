@@ -18,14 +18,14 @@ export function isSeminovoProduct(product) {
   if (!product || typeof product !== 'object') return false;
   if (product.is_seminovo) return true;
   const rawCond = String(product.condicao || '').trim().toLowerCase();
-  if (['seminovo', 'usado', 'vitrine', 'recondicionado', 'ativado', 'deslacrado', 'open box', 'swap', 'asis', 'as is'].includes(rawCond)) return true;
+  if (['seminovo', 'usado', 'vitrine', 'recondicionado', 'ativado', 'deslacrado', 'open box', 'swap', 'asis', 'as is', 'hso'].includes(rawCond)) return true;
   const model = normalize(product.modelo);
   const category = normalize(product.categoria);
   const cond = normalize(product.condicao);
   const orig = normalize(product.linhaOriginal);
   const obs = normalize(product.observacoes);
   const flags = `${model} ${cond} ${category} ${orig} ${obs}`;
-  if (/\b(?:semi[\s-]*nov[oa]s?|vitrine|swap|usad[oa]s?|grade\s*[a-d]\+?|as\s*is|asis|ativad[oa]s?|deslacrad[oa]s?|open\s*box|recondicionad[oa]s?|remanufaturad[oa]s?|segunda\s*m[aã]o|bateria|ciclos?|impecavel|marcas?|riscos?)\b/i.test(flags)) return true;
+  if (/\b(?:semi[\s-]*nov[oa]s?|vitrine|swap|usad[oa]s?|grade\s*[a-d]\+?|as\s*is|asis|hso|ativad[oa]s?|deslacrad[oa]s?|open\s*box|recondicionad[oa]s?|remanufaturad[oa]s?|segunda\s*m[aã]o|bateria|ciclos?|impecavel|marcas?|riscos?)\b/i.test(flags)) return true;
   if (/%/.test(`${model} ${orig} ${obs}`)) return true;
   return false;
 }
@@ -53,7 +53,7 @@ export function getDfuDelta(product, category = null) {
   if (!product || typeof product !== 'object') return 0;
   if (isSeminovoProduct(product)) return 0;
   const rawCond = normalize(product.condicao);
-  if (['seminovo', 'usado', 'vitrine', 'recondicionado', 'ativado', 'deslacrado', 'open box', 'swap', 'cpo'].includes(rawCond)) return 0;
+  if (['seminovo', 'usado', 'vitrine', 'recondicionado', 'ativado', 'deslacrado', 'open box', 'swap', 'asis', 'as is', 'hso', 'cpo'].includes(rawCond)) return 0;
   if (/\bcpo\b/.test(rawCond) || /\bcpo\b/.test(normalize(product.modelo))) return 0;
 
   const cat = category || categoryOf(product);
@@ -777,12 +777,13 @@ function rankDeviceGroup(catKey, group, m, cond, cap) {
     return [2, -chip, line, chipTier, -screen, -ram, -cap, m];
   }
 
-  // iPad: lançamento mais recente primeiro (M5 -> Air M4 -> Air M3 / 11 -> Mini 7 -> Pro M4 -> Mini 6 -> Air 3)
+  // iPad: lançamento mais recente primeiro (M6 -> Pro M5 -> Air M4 -> Mini A20 Pro -> Air M3 / 11 -> Mini 7 -> Pro M4 -> Mini 6 -> Air 3)
   if (catKey === 'ipad') {
     let wave = 0;
     if (/\bm6\b/.test(m)) wave = 270;
     else if (/\bpro\b.*\bm5\b|\bm5\b/.test(m)) wave = 260;
     else if (/\bair\b.*\bm4\b/.test(m)) wave = 259;
+    else if (/\bmini\b.*\ba20\b|\bmini\s*8\b/.test(m)) wave = 258;
     else if (/\bair\b.*\bm3\b/.test(m)) wave = 252;
     else if (/\bipad\s*11\b|\ba16\b/.test(m)) wave = 250;
     else if (/\bmini\s*7\b/.test(m)) wave = 245;
@@ -803,7 +804,7 @@ function rankDeviceGroup(catKey, group, m, cond, cap) {
     if (/\bpro\b/.test(m)) line = 1;
     else if (/\bair\b/.test(m)) line = 2;
     else if (/\bmini\b/.test(m)) line = 4;
-    const screenMatch = m.match(/\b(13|12\.9|11|10\.9|8\.3)"/);
+    const screenMatch = m.match(/\b(13|12\.9|11|10\.9|8\.5|8\.3)"/);
     const screen = screenMatch ? parseFloat(screenMatch[1]) : 0;
     const cell = /cellular/.test(m) ? 2 : 1;
     return [3, -wave, line, cell, -screen, -cap, 0, m];
@@ -975,8 +976,10 @@ export function supplierOffers(offers, colorKey = null) {
   for (const offer of currentCatalogOffers(offers)) {
     if (colorKey !== null && colorKeyOf(offer.cor, offer.modelo, offer.linhaOriginal) !== colorKeyOf(colorKey, offer.modelo)) continue;
     const identity = String(offer.telefone || '').replace(/\D/g,'') || normalize(offer.fornecedor) || String(offer.id || 'sem-fornecedor');
+    const category = categoryOf(offer);
     const {model, capacity, condition} = identityOf(offer);
-    const key = [identity, normalize(offer.modelo), capacity, normalize(offer.condicao) || condition, colorKeyOf(offer.cor, model, offer.linhaOriginal)].join('|');
+    const condKey = category === 'seminovos' ? 'seminovo' : (normalize(offer.condicao) || condition);
+    const key = [identity, normalize(offer.modelo), capacity, condKey, colorKeyOf(offer.cor, model, offer.linhaOriginal)].join('|');
     if (!unique.has(key) || comparePrice(offer,unique.get(key)) < 0) unique.set(key,offer);
   }
   return [...unique.values()].sort(comparePrice);
@@ -1017,8 +1020,9 @@ export function groupProducts(products) {
     }
     if (category === 'ipad' && /\bipad\s+(?:pro|air\s*m[2-5])\b/.test(model) && !/\b(10\.9|11|12\.9|13)"/.test(model)) continue;
     if (category === 'watch' && (!/\b\d{2}\s*mm\b/i.test(capacity) || !/\bapple\s+watch\s+(?:ultra(?:\s*[2-9])?|s(?:1[0-9]|9)|se(?:\s*[2-9])?)\b/.test(model))) continue;
-    const key = [category,model,capacity,normalize(condition)].join('|');
-    if (!groups.has(key)) groups.set(key,{key,category,model:modelLabel(model),capacity:((category === 'accessories' && !appleTV) || /\b(?:airpods|earpods)\b/.test(model)) ? '' : capacityLabel(capacity),condition,offers:[],variants:[],minimum:Infinity,median:0});
+    const cardCondition = category === 'seminovos' ? 'Seminovo' : condition;
+    const key = [category,model,capacity,normalize(cardCondition)].join('|');
+    if (!groups.has(key)) groups.set(key,{key,category,model:modelLabel(model),capacity:((category === 'accessories' && !appleTV) || /\b(?:airpods|earpods)\b/.test(model)) ? '' : capacityLabel(capacity),condition:cardCondition,offers:[],variants:[],minimum:Infinity,median:0});
     const group = groups.get(key);
     group.offers.push(offer);
     group.minimum = Math.min(group.minimum, Number(offer.preco));

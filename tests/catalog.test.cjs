@@ -48,7 +48,8 @@ test('conditions stay separate and embedded storage joins explicit storage',asyn
   const {groupProducts}=await import('../web/catalog.js');
   const groups=groupProducts([base,{...base,modelo:'IPHONE 16 128GB',capacidade:'-'},{...base,modelo:'IPHONE 16 ATIVADO'},{...base,condicao:'Ativado'},{...base,modelo:'IPHONE 16 CPO'}]);
   assert.equal(groups.length,3);
-  assert.equal(groups.find(g=>g.condition==='Ativado').offers.length,2);
+  assert.equal(groups.find(g=>g.category==='seminovos').offers.length,2);
+  assert.equal(groups.find(g=>g.category==='seminovos').condition,'Seminovo');
   assert.equal(groups.find(g=>g.condition==='Novo / Lacrado').offers.length,2);
 });
 test('display sorts generation, model and descending storage including e models',async()=>{
@@ -509,6 +510,42 @@ test('category tabs keep CPO at the end after Acessórios', async () => {
   const expected = ['iphone', 'seminovos', 'mac', 'imac', 'ipad', 'watch', 'airpods', 'accessories', 'cpo'];
   assert.deepEqual(CATEGORY_TABS.map(([id]) => id), expected);
   assert.deepEqual(CATEGORIES.map(([id]) => id), expected);
+});
+
+test('seminovos unify Seminovo, Ativado, Deslacrado, ASIS and HSO into one card with lowest price', async () => {
+  const { groupProducts, supplierOffers } = await import('../web/catalog.js');
+  const groups = groupProducts([
+    { ...base, fornecedor: 'F1', telefone: '1', modelo: 'IPHONE 17 PRO MAX', capacidade: '256GB', cor: 'AZUL', condicao: 'Seminovo', preco: 6500 },
+    { ...base, fornecedor: 'F2', telefone: '2', modelo: 'IPHONE 17 PRO MAX', capacidade: '256GB', cor: 'AZUL', condicao: 'Ativado', preco: 7500 },
+    { ...base, fornecedor: 'F3', telefone: '3', modelo: 'IPHONE 17 PRO MAX', capacidade: '256GB', cor: 'AZUL', condicao: 'Deslacrado', preco: 7700 },
+    { ...base, fornecedor: 'F1', telefone: '1', modelo: 'IPHONE 17 PRO MAX', capacidade: '256GB', cor: 'AZUL', condicao: 'ASIS', preco: 6900 },
+    { ...base, fornecedor: 'F4', telefone: '4', modelo: 'IPHONE 17 PRO MAX', capacidade: '256GB', cor: 'LARANJA', condicao: 'HSO', preco: 6400 },
+  ]);
+  const semi = groups.filter(g => g.category === 'seminovos');
+  assert.equal(semi.length, 1);
+  assert.equal(semi[0].condition, 'Seminovo');
+  assert.equal(semi[0].minimum, 6400);
+  assert.equal(semi[0].variants.find(v => v.key === 'deep blue').minimum, 6500);
+  const blueSuppliers = supplierOffers(semi[0].offers, 'deep blue');
+  assert.equal(blueSuppliers.length, 3);
+  assert.equal(blueSuppliers[0].fornecedor, 'F1');
+  assert.equal(blueSuppliers[0].preco, 6500);
+});
+
+test('iPad Mini A20 Pro 8.5" sorts in the 2026 wave above iPad Mini 7 and below iPad Air M4', async () => {
+  const { groupProducts, sortCatalogForDisplay } = await import('../web/catalog.js');
+  const groups = sortCatalogForDisplay(groupProducts([
+    { ...base, categoria: 'iPad', modelo: 'IPAD MINI 7 WI-FI', capacidade: '128GB', cor: 'ROXO', preco: 4100 },
+    { ...base, categoria: 'iPad', modelo: 'IPAD MINI A20 PRO WI-FI', capacidade: '128GB', cor: 'ESTELAR', preco: 5600 },
+    { ...base, categoria: 'iPad', modelo: 'IPAD AIR M4 11" WI-FI', capacidade: '128GB', cor: 'AZUL', preco: 4950 },
+    { ...base, categoria: 'iPad', modelo: 'IPAD PRO M5 11" WI-FI', capacidade: '256GB', cor: 'PRATA', preco: 7350 },
+  ]));
+  assert.deepEqual(groups.map(g => g.model), [
+    'iPad Pro M5 11" Wi-Fi',
+    'iPad Air M4 11" Wi-Fi',
+    'iPad Mini A20 Pro 8.5" Wi-Fi',
+    'iPad Mini 7 8.3" Wi-Fi',
+  ]);
 });
 test('Apple TV retains storage variants in its own accessory family', async () => {
   const {groupProducts, modelFamilyLabel} = await import('../web/catalog.js');

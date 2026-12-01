@@ -8,3 +8,4 @@ import tempfile
 
 _folder = tempfile.mkdtemp(prefix="buscabusca-tests-")
 os.environ.setdefault("BUSCABUSCA_ANOMALY_LOG_FILE", os.path.join(_folder, "anomalias_detectadas.json"))
+os.environ.setdefault("BUSCABUSCA_CATEGORY_LEARNING_FILE", os.path.join(_folder, "aprendizado_categorias.json"))

@@ -26,6 +26,7 @@ if hasattr(time, "tzset"):
 
 import daily_review
 import apple_reference
+import category_guardians
 import color_guardian
 import coverage_guardian
 import access_control
@@ -1292,6 +1293,7 @@ ROBOT_INTERVALS = {
     "capture": "5 min",
     "daily": "5 min",
     "coverage": "5 min",
+    **{key: "5 min" for key, _ in category_guardians.CATEGORY_ROBOT_SPECS},
 }
 ROBOT_INTERVAL_SECONDS = {
     "colors": 300,
@@ -1300,6 +1302,11 @@ ROBOT_INTERVAL_SECONDS = {
     "capture": 300,
     "daily": 300,
     "coverage": 300,
+    **{key: 300 for key, _ in category_guardians.CATEGORY_ROBOT_SPECS},
+}
+last_category_audits = {
+    key: {"robot": key, "label": label, "checked": None, "analyzed": 0, "validAfter": 0, "removed": 0, "detail": "Aguardando primeira execução"}
+    for key, label in category_guardians.CATEGORY_ROBOT_SPECS
 }
 _robot_health_lock = threading.Lock()
 _robot_health = {}
@@ -1370,6 +1377,10 @@ def robot_dashboard_state():
         "capture": ("Monitor de inclusão de ofertas", capture_monitor, None, None),
         "daily": ("Revisão e releitura de listas", {}, None, None),
         "coverage": ("Auditor de comunidades e cobertura", last_coverage_audit, "monitoredTotal", None),
+        **{
+            key: (label, last_category_audits.get(key, {}), "analyzed", "validAfter")
+            for key, label in category_guardians.CATEGORY_ROBOT_SPECS
+        },
     }
     result = {}
     for key, (label, report, analyzed_key, valid_key) in definitions.items():
@@ -1411,6 +1422,8 @@ def robot_dashboard_state():
                         f"{PENDING_REASON_LABELS.get(reason, reason.replace('_', ' '))}: {count}"
                         for reason, count in reasons[:6]
                     ) + ")"
+        elif key.startswith("cat_") and report.get("detail"):
+            detail = report["detail"]
         elif analyzed_key:
             detail = f"{report.get(analyzed_key, 0)} verificados"
             if valid_key:
@@ -2173,6 +2186,51 @@ def coverage_guardian_worker():
         time.sleep(COVERAGE_AUDIT_INTERVAL_SECONDS)
 
 
+def perform_category_guardians_audit():
+    """Executa os 6 robôs especialistas por categoria (Novos, Seminovos, Mac, iPad, Watch, AirPods/Acessórios/CPO)."""
+    with products_lock:
+        hoje = get_today_str()
+        atuais_todos = load_produtos(only_today=False)
+        atuais = [
+            p for p in atuais_todos
+            if p.get("data") == hoje and str(p.get("hora", "00:00:00")) >= "06:00:00"
+        ]
+        healed, reports, changed, removed_items = category_guardians.run_category_guardians_audit(atuais)
+        if removed_items:
+            _record_guardian_quarantine(removed_items)
+        if changed:
+            save_produtos(healed)
+        for key, report in reports.items():
+            last_category_audits[key] = report
+            record_robot_health(key, report=report)
+        total_removed = len(removed_items)
+        if total_removed:
+            add_panel_log(
+                f"[ROBÔS CATEGORIA] 🤖 6 especialistas concluídos: {len(atuais)} ofertas auditadas · "
+                f"{total_removed} erro(s) removidos -> {len(healed)} válidas."
+            )
+        try:
+            atomic_json_write(os.path.join(BASE_DIR, "ultima_auditoria_categorias.json"), reports)
+        except OSError:
+            pass
+        return reports
+
+
+def category_guardians_worker():
+    """Executa os 6 robôs especialistas de categoria a cada 5 minutos com baixo uso de CPU."""
+    time.sleep(20)
+    while True:
+        for key, _ in category_guardians.CATEGORY_ROBOT_SPECS:
+            record_robot_start(key)
+        try:
+            perform_category_guardians_audit()
+        except Exception as exc:
+            for key, _ in category_guardians.CATEGORY_ROBOT_SPECS:
+                record_robot_health(key, error=exc)
+            print(f"[ROBÔS CATEGORIA] Erro na auditoria periódica: {type(exc).__name__}: {exc}", flush=True)
+        time.sleep(ROBOT_INTERVAL_SECONDS["cat_seminovos"])
+
+
 def main():
     access_control.load_accounts()
     reset_thread.start()
@@ -2181,6 +2239,7 @@ def main():
     threading.Thread(target=capture_monitor_worker, daemon=True).start()
     threading.Thread(target=guardian_sweep_worker, daemon=True).start()
     threading.Thread(target=color_guardian_worker, daemon=True).start()
+    threading.Thread(target=category_guardians_worker, daemon=True).start()
     threading.Thread(target=coverage_guardian_worker, daemon=True).start()
     threading.Thread(target=weekly_observation_worker, daemon=True).start()
     threading.Thread(target=refresh_model_reference, daemon=True).start()
