@@ -142,3 +142,18 @@ test('history keeps the original edit time and allows a later return to an earli
   assert.equal(f.queue.enqueue(offer), false);
   assert.equal(f.queue.enqueue({ ...offer, timestamp: noon + 3600 }), true);
 });
+
+test('text-only lists are prioritized ahead of slower image/OCR messages', async t => {
+  const order = [];
+  const f = await fixture(t, async item => { order.push(item.messageId); });
+  f.queue.stop();
+  f.queue.stopped = false;
+  // Enqueue two image messages first, then a text price list
+  f.queue.save({ id: 'a'.repeat(64), payload: { ...payload('IMG1'), mediaMessage: '{"key":{"id":"IMG1"}}' }, status: 'PENDING', attempts: 0, nextAttempt: 0, updatedAt: 1 });
+  f.queue.save({ id: 'b'.repeat(64), payload: { ...payload('IMG2'), hasImage: true }, status: 'PENDING', attempts: 0, nextAttempt: 0, updatedAt: 2 });
+  f.queue.save({ id: 'c'.repeat(64), payload: payload('TXT1'), status: 'PENDING', attempts: 0, nextAttempt: 0, updatedAt: 3 });
+  await f.queue.run();
+  await f.queue.run();
+  await f.queue.run();
+  assert.deepEqual(order, ['TXT1', 'IMG1', 'IMG2']);
+});

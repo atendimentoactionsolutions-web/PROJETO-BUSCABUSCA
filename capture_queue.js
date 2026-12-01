@@ -96,7 +96,8 @@ export class CaptureQueue {
     this.busy = true;
     try {
       this.prune();
-      const item = [...this.items.values()].find(entry => entry.status === 'PENDING' && entry.nextAttempt <= this.now());
+      const ready = [...this.items.values()].filter(entry => entry.status === 'PENDING' && entry.nextAttempt <= this.now());
+      const item = ready.find(entry => !entry.payload?.mediaMessage && !entry.payload?.hasImage && !entry.payload?.imageBase64) || ready[0];
       if (!item) return;
       let error;
       try { await this.deliver(item.payload); }
