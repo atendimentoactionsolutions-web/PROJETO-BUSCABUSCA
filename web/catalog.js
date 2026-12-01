@@ -1,11 +1,11 @@
 export const CATEGORIES = [
-  ['iphone', 'iPhones Novos'], ['seminovos', 'iPhones Seminovos'], ['mac', 'Mac'], ['ipad', 'iPad'], ['watch', 'Apple Watch'],
-  ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['imac', 'iMac'], ['cpo', 'CPO'],
+  ['iphone', 'iPhones Novos'], ['seminovos', 'iPhones Seminovos'], ['mac', 'Mac'], ['imac', 'iMac'], ['ipad', 'iPad'], ['watch', 'Apple Watch'],
+  ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['cpo', 'CPO'],
 ];
-// Abas de categoria: nomes curtos e ordem agrupada (iPhone → seminovos/CPO → Mac/iMac → iPad → Watch → AirPods → acessórios).
+// Abas de categoria: nomes curtos e ordem combinada (iPhone → Seminovos → Mac/iMac → iPad → Watch → AirPods → Acessórios → CPO).
 export const CATEGORY_TABS = [
-  ['iphone', 'iPhone'], ['seminovos', 'Seminovos'], ['cpo', 'CPO'], ['mac', 'Mac'], ['imac', 'iMac'], ['ipad', 'iPad'],
-  ['watch', 'Apple Watch'], ['airpods', 'AirPods'], ['accessories', 'Acessórios'],
+  ['iphone', 'iPhone'], ['seminovos', 'Seminovos'], ['mac', 'Mac'], ['imac', 'iMac'], ['ipad', 'iPad'],
+  ['watch', 'Apple Watch'], ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['cpo', 'CPO'],
 ];
 // Mostra só categorias com produtos (a selecionada sempre aparece; sem catálogo ainda, mostra todas).
 export function visibleCategoryTabs(counts, selected) {

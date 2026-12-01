@@ -503,3 +503,10 @@ test('iPhone Duo DFU markup is 200 instead of 100', async () => {
   assert.equal(getDfuDelta(p18, 'iphone'), 100);
   assert.equal(effectivePrice(p18, 'iphone'), 8600);
 });
+
+test('category tabs keep CPO at the end after Acessórios', async () => {
+  const { CATEGORIES, CATEGORY_TABS } = await import('../web/catalog.js');
+  const expected = ['iphone', 'seminovos', 'mac', 'imac', 'ipad', 'watch', 'airpods', 'accessories', 'cpo'];
+  assert.deepEqual(CATEGORY_TABS.map(([id]) => id), expected);
+  assert.deepEqual(CATEGORIES.map(([id]) => id), expected);
+});
