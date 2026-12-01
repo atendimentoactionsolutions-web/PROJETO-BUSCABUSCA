@@ -1,7 +1,7 @@
 import { CATEGORIES, visibleCategoryTabs, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
 import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
 import { showcaseCard, selectBox, revealActiveTab } from './showcase-ui.js';
-import { exportRows, variantId } from './export.js';
+import { exportRows, initialExportScope, variantId } from './export.js';
 import { priceListMessage } from './messages.js';
 import { createSimulator } from './simulator.js';
 
@@ -590,7 +590,7 @@ function openExport(defaultScope) {
   for (const g of catalog) counts.set(g.category, (counts.get(g.category) || 0) + 1);
   $('exportCategory').replaceChildren(...CATEGORIES.filter(([id]) => counts.get(id)).map(([id, label]) => new Option(`${label} (${counts.get(id)})`, id)));
   if (counts.get(selectedCategory)) $('exportCategory').value = selectedCategory;
-  const scope = defaultScope || (picks.ids.size ? 'selected' : 'all');
+  const scope = initialExportScope(defaultScope, selectedCategory);
   document.querySelector(`input[name=exportScope][value=${scope}]`).checked = true;
   document.querySelector(`input[name=exportPrice][value=${viewMode === 'showcase' ? 'showcase' : 'cost'}]`).checked = true;
   refreshExportPreview();

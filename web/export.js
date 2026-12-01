@@ -8,6 +8,11 @@ export function variantId(group, variant) {
   return `${group.key}::${variant.key}`;
 }
 
+export function initialExportScope(requestedScope, currentCategory) {
+  if (['all', 'category', 'selected'].includes(requestedScope)) return requestedScope;
+  return CATEGORY_ORDER[currentCategory] !== undefined ? 'category' : 'all';
+}
+
 // groups: grupos já com o preço desejado em variant.minimum (custo ou loja física).
 // scope: {type:'all'} | {type:'category', category} | {type:'selected', ids:Set}
 export function exportRows(groups, scope, { cardOf = null } = {}) {

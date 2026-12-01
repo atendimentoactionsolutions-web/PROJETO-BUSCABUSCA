@@ -8,10 +8,16 @@ const products=[
 ];
 test('export scopes: all, one category and hand-picked values',async()=>{
   const {groupProducts}=await import('../web/catalog.js');
-  const {exportRows,variantId}=await import('../web/export.js');
+  const {exportRows,initialExportScope,variantId}=await import('../web/export.js');
   const groups=groupProducts(products);
   assert.equal(exportRows(groups,{type:'all'}).length,3);
-  assert.deepEqual(exportRows(groups,{type:'category',category:'seminovos'}).map(r=>r.model),['iPhone 15']);
+  const scope = initialExportScope(undefined, 'seminovos');
+  assert.equal(scope, 'category');
+  const seminovos = exportRows(groups,{type:scope,category:'seminovos'});
+  assert.deepEqual(seminovos.map(r=>r.model),['iPhone 15']);
+  assert.ok(seminovos.every(row=>row.category==='seminovos'));
+  assert.equal(initialExportScope('all','seminovos'),'all');
+  assert.equal(initialExportScope('selected','seminovos'),'selected');
   const iphone17=groups.find(g=>g.model==='iPhone 17');
   const picked=new Set([variantId(iphone17,iphone17.variants[1])]);
   const rows=exportRows(groups,{type:'selected',ids:picked});

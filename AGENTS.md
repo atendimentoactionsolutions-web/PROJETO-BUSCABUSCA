@@ -141,3 +141,5 @@ Na exportação do catálogo, a única ação de saída é Copiar texto. A prév
 38. Listas de Mac/iPad (01/12/2026): reconhecer preço explícito com sufixo “= 8550rs”, metadados “Modelo Axxxx” e “Ano xxxx” dentro do bloco de iPad e MaxChip na variante precificada de MacBook Pro. Mac Studio M5 Max tem somente acabamento prata (Apple 128107); exigir RAM/SSD originais. iPad mini A20 Pro (Apple 149482) tem tela 8,5”, estelar ou meia-noite; manter conectividade distinta. Reconhecer MacBook Pro M6 14” pela ficha 148300 e preservar as validações de configuração.
 
 Acabamento único (01/12/2026). Em Mac mini com Apple Silicon, Mac Studio com chip identificado e Apple TV HD/4K, a lista pode omitir a cor quando a paleta oficial cadastrada tem um único acabamento. MacBook continua exigindo cor. Preservar capacidade e geração da Apple TV em Acessórios, inclusive na vitrine pública. Referências Apple de identificação: 102852, 102231 e 101605.
+
+39. Exportação por categoria (01/12/2026): o botão Exportar abre com a categoria ativa selecionada. “Tudo” e “Selecionados” só são usados quando escolhidos explicitamente; seleções antigas não alteram o escopo padrão.
