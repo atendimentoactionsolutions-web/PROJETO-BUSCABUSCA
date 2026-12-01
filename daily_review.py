@@ -15,7 +15,8 @@ from pathlib import Path
 
 from parser_listas import (clean_line, extract_price_from_line, looks_like_product_header,
                            parse_supplier_message, CURRENCY_PRICE, MONEY_NUMBER, COLOR_ALIASES,
-                           excluded_power_accessory, extract_color, extract_colors_list, _is_clear_ocr_text)
+                           excluded_power_accessory, extract_color, extract_colors_list,
+                           IMAGE_OCR_ENABLED, _is_clear_ocr_text)
 from price_guardian import validate_product, review_quoted_price
 import color_guardian
 import apple_reference
@@ -42,9 +43,172 @@ def database(root):
     db.execute("""CREATE TABLE IF NOT EXISTS fornecedores_bloqueados
         (nome TEXT PRIMARY KEY NOT NULL, telefone TEXT NOT NULL DEFAULT '')""")
     db.execute("CREATE INDEX IF NOT EXISTS fornecedores_bloqueados_telefone ON fornecedores_bloqueados(telefone)")
+    db.execute("""CREATE TABLE IF NOT EXISTS observacao_semanal
+        (id INTEGER PRIMARY KEY CHECK (id=1), inicio REAL NOT NULL, fim REAL NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS observacao_semanal_amostras (
+        observado_em REAL PRIMARY KEY, status_whatsapp TEXT NOT NULL,
+        produtos INTEGER NOT NULL, fila_pendente INTEGER, fila_falha INTEGER,
+        ofertas_confirmadas INTEGER NOT NULL, ofertas_persistidas INTEGER NOT NULL,
+        ofertas_ausentes INTEGER NOT NULL, ofertas_retidas INTEGER NOT NULL,
+        ofertas_substituidas INTEGER NOT NULL, fontes_pendentes INTEGER NOT NULL,
+        cobertura_fora_radar INTEGER NOT NULL, problemas_catalogo INTEGER NOT NULL,
+        erros_robo INTEGER NOT NULL, duracao_maxima_robo REAL NOT NULL,
+        robos TEXT NOT NULL, motivos_pendencia TEXT NOT NULL
+    )""")
     db.execute("""CREATE INDEX IF NOT EXISTS mensagens_origem ON mensagens
         (dia, json_extract(dados, '$.remoteJid'), json_extract(dados, '$.messageId'))""")
     return db
+
+
+WEEKLY_OBSERVATION_SECONDS = 7 * 24 * 60 * 60
+OBSERVATION_ROBOT_STATUSES = {"OK", "ALERTA", "CRITICO", "REVISAR", "ERRO", "ATRASADO", "EXECUTANDO", "AGUARDANDO"}
+OBSERVATION_WHATSAPP_STATUSES = {"CONNECTED", "DISCONNECTED", "PAUSADO", "CONNECTING", "QR_READY", "UNAVAILABLE"}
+
+
+def _observation_count(value, *, optional=False):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None if optional else 0
+    return max(0, int(value))
+
+
+def _observation_snapshot(snapshot):
+    if not isinstance(snapshot, dict):
+        raise TypeError("A amostra semanal deve ser um objeto.")
+    raw_robots = snapshot.get("robots")
+    robots = {}
+    if isinstance(raw_robots, dict):
+        for name, state in raw_robots.items():
+            if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9_-]{1,32}", name) or not isinstance(state, dict):
+                continue
+            status = state.get("status")
+            duration = state.get("durationSeconds")
+            robots[name] = {
+                "status": status if status in OBSERVATION_ROBOT_STATUSES else "AGUARDANDO",
+                "durationSeconds": max(0.0, float(duration)) if isinstance(duration, (int, float))
+                and not isinstance(duration, bool) and math.isfinite(duration) else 0.0,
+            }
+
+    raw_capture = snapshot.get("capture")
+    capture = raw_capture if isinstance(raw_capture, dict) else {}
+    raw_coverage = snapshot.get("coverage")
+    coverage = raw_coverage if isinstance(raw_coverage, dict) else {}
+    raw_catalog = snapshot.get("catalog")
+    catalog = raw_catalog if isinstance(raw_catalog, dict) else {}
+    raw_reasons = capture.get("pendingReasons")
+    reasons = {}
+    if isinstance(raw_reasons, dict):
+        for reason, count in raw_reasons.items():
+            if isinstance(reason, str) and re.fullmatch(r"[a-z0-9_]{1,64}", reason):
+                reasons[reason] = _observation_count(count)
+
+    statuses = [state["status"] for state in robots.values()]
+    durations = [state["durationSeconds"] for state in robots.values()]
+    whatsapp_status = snapshot.get("whatsappStatus")
+    return {
+        "whatsappStatus": whatsapp_status if whatsapp_status in OBSERVATION_WHATSAPP_STATUSES else "UNAVAILABLE",
+        "products": _observation_count(snapshot.get("productsToday")),
+        "queuePending": _observation_count(capture.get("pending"), optional=True),
+        "queueFailed": _observation_count(capture.get("failed"), optional=True),
+        "accepted": _observation_count(capture.get("accepted")),
+        "persisted": _observation_count(capture.get("persisted")),
+        "missing": _observation_count(capture.get("missing")),
+        "held": _observation_count(capture.get("held")),
+        "superseded": _observation_count(capture.get("superseded")),
+        "reviewPending": _observation_count(capture.get("reviewPending")),
+        "coverageUnmonitored": _observation_count(coverage.get("unmonitored")),
+        "catalogIssues": _observation_count(catalog.get("issues")),
+        "robotErrors": int(any(status in {"ERRO", "ATRASADO"} for status in statuses)),
+        "robotMaxDuration": max(durations, default=0.0),
+        "robots": robots,
+        "pendingReasons": reasons,
+    }
+
+
+def record_weekly_observation(root, snapshot, observed_at=None):
+    observed_at = time.time() if observed_at is None else observed_at
+    if isinstance(observed_at, bool) or not isinstance(observed_at, (int, float)) or not math.isfinite(observed_at):
+        raise ValueError("O horário da amostra semanal é inválido.")
+    values = _observation_snapshot(snapshot)
+    with closing(database(root)) as db, db:
+        window = db.execute("SELECT inicio, fim FROM observacao_semanal WHERE id=1").fetchone()
+        if window is None:
+            window = (observed_at, observed_at + WEEKLY_OBSERVATION_SECONDS)
+            db.execute("INSERT INTO observacao_semanal(id, inicio, fim) VALUES (1, ?, ?)", window)
+        if window[0] <= observed_at < window[1]:
+            db.execute("""INSERT OR REPLACE INTO observacao_semanal_amostras
+                (observado_em, status_whatsapp, produtos, fila_pendente, fila_falha,
+                 ofertas_confirmadas, ofertas_persistidas, ofertas_ausentes, ofertas_retidas,
+                 ofertas_substituidas, fontes_pendentes, cobertura_fora_radar,
+                 problemas_catalogo, erros_robo, duracao_maxima_robo, robos, motivos_pendencia)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (observed_at, values["whatsappStatus"], values["products"], values["queuePending"],
+                 values["queueFailed"], values["accepted"], values["persisted"], values["missing"],
+                 values["held"], values["superseded"], values["reviewPending"],
+                 values["coverageUnmonitored"], values["catalogIssues"], values["robotErrors"],
+                 values["robotMaxDuration"], json.dumps(values["robots"], ensure_ascii=False),
+                 json.dumps(values["pendingReasons"], ensure_ascii=False)))
+    return weekly_observation_summary(root, observed_at)
+
+
+def weekly_observation_summary(root, now=None):
+    now = time.time() if now is None else now
+    with closing(database(root)) as db:
+        window = db.execute("SELECT inicio, fim FROM observacao_semanal WHERE id=1").fetchone()
+        if window is None:
+            return {"status": "AGUARDANDO", "startedAt": None, "endsAt": None, "sampleCount": 0, "days": [], "latest": None}
+        start, end = window
+        summary = db.execute("""SELECT COUNT(*), SUM(erros_robo), MAX(produtos),
+            MAX(ofertas_confirmadas), MAX(ofertas_persistidas), MAX(ofertas_ausentes),
+            MAX(ofertas_retidas), MAX(ofertas_substituidas), MAX(fontes_pendentes),
+            MAX(cobertura_fora_radar), MAX(problemas_catalogo), MAX(duracao_maxima_robo)
+            FROM observacao_semanal_amostras
+            WHERE observado_em >= ? AND observado_em <= ? AND observado_em < ?""",
+            (start, now, end)).fetchone()
+        days = db.execute("""SELECT date(observado_em, 'unixepoch', 'localtime'), COUNT(*),
+            SUM(erros_robo), MAX(produtos), MAX(ofertas_confirmadas), MAX(ofertas_persistidas),
+            MAX(ofertas_ausentes), MAX(ofertas_retidas), MAX(fontes_pendentes),
+            MAX(cobertura_fora_radar), MAX(problemas_catalogo), MAX(duracao_maxima_robo)
+            FROM observacao_semanal_amostras
+            WHERE observado_em >= ? AND observado_em <= ? AND observado_em < ?
+            GROUP BY date(observado_em, 'unixepoch', 'localtime') ORDER BY 1""",
+            (start, now, end)).fetchall()
+        latest_row = db.execute("""SELECT observado_em, status_whatsapp, produtos,
+            fila_pendente, fila_falha, ofertas_confirmadas, ofertas_persistidas, ofertas_ausentes,
+            ofertas_retidas, ofertas_substituidas, fontes_pendentes, cobertura_fora_radar,
+            problemas_catalogo, robos, motivos_pendencia
+            FROM observacao_semanal_amostras WHERE observado_em >= ? AND observado_em < ?
+            AND observado_em <= ? ORDER BY observado_em DESC LIMIT 1""",
+            (start, end, now)).fetchone()
+
+    def local_time(timestamp):
+        return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(timestamp))
+
+    day_fields = ("day", "samples", "robotErrorSamples", "productsTodayMax", "offersConfirmedMax",
+                  "offersPersistedMax", "offersMissingMax", "offersHeldMax", "reviewPendingMax",
+                  "coverageUnmonitoredMax", "catalogIssuesMax", "robotDurationMax")
+    latest = None
+    if latest_row:
+        latest = {
+            "observedAt": local_time(latest_row[0]), "whatsappStatus": latest_row[1],
+            "productsToday": latest_row[2], "queuePending": latest_row[3], "queueFailed": latest_row[4],
+            "accepted": latest_row[5], "persisted": latest_row[6], "missing": latest_row[7],
+            "held": latest_row[8], "superseded": latest_row[9], "reviewPending": latest_row[10],
+            "coverageUnmonitored": latest_row[11], "catalogIssues": latest_row[12],
+            "robots": json.loads(latest_row[13]), "pendingReasons": json.loads(latest_row[14]),
+        }
+    return {
+        "status": "CONCLUÍDA" if now >= end else "OBSERVANDO",
+        "startedAt": local_time(start), "endsAt": local_time(end), "sampleCount": summary[0] or 0,
+        "totals": {
+            "robotErrorSamples": summary[1] or 0, "productsTodayMax": summary[2] or 0,
+            "offersConfirmedMax": summary[3] or 0, "offersPersistedMax": summary[4] or 0,
+            "offersMissingMax": summary[5] or 0, "offersHeldMax": summary[6] or 0,
+            "offersSupersededMax": summary[7] or 0, "reviewPendingMax": summary[8] or 0,
+            "coverageUnmonitoredMax": summary[9] or 0, "catalogIssuesMax": summary[10] or 0,
+            "robotDurationMax": summary[11] or 0,
+        },
+        "days": [dict(zip(day_fields, row)) for row in days], "latest": latest,
+    }
 
 
 DEFAULT_BLOCKED_SUPPLIERS = (
@@ -99,6 +263,8 @@ def _image_text_score(text, msg_timestamp):
 
 
 def image_text(db, day, key, encoded, msg_timestamp=None):
+    if not IMAGE_OCR_ENABLED:
+        return ""
     cached = db.execute("SELECT texto FROM transcricoes WHERE dia=? AND chave=?", (day, key)).fetchone()
     if cached and cached[0] is not None:
         return cached[0]
@@ -126,12 +292,16 @@ def image_text(db, day, key, encoded, msg_timestamp=None):
 
 
 def insert(db, msg, live=False):
+    msg = dict(msg)
+    has_image = bool(msg.get("hasImage") or msg.get("imageBase64"))
+    msg["hasImage"] = has_image
+    msg.pop("imageBase64", None)
     timestamp = msg.get("timestamp")
     if not isinstance(timestamp, (int, float)) or timestamp <= 0:
         return
     day = time.strftime("%Y-%m-%d", time.localtime(timestamp))
     identity = [msg.get(k) for k in ("remoteJid", "participantJid", "supplierPhone", "timestamp", "text")]
-    identity.extend([msg.get("messageId") or "", msg.get("imageBase64") or ""])
+    identity.extend([msg.get("messageId") or "", msg.get("editKey") or "", has_image])
     key = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
     db.execute("INSERT OR IGNORE INTO mensagens VALUES (?,?,?)",
                (day, key, json.dumps(msg, ensure_ascii=False)))
@@ -353,24 +523,13 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
         return {}
     offers = {}
     sources = []
-    image = msg.get("imageBase64")
-    has_image = bool(image or msg.get("hasImage"))
+    has_image = bool(msg.get("hasImage") or msg.get("imageBase64"))
     text = (msg.get("text") or "").strip()
     if text:
         sources.append(("legenda" if has_image else "lista", text))
     if has_image:
         stats["mensagens_com_imagem"] += 1
-        if image:
-            transcription = image_text(db, day, message_id, image, msg.get("timestamp"))
-            if transcription and _is_clear_ocr_text(transcription):
-                sources.append(("imagem", transcription))
-            elif transcription:
-                pending.append([message_id, None, "", "imagem_ocr_confuso", "imagem"])
-            else:
-                pending.append([message_id, None, "", "imagem_sem_texto_legivel", "imagem"])
-        else:
-            stats["imagens_sem_original"] += 1
-            pending.append([message_id, None, "", msg.get("mediaIssue") or "imagem_sem_original", "imagem"])
+        pending.append([message_id, None, "", "leitura_de_imagem_desativada", "imagem"])
     for source, text in sources:
         stats["leituras_" + source] += 1
         rows = parse_supplier_message(text, msg["supplierName"], msg["supplierPhone"],

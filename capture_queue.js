@@ -61,7 +61,8 @@ export class CaptureQueue {
   enqueue(payload) {
     const identity = payload.messageId
       ? [payload.remoteJid, payload.participantJid, payload.messageId, ...(payload.editKey ? [payload.timestamp, payload.editKey] : [])]
-      : [payload.remoteJid, payload.participantJid, payload.timestamp, payload.text, payload.imageBase64];
+      : [payload.remoteJid, payload.participantJid, payload.timestamp, payload.text,
+        Boolean(payload.hasImage || payload.imageBase64 || payload.mediaMessage)];
     const id = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
     if (this.unreadableIds.has(id)) throw new Error('Lista possui registro ilegível; recuperar o arquivo preservado antes de repetir.');
     if (this.items.has(id)) return false;

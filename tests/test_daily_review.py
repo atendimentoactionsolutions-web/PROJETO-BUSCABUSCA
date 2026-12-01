@@ -1,4 +1,3 @@
-import subprocess
 import tempfile
 import time
 import unittest
@@ -9,6 +8,43 @@ import painel
 
 
 class ReviewCycleTests(unittest.TestCase):
+    def test_weekly_observation_spans_seven_days_and_stores_only_aggregates(self):
+        snapshot = {
+            "whatsappStatus": "CONNECTED",
+            "productsToday": 9,
+            "capture": {
+                "pending": 2, "failed": 0, "accepted": 8, "persisted": 7,
+                "missing": 1, "held": 2, "superseded": 1, "reviewPending": 3,
+                "pendingReasons": {"linha_com_preco_a_conferir": 2},
+            },
+            "catalog": {"issues": 1},
+            "coverage": {"unmonitored": 0},
+            "robots": {"capture": {"status": "ERRO", "durationSeconds": 12}},
+            "conversation": "não armazenar conteúdo de conversa",
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            start = 1_800_000_000
+            first = daily_review.record_weekly_observation(folder, snapshot, observed_at=start)
+            self.assertEqual(first["status"], "OBSERVANDO")
+            self.assertEqual(first["sampleCount"], 1)
+            self.assertEqual(first["latest"]["observedAt"], time.strftime(
+                "%Y-%m-%dT%H:%M:%S%z", time.localtime(start)))
+            with closing(daily_review.database(folder)) as db:
+                window = db.execute("SELECT inicio, fim FROM observacao_semanal WHERE id=1").fetchone()
+                self.assertEqual(window[1] - window[0], daily_review.WEEKLY_OBSERVATION_SECONDS)
+            later = {**snapshot, "robots": {"capture": {"status": "OK", "durationSeconds": 5}}}
+            daily_review.record_weekly_observation(folder, later, observed_at=start + 3600)
+            finished = daily_review.record_weekly_observation(
+                folder, later, observed_at=start + daily_review.WEEKLY_OBSERVATION_SECONDS + 1)
+            self.assertEqual(finished["status"], "CONCLUÍDA")
+            self.assertEqual(finished["sampleCount"], 2)
+            self.assertEqual(finished["totals"]["robotErrorSamples"], 1)
+            with closing(daily_review.database(folder)) as db:
+                stored = " ".join(str(value) for value in db.execute(
+                    "SELECT robos, motivos_pendencia FROM observacao_semanal_amostras").fetchone())
+            self.assertNotIn("não armazenar conteúdo de conversa", stored)
+            self.assertIn("linha_com_preco_a_conferir", stored)
+
     def test_duplicate_deliveries_latest_price_day_and_variant(self):
         with tempfile.TemporaryDirectory() as folder:
             now = time.time()
@@ -138,55 +174,43 @@ class ReviewCycleTests(unittest.TestCase):
         morning = time.mktime((*day[:3], 9, 0, 0, *day[6:]))
         model = "Mac mini M4 16/512GB"
         quote = model + " R$ 6.100"
-        cases = [
-            (model, "R$ 6.100", [], "imagem_ocr_confuso"),
-            (quote, "", ["legenda"], "imagem_sem_texto_legivel"),
-            ("", quote, ["imagem"], None),
-            (quote, quote, ["imagem"], None),
-            (quote, model + " R$ 6.200", [], "precos_divergentes_na_mensagem"),
-        ]
-        for caption, transcription, expected, issue in cases:
-            with self.subTest(caption=caption, transcription=transcription), tempfile.TemporaryDirectory() as root:
+        for caption, expected in [(model, []), (quote, ["legenda"]), ("", [])]:
+            with self.subTest(caption=caption), tempfile.TemporaryDirectory() as root:
                 msg = dict(timestamp=morning, supplierPhone="123", supplierName="Loja",
-                           text=caption, imageBase64="image")
+                           text=caption, imageBase64="private-image-payload")
                 identity = daily_review.save_message(root, msg)
-                with patch.object(daily_review, "image_text", return_value=transcription):
+                with patch.object(daily_review, "image_text", side_effect=AssertionError("OCR não pode executar")):
                     rows = daily_review.media_offers(root, identity, msg, painel.offer_key)
                     replay = []
                     report = daily_review.run(root, painel.offer_key, lambda items: replay.extend(items) or 0)
                 self.assertEqual(rows, replay)
                 self.assertEqual([r["fonteCaptura"] for r in rows], expected)
-                if issue:
-                    self.assertIn((issue, "imagem"), [(p[3], p[4]) for p in report["pendencias"]])
+                self.assertIn(("leitura_de_imagem_desativada", "imagem"),
+                              [(p[3], p[4]) for p in report["pendencias"]])
+                with closing(daily_review.database(root)) as db:
+                    stored = db.execute("SELECT dados FROM mensagens").fetchone()[0]
+                self.assertNotIn("private-image-payload", stored)
+                self.assertNotIn("imageBase64", stored)
 
-    def test_image_ocr_chooses_the_mode_with_more_validated_offers(self):
-        psm6 = ("IPHONE 17 PRO MAX (256 GB)\nCOSMIC ORANGE {7.350,00}\n"
-                "DEEP BLUE & 17.550,00)\nSILVER 8 17790,00)")
-        psm11 = ("IPHONE 17 PRO MAX (256 GB)\nCOSMIC ORANGE\n& {7.350,00}\n"
-                 "@DEEP BLUE\n& {7.550,00}\nSILVER\n8 {7.790,00}")
-        results = [
-            subprocess.CompletedProcess([], 0, psm6.encode(), b""),
-            subprocess.CompletedProcess([], 0, psm11.encode(), b""),
-        ]
+    def test_image_ocr_is_disabled_without_running_tesseract(self):
         with tempfile.TemporaryDirectory() as folder:
             with closing(daily_review.database(folder)) as db, patch.object(
-                    daily_review.subprocess, "run", side_effect=results):
+                    daily_review.subprocess, "run", side_effect=AssertionError("OCR não pode executar")):
                 now = time.localtime()
                 timestamp = time.mktime((*now[:3], 10, 0, 0, *now[6:]))
                 text = daily_review.image_text(db, "2026-11-27", "message", "YQ==", timestamp)
-        self.assertEqual(text, psm11)
+        self.assertEqual(text, "")
 
-    def test_image_ocr_unclear_text_is_held_without_parsing(self):
+    def test_image_only_messages_are_held_without_reading_the_image(self):
         timestamp = time.time()
         msg = {"timestamp": timestamp, "supplierPhone": "123", "supplierName": "Loja",
                "imageBase64": "image", "hasImage": True}
         with tempfile.TemporaryDirectory() as root:
             daily_review.save_message(root, msg)
-            unclear = "IPHONE 17 PRO MAX ####@@ R$ 8.200 !!!"
-            with patch.object(daily_review, "image_text", return_value=unclear):
+            with patch.object(daily_review, "image_text", side_effect=AssertionError("OCR não pode executar")):
                 report = daily_review.run(root, painel.offer_key, lambda _: 0)
             self.assertEqual(report["ofertas_confirmadas"], 0)
-            self.assertIn(("imagem_ocr_confuso", "imagem"),
+            self.assertIn(("leitura_de_imagem_desativada", "imagem"),
                           [(pending[3], pending[4]) for pending in report["pendencias"]])
 
     def test_color_siblings_with_shared_or_individual_prices(self):

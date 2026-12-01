@@ -265,6 +265,7 @@ def exclude_non_original_sections(text):
 
 
 GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
+IMAGE_OCR_ENABLED = False
 
 
 def call_gemini_api(prompt, image_base64=None):
@@ -350,7 +351,7 @@ def analyze_product_image(image_base64):
     Novo/Lacrado, CPO, Caixa Aberta/Deslacrado ou Seminovo.
     Regra de ouro: se a imagem for confusa, borrada, ambígua ou suspeita de 1ª linha/réplica, DESCARTA.
     """
-    if not image_base64:
+    if not IMAGE_OCR_ENABLED or not image_base64:
         return {"ocr_text": "", "image_condition": None}
 
     try:
@@ -1251,7 +1252,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
     Lê a mensagem completa (e analisa a foto via OCR se houver) para separar com precisão absoluta
     o que é Novo / Lacrado e o que é Seminovo, em todas as categorias.
     """
-    img_info = analyze_product_image(image_base64) if image_base64 else {"ocr_text": "", "image_condition": None}
+    img_info = analyze_product_image(image_base64) if IMAGE_OCR_ENABLED and image_base64 else {"ocr_text": "", "image_condition": None}
     combined_raw = (text or "").strip()
     if img_info.get("ocr_text"):
         combined_raw = combined_raw + "\n" + img_info["ocr_text"]

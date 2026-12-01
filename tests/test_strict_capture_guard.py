@@ -1,12 +1,23 @@
 import _runtime_isolation  # noqa: F401  (deve vir antes de painel/price_guardian)
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 import parser_listas
 import price_guardian
 
 
 class StrictCaptureGuardTests(unittest.TestCase):
+    def test_parser_keeps_caption_text_without_analyzing_image(self):
+        timestamp = int(datetime.now().replace(hour=10, minute=0, second=0, microsecond=0).timestamp())
+        text = "LACRADOS\niPhone 17 Pro Max 256GB Prata R$ 8200"
+        with patch.object(parser_listas, "analyze_product_image",
+                          side_effect=AssertionError("leitura de imagem desativada")):
+            rows = parser_listas.parse_supplier_message(
+                text, "FORN TESTE", "5511999990000",
+                image_base64="YQ==", msg_timestamp=timestamp)
+        self.assertTrue(rows)
+
     def test_whatsapp_price_alone_never_proves_seminovo_condition(self):
         base = {
             "modelo": "IPHONE 15", "categoria": "iPhones", "capacidade": "128GB",

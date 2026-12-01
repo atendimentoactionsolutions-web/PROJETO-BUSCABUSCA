@@ -45,7 +45,9 @@ class AdminMonitoringTests(unittest.TestCase):
                 patch.object(painel, "panel_groups_snapshot", return_value=(groups, "2026-11-27T12:00:00-0300", None)), \
                 patch.object(painel, "load_produtos", return_value=[{}, {}]), \
                 patch.object(painel, "load_fornecedores", side_effect=AssertionError("supplier registry should not be loaded")), \
-                patch.object(painel, "robot_dashboard_state", return_value={"coverage": {"status": "OK"}}):
+                patch.object(painel, "robot_dashboard_state", return_value={"coverage": {"status": "OK"}}), \
+                patch.object(painel, "weekly_observation_state",
+                             return_value={"status": "OBSERVANDO", "sampleCount": 1}):
             status, body = self.request("GET", "/api/panel-state")
 
         self.assertEqual(status, 200)
@@ -54,6 +56,7 @@ class AdminMonitoringTests(unittest.TestCase):
         self.assertEqual(payload["productsTodayCount"], 2)
         self.assertEqual(payload["groups"], groups)
         self.assertEqual(payload["robots"]["coverage"]["status"], "OK")
+        self.assertEqual(payload["weeklyObservation"]["sampleCount"], 1)
         self.assertFalse({"config", "fornecedores", "historico", "campaign", "logs"} & payload.keys())
 
     def test_outbound_and_campaign_endpoints_are_removed(self):
@@ -78,6 +81,8 @@ class AdminMonitoringTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('href="/admin.css"', html)
         self.assertIn('src="/admin.js"', html)
+        self.assertIn('href="#weekly-observation"', html)
+        self.assertIn('id="weeklyObservationDays"', html)
         for asset in ("/admin.css", "/admin.js"):
             with self.subTest(asset=asset):
                 status, body = self.request("GET", asset)
@@ -90,6 +95,13 @@ class AdminMonitoringTests(unittest.TestCase):
             robot = painel.robot_dashboard_state()["colors"]
         self.assertEqual(robot["status"], "ERRO")
         self.assertIn("audit failed", robot["lastError"])
+
+    def test_robot_health_records_run_duration(self):
+        with patch.dict(painel._robot_health, {}, clear=True):
+            with patch.object(painel.time, "time", side_effect=[1000.0, 1012.5]):
+                painel.record_robot_start("colors")
+                painel.record_robot_health("colors")
+            self.assertEqual(painel._robot_health["colors"]["lastDurationSeconds"], 12.5)
 
     def test_all_periodic_robots_report_five_minute_intervals(self):
         robots = painel.robot_dashboard_state()

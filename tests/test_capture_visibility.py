@@ -34,12 +34,12 @@ class PendingReasonsTest(unittest.TestCase):
         rows = [
             ["m1", 3, "", "linha_com_preco_a_conferir", "lista"],
             ["m1", 7, "", "linha_com_preco_a_conferir", "lista"],
-            ["m2", None, "", "imagem_ocr_confuso", "imagem"],
+            ["m2", None, "", "leitura_de_imagem_desativada", "imagem"],
             ["m3", 1, "IPHONE", "linha_com_preco_a_conferir", "lista"],
         ]
         self.assertEqual(
             painel.pending_reason_counts(rows),
-            [("linha_com_preco_a_conferir", 2), ("imagem_ocr_confuso", 1)],
+            [("linha_com_preco_a_conferir", 2), ("leitura_de_imagem_desativada", 1)],
         )
 
 

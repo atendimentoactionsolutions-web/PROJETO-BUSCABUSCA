@@ -1008,6 +1008,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 "groupsError": groups_error,
                 "coverageAudit": last_coverage_audit,
                 "robots": robot_dashboard_state(),
+                "weeklyObservation": weekly_observation_state(),
             })
             return
 
@@ -1167,7 +1168,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             participant_jid = str(body.get("participantJid", ""))
             push_name = str(body.get("pushName", ""))
             group_name = str(body.get("groupName", ""))
-            image_base64 = str(body.get("imageBase64", "")).strip()
+            has_image = bool(body.get("hasImage") or body.get("imageBase64"))
             msg_ts = body.get("timestamp")
 
             # Bloqueio explícito do grupo/comunidade 'iFindz - Produtos Apple'
@@ -1192,9 +1193,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                 "supplierName": sup_name, "supplierPhone": sup_phone, "text": text,
                 "groupName": group_name, "pushName": push_name, "timestamp": msg_ts,
                 "remoteJid": remote_jid, "participantJid": participant_jid,
-                "messageId": body.get("messageId"), "editKey": body.get("editKey"), "imageBase64": image_base64,
-                "hasImage": bool(image_base64 or body.get("hasImage")),
-                "mediaIssue": body.get("mediaIssue")
+                "messageId": body.get("messageId"), "editKey": body.get("editKey"), "imageBase64": "",
+                "hasImage": has_image,
+                "mediaIssue": "leitura_de_imagem_desativada" if has_image else None
             }
             identity = daily_review.save_message(BASE_DIR, message)
             if identity is None:
@@ -1302,6 +1303,21 @@ ROBOT_INTERVAL_SECONDS = {
 }
 _robot_health_lock = threading.Lock()
 _robot_health = {}
+_weekly_observation_lock = threading.Lock()
+_weekly_observation_cache = {
+    "status": "AGUARDANDO", "startedAt": None, "endsAt": None,
+    "sampleCount": 0, "days": [], "latest": None,
+}
+
+
+def weekly_observation_state():
+    with _weekly_observation_lock:
+        return dict(_weekly_observation_cache)
+
+
+def cache_weekly_observation(summary):
+    with _weekly_observation_lock:
+        _weekly_observation_cache.update(summary)
 
 
 def record_robot_start(name):
@@ -1327,6 +1343,10 @@ def record_robot_health(name, report=None, error=None):
             lastRunEpoch=now,
             inProgress=False,
         )
+        started = state.get("startedAtEpoch")
+        if isinstance(started, (int, float)):
+            state["lastDurationSeconds"] = max(0, now - started)
+        state.pop("startedAtEpoch", None)
         state["lastError"] = f"{type(error).__name__}: {error}" if error else None
         if error:
             state["status"] = "ERRO"
@@ -1408,9 +1428,73 @@ def robot_dashboard_state():
             "lastRun": state.get("lastRun") or report.get("checked"),
             "startedAt": state.get("startedAt"),
             "lastError": state.get("lastError"),
+            "durationSeconds": state.get("lastDurationSeconds"),
             "detail": detail,
         }
     return result
+
+
+def weekly_observation_snapshot():
+    robots = robot_dashboard_state()
+    capture = capture_monitor or {}
+    catalog = catalog_monitor or {}
+    coverage = last_coverage_audit or {}
+    reasons = {
+        reason: count
+        for reason, count in (capture.get("reviewPendingReasons") or [])
+    }
+    return {
+        "whatsappStatus": "UNAVAILABLE",
+        "productsToday": len(load_produtos()),
+        "capture": {
+            "pending": None,
+            "failed": None,
+            "accepted": capture.get("acceptedCandidates"),
+            "persisted": capture.get("persisted"),
+            "missing": capture.get("missing"),
+            "held": capture.get("held"),
+            "superseded": capture.get("superseded"),
+            "reviewPending": capture.get("reviewPendingMessages"),
+            "pendingReasons": reasons,
+        },
+        "catalog": {"issues": sum((catalog.get("issues") or {}).values())},
+        "coverage": {"unmonitored": coverage.get("unmonitoredGroupsCount")},
+        "robots": {
+            key: {"status": robot.get("status"), "durationSeconds": robot.get("durationSeconds")}
+            for key, robot in robots.items()
+        },
+    }
+
+
+def weekly_observation_worker():
+    try:
+        summary = daily_review.weekly_observation_summary(BASE_DIR)
+        cache_weekly_observation(summary)
+        if summary["status"] == "CONCLUÍDA":
+            add_panel_log("[OBSERVAÇÃO SEMANAL] Período de 7 dias concluído; dados preservados para revisão.")
+            return
+    except (OSError, ValueError, TimeoutError, sqlite3.Error, TypeError, KeyError) as exc:
+        add_panel_log(f"[OBSERVAÇÃO SEMANAL] Falha ao consultar o período: {type(exc).__name__}: {exc}")
+    time.sleep(30)
+    while True:
+        try:
+            snapshot = weekly_observation_snapshot()
+            try:
+                wa = bridge_get("/api/status?lite=1")
+            except (OSError, ValueError, TimeoutError):
+                wa = {"status": "UNAVAILABLE"}
+            snapshot["whatsappStatus"] = wa.get("status") or "UNAVAILABLE"
+            queue = wa.get("capture") or {}
+            snapshot["capture"]["pending"] = queue.get("pending")
+            snapshot["capture"]["failed"] = queue.get("failed")
+            summary = daily_review.record_weekly_observation(BASE_DIR, snapshot)
+            cache_weekly_observation(summary)
+            if summary["status"] == "CONCLUÍDA":
+                add_panel_log("[OBSERVAÇÃO SEMANAL] Período de 7 dias concluído; dados preservados para revisão.")
+                return
+        except (OSError, ValueError, TimeoutError, sqlite3.Error, TypeError, KeyError) as exc:
+            add_panel_log(f"[OBSERVAÇÃO SEMANAL] Falha ao registrar amostra: {type(exc).__name__}: {exc}")
+        time.sleep(ROBOT_INTERVAL_SECONDS["coverage"])
 
 
 def audit_capture_completeness():
@@ -1516,10 +1600,9 @@ def audit_capture_completeness():
 
 PENDING_REASON_LABELS = {
     "linha_com_preco_a_conferir": "linha com preço não lida",
-    "imagem_ocr_confuso": "imagem ilegível",
+    "leitura_de_imagem_desativada": "imagem pendente (leitura desativada)",
     "imagem_sem_texto_legivel": "imagem sem texto",
     "imagem_sem_original": "imagem não baixada",
-    "imagem_sem_cotacao_confirmada_no_texto": "imagem sem preço confirmado",
     "precos_divergentes_na_mensagem": "preços divergentes",
     "vinculo_com_a_mensagem_inconclusivo": "oferta sem linha de origem",
     "modelo_sem_confirmacao": "modelo não confirmado",
@@ -2099,6 +2182,7 @@ def main():
     threading.Thread(target=guardian_sweep_worker, daemon=True).start()
     threading.Thread(target=color_guardian_worker, daemon=True).start()
     threading.Thread(target=coverage_guardian_worker, daemon=True).start()
+    threading.Thread(target=weekly_observation_worker, daemon=True).start()
     threading.Thread(target=refresh_model_reference, daemon=True).start()
     threading.Thread(target=live_review_worker, daemon=True).start()
     threading.Thread(target=daily_review_worker, daemon=True).start()

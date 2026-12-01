@@ -108,6 +108,9 @@ function showRobots(robots) {
   body.replaceChildren(...rows.map(([key, robot]) => {
     const row = document.createElement('tr');
     const detail = robot.lastError || robot.detail || 'Sem pendências recentes';
+    const duration = Number(robot.durationSeconds);
+    const hasDuration = robot.durationSeconds !== null && robot.durationSeconds !== undefined && Number.isFinite(duration);
+    const durationText = hasDuration ? ` · última execução ${duration.toFixed(1)} s` : '';
     const values = [robot.label || key, robot.intervalLabel || 'Sob demanda'];
     for (const value of values) {
       const cell = document.createElement('td');
@@ -121,9 +124,48 @@ function showRobots(robots) {
     checked.textContent = formatTime(robot.lastRun);
     row.append(checked);
     const details = document.createElement('td');
-    details.textContent = safeText(detail);
+    details.textContent = safeText(`${detail}${durationText}`);
     if (robot.status === 'ERRO') details.className = 'robot-error';
     row.append(details);
+    return row;
+  }));
+}
+
+function showWeeklyObservation(observation) {
+  const data = observation || {};
+  const status = data.status || 'AGUARDANDO';
+  const badge = $('weeklyObservationBadge');
+  badge.textContent = status;
+  badge.className = `badge ${status === 'OBSERVANDO' ? 'warn' : status === 'CONCLUÍDA' ? 'ok' : ''}`;
+  const start = data.startedAt ? formatTime(data.startedAt) : 'aguardando início';
+  const end = data.endsAt ? formatTime(data.endsAt) : '—';
+  const latest = data.latest;
+  let summary = `${data.sampleCount ?? 0} amostras · início: ${start} · revisão: ${end}`;
+  if (latest) {
+    summary += ` · WhatsApp: ${latest.whatsappStatus} · fila: ${latest.queuePending ?? '—'} pendentes / ${latest.queueFailed ?? '—'} falhas`;
+    const reasons = Object.entries(latest.pendingReasons || {}).map(([reason, count]) => `${reason.replaceAll('_', ' ')}: ${count}`);
+    if (reasons.length) summary += ` · pendências: ${reasons.join(', ')}`;
+  }
+  $('weeklyObservationSummary').textContent = summary;
+
+  const body = $('weeklyObservationDays');
+  const days = Array.isArray(data.days) ? data.days : [];
+  if (!days.length) {
+    body.innerHTML = '<tr><td colspan="8">Aguardando dados da semana…</td></tr>';
+    return;
+  }
+  body.replaceChildren(...days.map(day => {
+    const row = document.createElement('tr');
+    const values = [
+      day.day, day.samples, day.robotErrorSamples, day.offersConfirmedMax,
+      day.offersMissingMax, day.reviewPendingMax, day.coverageUnmonitoredMax,
+      Number.isFinite(Number(day.robotDurationMax)) ? `${Number(day.robotDurationMax).toFixed(1)} s` : '—',
+    ];
+    for (const value of values) {
+      const cell = document.createElement('td');
+      cell.textContent = safeText(value ?? 0);
+      row.append(cell);
+    }
     return row;
   }));
 }
@@ -188,6 +230,7 @@ async function refreshPanel() {
     ]);
     showGroups(state);
     showRobots(state.robots);
+    showWeeklyObservation(state.weeklyObservation);
     const monitorError = state.groupsError || state.whatsappError || '';
     setFeedback($('monitorError'), monitorError, Boolean(monitorError));
   } catch (error) {

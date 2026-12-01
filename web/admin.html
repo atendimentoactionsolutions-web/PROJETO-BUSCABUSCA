@@ -20,9 +20,15 @@
       <button class="button secondary" id="logoutButton" type="button">Sair</button>
     </nav>
   </header>
-
   <main>
-    <section class="card accounts">
+    <nav class="section-nav" aria-label="Navegação da central">
+      <a href="#accounts">Contas</a>
+      <a href="#capture">Captura</a>
+      <a href="#robots">Robôs</a>
+      <a href="#weekly-observation">Observação semanal</a>
+      <a href="#groups">Comunidades</a>
+    </nav>
+    <section class="card accounts" id="accounts">
       <div class="section-heading">
         <div>
           <h1>Acessos de clientes</h1>
@@ -46,7 +52,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="capture">
       <div class="section-heading">
         <div>
           <h2>Captura ao vivo</h2>
@@ -64,7 +70,7 @@
       <p class="feedback error" id="monitorError" role="status" hidden></p>
     </section>
 
-    <section class="card">
+    <section class="card" id="robots">
       <div class="section-heading">
         <div>
           <h2>Robôs de qualidade e cobertura</h2>
@@ -79,7 +85,24 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="weekly-observation">
+      <div class="section-heading">
+        <div>
+          <h2>Observação semanal</h2>
+          <p>Dados agregados de captura, cobertura e robôs. Nenhum conteúdo de conversa é armazenado aqui.</p>
+        </div>
+        <span class="badge" id="weeklyObservationBadge">Aguardando</span>
+      </div>
+      <p class="coverage-summary" id="weeklyObservationSummary">Aguardando a primeira amostra.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Dia</th><th>Amostras</th><th>Amostras com falha</th><th>Confirmadas</th><th>Ausentes</th><th>Fontes pendentes</th><th>Fora da cobertura</th><th>Duração máx. do robô</th></tr></thead>
+          <tbody id="weeklyObservationDays"><tr><td colspan="8">Aguardando dados da semana…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="groups">
       <div class="section-heading">
         <div>
           <h2>Comunidades e grupos WhatsApp</h2>

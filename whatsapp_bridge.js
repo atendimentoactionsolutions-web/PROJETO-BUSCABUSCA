@@ -17,9 +17,7 @@ const makeWASocket = baileysModule.makeWASocket || baileysModule.default;
 const {
   useMultiFileAuthState,
   DisconnectReason,
-  downloadMediaMessage,
   Browsers,
-  BufferJSON,
   fetchLatestWaWebVersion,
   fetchLatestBaileysVersion
 } = baileysModule;
@@ -160,7 +158,11 @@ const captureQueue = new CaptureQueue({
   directory: path.join(__dirname, 'capturas_pendentes'),
   log: addLog,
   deliver: async payload => {
-    const { mediaMessage, ...body } = payload;
+    const { mediaMessage, imageBase64, ...body } = payload;
+    if (mediaMessage || imageBase64 || body.hasImage) {
+      body.hasImage = true;
+      body.mediaIssue = 'leitura_de_imagem_desativada';
+    }
     const dateOptions = { timeZone: 'America/Sao_Paulo' };
     const sameDay = new Date(Number(payload.timestamp) * 1000).toLocaleDateString('en-CA', dateOptions)
       === new Date().toLocaleDateString('en-CA', dateOptions);
@@ -178,30 +180,6 @@ const captureQueue = new CaptureQueue({
         return { parsedCount: 0 };
       }
       body.groupName = subject;
-    }
-    // Let the panel acknowledge expired lists without repeatedly downloading old media.
-    if (mediaMessage && sameDay) {
-      body.hasImage = true;
-      try {
-        const message = JSON.parse(mediaMessage, BufferJSON.reviver);
-        if (message.message?.protocolMessage?.editedMessage) {
-          message.message = message.message.protocolMessage.editedMessage;
-        }
-        const buffer = await withTimeout(downloadMediaMessage(message, 'buffer', {}), 20000, 'Tempo esgotado ao baixar imagem; lista preservada');
-        if (Buffer.isBuffer(buffer) && buffer.length && buffer.length <= 10 * 1024 * 1024) {
-          body.imageBase64 = buffer.toString('base64');
-        } else {
-          body.mediaIssue = 'imagem_vazia_ou_acima_de_10mb';
-        }
-      } catch (mediaErr) {
-        if (/empty media key/i.test(mediaErr?.message || '')) {
-          body.mediaIssue = 'imagem_sem_chave_de_download';
-          // Newsletter/canal público sem chave de criptografia de mídia privada
-          addLog(`[MEDIA] Mídia pública/newsletter sem media key; processando texto da legenda.`);
-        } else {
-          throw mediaErr;
-        }
-      }
     }
     const data = await deliverCapture(PANEL_INGEST_URL, body);
     if (data.parsedCount > 0) {
@@ -893,7 +871,7 @@ async function forwardMessageToProductParser(msg, { isEdited = false, editTimest
 
     const looksLikePrivateAppleList =
       !isGroup &&
-      (/(?:iphone|ipad|macbook|imac|mac\s*(?:mini|studio|pro|air|neo)|apple\s*watch|watch\s*(?:ultra|s\d+|se)|airpods|apple\s*pencil|magic\s*(?:mouse|keyboard|trackpad)|airtag)/i.test(text || '') || hasImg);
+      /(?:iphone|ipad|macbook|imac|mac\s*(?:mini|studio|pro|air|neo)|apple\s*watch|watch\s*(?:ultra|s\d+|se)|airpods|apple\s*pencil|magic\s*(?:mouse|keyboard|trackpad)|airtag)/i.test(text || '');
 
     // Processar mensagens dos 204 fornecedores (inclusive no privado), canais (@newsletter) ou comunidades/grupos monitorados
     const isSupplier =
@@ -969,8 +947,7 @@ async function forwardMessageToProductParser(msg, { isEdited = false, editTimest
       messageId: msg.message?.protocolMessage?.key?.id || msg.key?.id || '',
       ...(editKey ? { editKey } : {}),
       text: text || '',
-      imageBase64: '',
-      ...(hasImg ? { mediaMessage: JSON.stringify(msg, BufferJSON.replacer) } : {}),
+      hasImage: hasImg,
       remoteJid: resolvedRemoteJid,
       participantJid: effectiveParticipantJid,
       pushName: pushName || savedContactName,
