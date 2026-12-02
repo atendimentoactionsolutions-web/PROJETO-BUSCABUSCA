@@ -39,6 +39,7 @@ from price_guardian import (
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DAILY_AUDIT_REPORT_FILE = os.path.join(BASE_DIR, "ultima_revisao_diaria.json")
 FORNECEDORES_FILE = os.path.join(BASE_DIR, "fornecedores.json")
 CATALOG_ARCHIVE_DIR = os.path.join(BASE_DIR, "catalogo_arquivo")
 PRODUTOS_FILE = os.path.join(BASE_DIR, "produtos_dia.json")
@@ -46,6 +47,56 @@ PRODUTOS_FILE = os.path.join(BASE_DIR, "produtos_dia.json")
 PANEL_PORT = int(os.environ.get("PORT", "3050"))
 BRIDGE_PORT = int(os.environ.get("BRIDGE_PORT", "3051"))
 BRIDGE_URL = f"http://127.0.0.1:{BRIDGE_PORT}"
+
+
+def daily_audit_report_state():
+    try:
+        with open(DAILY_AUDIT_REPORT_FILE, encoding="utf-8") as report_file:
+            report = json.load(report_file)
+    except FileNotFoundError:
+        return {
+            "status": "AGUARDANDO",
+            "summary": "Aguardando a primeira revisão diária.",
+            "checks": [],
+        }
+    except (OSError, json.JSONDecodeError) as exc:
+        return {
+            "status": "ERRO",
+            "summary": f"Não foi possível ler a revisão diária ({type(exc).__name__}).",
+            "checks": [],
+        }
+    if not isinstance(report, dict) or not isinstance(report.get("checks"), list):
+        return {
+            "status": "ERRO",
+            "summary": "O relatório da revisão diária está em formato inválido.",
+            "checks": [],
+        }
+    try:
+        checked_at = datetime.datetime.fromisoformat(report.get("checkedAt", ""))
+        if checked_at.tzinfo is None:
+            raise ValueError("fuso horário ausente")
+    except (TypeError, ValueError):
+        return {
+            "status": "ERRO",
+            "summary": "O horário do relatório da revisão diária está inválido.",
+            "checks": [],
+        }
+    age = datetime.datetime.now(checked_at.tzinfo) - checked_at
+    if age > datetime.timedelta(hours=26):
+        age_hours = int(age.total_seconds() // 3600)
+        checks = [*report["checks"], {
+            "name": "Atualidade do relatório",
+            "status": "ALERTA",
+            "detail": f"última execução há {age_hours}h",
+        }]
+        return {
+            **report,
+            "status": "ALERTA" if report.get("status") != "ERRO" else "ERRO",
+            "summary": f"Revisão diária atrasada; último relatório há {age_hours}h.",
+            "checks": checks,
+        }
+    return report
+
 
 DEFAULT_NODE_WIN = r"C:\Users\Mundo Apple\.gemini\antigravity\scratch\node-env\node-v20.17.0-win-x64\node.exe"
 NODE_EXE = DEFAULT_NODE_WIN if os.path.exists(DEFAULT_NODE_WIN) else (shutil.which("node") or "node")
@@ -1088,6 +1139,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 "coverageAudit": last_coverage_audit,
                 "robots": robot_dashboard_state(),
                 "weeklyObservation": weekly_observation_state(),
+                "dailyReview": daily_audit_report_state(),
             })
             return
 

@@ -25,6 +25,7 @@
       <a href="#accounts">Contas</a>
       <a href="#capture">Captura</a>
       <a href="#robots">Robôs</a>
+      <a href="#daily-review">Revisão diária</a>
       <a href="#weekly-observation">Observação semanal</a>
       <a href="#groups">Comunidades</a>
     </nav>
@@ -81,6 +82,23 @@
         <table>
           <thead><tr><th>Robô</th><th>Intervalo</th><th>Estado</th><th>Última execução</th><th>Detalhe</th></tr></thead>
           <tbody id="robotsBody"><tr><td colspan="5">Aguardando os robôs…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="daily-review">
+      <div class="section-heading">
+        <div>
+          <h2>Revisão diária automatizada</h2>
+          <p>Executada às 18h15 BRT. Somente leitura; não altera preços, contas, catálogo ou WhatsApp.</p>
+        </div>
+        <span class="badge" id="dailyReviewBadge">Aguardando</span>
+      </div>
+      <p class="coverage-summary" id="dailyReviewSummary">Aguardando a primeira revisão diária.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Verificação</th><th>Estado</th><th>Resultado</th></tr></thead>
+          <tbody id="dailyReviewChecks"><tr><td colspan="3">Primeira execução prevista para as 18h15 BRT.</td></tr></tbody>
         </table>
       </div>
     </section>

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the O Fornecedor daily operational audit
+
+[Timer]
+OnCalendar=*-*-* 18:15:00 America/Sao_Paulo
+Persistent=true
+AccuracySec=1min
+Unit=ofornecedor-daily-review.service
+
+[Install]
+WantedBy=timers.target

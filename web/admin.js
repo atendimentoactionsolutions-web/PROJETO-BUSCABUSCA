@@ -171,6 +171,34 @@ function showWeeklyObservation(observation) {
   }));
 }
 
+function showDailyReview(review) {
+  const data = review || {};
+  const status = data.status || 'AGUARDANDO';
+  const badge = $('dailyReviewBadge');
+  badge.textContent = status;
+  badge.className = `badge ${status === 'OK' ? 'ok' : status === 'ERRO' ? 'error' : status === 'ALERTA' ? 'warn' : ''}`;
+  const checkedAt = data.checkedAt ? ` · última execução: ${formatTime(data.checkedAt)}` : '';
+  $('dailyReviewSummary').textContent = `${data.summary || 'Aguardando a primeira revisão diária.'}${checkedAt}`;
+
+  const body = $('dailyReviewChecks');
+  const checks = Array.isArray(data.checks) ? data.checks : [];
+  if (!checks.length) {
+    body.innerHTML = '<tr><td colspan="3">Aguardando a primeira revisão diária.</td></tr>';
+    return;
+  }
+  body.replaceChildren(...checks.map(check => {
+    const row = document.createElement('tr');
+    const name = document.createElement('td');
+    name.textContent = safeText(check.name);
+    const state = document.createElement('td');
+    state.append(statusPill(check.status || 'ERRO'));
+    const detail = document.createElement('td');
+    detail.textContent = safeText(check.detail);
+    row.append(name, state, detail);
+    return row;
+  }));
+}
+
 function showGroups(data) {
   const wa = data.whatsapp || {};
   const connected = wa.status === 'CONNECTED';
@@ -248,6 +276,7 @@ async function refreshPanel() {
     showGroups(state);
     showRobots(state.robots);
     showWeeklyObservation(state.weeklyObservation);
+    showDailyReview(state.dailyReview);
     const monitorError = state.groupsError || state.whatsappError || '';
     setFeedback($('monitorError'), monitorError, Boolean(monitorError));
   } catch (error) {

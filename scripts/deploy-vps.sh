@@ -36,7 +36,7 @@ backup_candidates=(
   painel.py android_catalog.py daily_review.py color_guardian.py category_guardians.py coverage_guardian.py access_control.py
   whatsapp_bridge.js capture_queue.js invite_queue.js invite_policy.js parser_listas.py
   price_guardian.py apple_reference.py apple_launch_guardian.py apple_reference_seed.json package.json package-lock.json
-  README.md .gitignore INICIAR_DISPARADOR.bat web tests scripts
+  README.md .gitignore INICIAR_DISPARADOR.bat web tests scripts systemd
 )
 backup_paths=()
 for path in "${backup_candidates[@]}"; do
@@ -54,26 +54,66 @@ with sqlite3.connect(sys.argv[1]) as source, sqlite3.connect(sys.argv[2]) as des
 PY
   chmod 600 "$backup/accounts.db"
 fi
+systemd_backup="$backup/systemd"
+mkdir -p "$systemd_backup"
+timer_was_active=0
+timer_was_enabled=0
+if systemctl is-active --quiet ofornecedor-daily-review.timer; then
+  timer_was_active=1
+fi
+if systemctl is-enabled --quiet ofornecedor-daily-review.timer; then
+  timer_was_enabled=1
+fi
+for unit in ofornecedor-daily-review.service ofornecedor-daily-review.timer; do
+  if [ -f "/etc/systemd/system/$unit" ]; then
+    cp -p "/etc/systemd/system/$unit" "$systemd_backup/$unit"
+  else
+    touch "$systemd_backup/$unit.absent"
+  fi
+done
 systemctl cat disparador-pxt > "$backup/service.txt"
 cd "$release"
 npm ci --omit=dev --no-audit --no-fund
 npm test
-python3 -m py_compile painel.py parser_listas.py price_guardian.py
+python3 -m py_compile painel.py parser_listas.py price_guardian.py scripts/daily_audit.py
 node --check whatsapp_bridge.js
+node --check web/admin.js
 restore() {
+  systemctl stop ofornecedor-daily-review.timer || true
+  systemctl stop ofornecedor-daily-review.service || true
   systemctl stop disparador-pxt || true
   tar -xzf "$backup/application.tar.gz" -C "$app"
   if test -d "$backup/node_modules"; then
     rm -rf "$app/node_modules"
     mv "$backup/node_modules" "$app/node_modules"
   fi
+  for unit in ofornecedor-daily-review.service ofornecedor-daily-review.timer; do
+    if [ -f "$systemd_backup/$unit" ]; then
+      install -m 0644 "$systemd_backup/$unit" "/etc/systemd/system/$unit"
+    else
+      rm -f "/etc/systemd/system/$unit"
+    fi
+  done
+  systemctl daemon-reload || true
   systemctl start disparador-pxt
+  if (( timer_was_enabled )); then
+    systemctl enable ofornecedor-daily-review.timer || true
+  else
+    systemctl disable ofornecedor-daily-review.timer || true
+  fi
+  if (( timer_was_active )); then
+    systemctl start ofornecedor-daily-review.timer || true
+  else
+    systemctl stop ofornecedor-daily-review.timer || true
+  fi
 }
 trap 'restore' ERR
+systemctl stop ofornecedor-daily-review.timer || true
+systemctl stop ofornecedor-daily-review.service || true
 systemctl stop disparador-pxt
 mv "$app/node_modules" "$backup/node_modules"
 mv "$release/node_modules" "$app/node_modules"
-mkdir -p "$app/web" "$app/tests" "$app/scripts"
+mkdir -p "$app/web" "$app/tests" "$app/scripts" "$app/systemd"
 for file in painel.py daily_review.py color_guardian.py category_guardians.py coverage_guardian.py access_control.py whatsapp_bridge.js capture_queue.js invite_queue.js invite_policy.js parser_listas.py price_guardian.py apple_reference.py apple_launch_guardian.py apple_reference_seed.json package.json package-lock.json README.md .gitignore INICIAR_DISPARADOR.bat; do
   cp "$release/$file" "$app/$file"
 done
@@ -84,6 +124,14 @@ cp "$release/scripts/review_catalog.py" "$app/scripts/review_catalog.py"
 cp "$release/scripts/audit_display.mjs" "$app/scripts/"
 cp "$release/scripts/patch-baileys.cjs" "$app/scripts/patch-baileys.cjs"
 cp "$release/scripts/showcase.mjs" "$app/scripts/showcase.mjs"
+cp "$release/scripts/daily_audit.py" "$app/scripts/daily_audit.py"
+cp "$release/systemd/ofornecedor-daily-review.service" "$app/systemd/"
+cp "$release/systemd/ofornecedor-daily-review.timer" "$app/systemd/"
+install -m 0644 "$release/systemd/ofornecedor-daily-review.service" /etc/systemd/system/ofornecedor-daily-review.service
+install -m 0644 "$release/systemd/ofornecedor-daily-review.timer" /etc/systemd/system/ofornecedor-daily-review.timer
+systemctl daemon-reload
+systemd-analyze verify /etc/systemd/system/ofornecedor-daily-review.service /etc/systemd/system/ofornecedor-daily-review.timer
+systemd-analyze calendar '*-*-* 18:15:00 America/Sao_Paulo' >/dev/null
 for file in android_catalog.py audit_prods.cjs clean_groups.cjs purge_unwanted.cjs price_guardian.cjs disparador.py delivery_tracking.js; do
   rm -f "$app/$file"
 done
@@ -95,5 +143,7 @@ for attempt in $(seq 1 30); do
 done
 curl -fsS http://127.0.0.1:3050/login | python3 -c 'import sys; assert "O Fornecedor" in sys.stdin.read()'
 systemctl is-active --quiet disparador-pxt
+systemctl enable --now ofornecedor-daily-review.timer
+systemctl is-active --quiet ofornecedor-daily-review.timer
 trap - ERR
 printf 'DEPLOY_OK backup=%s\n' "$backup"
