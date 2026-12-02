@@ -232,16 +232,16 @@ class CatalogTests(unittest.TestCase):
         with patch.object(painel, 'bridge_status_lite', return_value={'status': 'CONNECTED'}):
             feed = painel.build_api_v1_feed()
             sups = painel.build_api_v1_suppliers()
-        self.assertTrue(feed['ok'] and feed['dfuActive'] and feed['appleOnly'])
+        self.assertTrue(feed['ok'] and not feed['dfuActive'] and feed['appleOnly'])
         self.assertEqual(feed['totalOffers'], 7)
         self.assertEqual(sups['totalActiveToday'], 4)
         by_mod = {o['modelo']: o for o in feed['offers']}
-        self.assertEqual((by_mod['IPHONE 17 PRO MAX']['precoBase'], by_mod['IPHONE 17 PRO MAX']['dfu'], by_mod['IPHONE 17 PRO MAX']['preco'], by_mod['IPHONE 17 PRO MAX']['vitrineCategory']), (7500.0, 100, 7600.0, 'IPH'))
-        self.assertEqual((by_mod['IPHONE DUO']['precoBase'], by_mod['IPHONE DUO']['dfu'], by_mod['IPHONE DUO']['preco'], by_mod['IPHONE DUO']['vitrineCategory']), (15600.0, 200, 15800.0, 'IPH'))
+        self.assertEqual((by_mod['IPHONE 17 PRO MAX']['precoBase'], by_mod['IPHONE 17 PRO MAX']['dfu'], by_mod['IPHONE 17 PRO MAX']['preco'], by_mod['IPHONE 17 PRO MAX']['vitrineCategory']), (7500.0, 0, 7500.0, 'IPH'))
+        self.assertEqual((by_mod['IPHONE DUO']['precoBase'], by_mod['IPHONE DUO']['dfu'], by_mod['IPHONE DUO']['preco'], by_mod['IPHONE DUO']['vitrineCategory']), (15600.0, 0, 15600.0, 'IPH'))
         self.assertEqual(by_mod['IPHONE 17 PRO MAX']['telefone'], '5511999990001')
-        self.assertEqual((by_mod['MACBOOK AIR M5 13"']['dfu'], by_mod['MACBOOK AIR M5 13"']['preco'], by_mod['MACBOOK AIR M5 13"']['vitrineCategory']), (200, 8200.0, 'MCB'))
-        self.assertEqual((by_mod['IPAD 11 A16 WI-FI']['dfu'], by_mod['IPAD 11 A16 WI-FI']['preco'], by_mod['IPAD 11 A16 WI-FI']['vitrineCategory']), (50, 3050.0, 'IPAD'))
-        self.assertEqual((by_mod['APPLE WATCH S12 46MM GPS']['dfu'], by_mod['APPLE WATCH S12 46MM GPS']['preco'], by_mod['APPLE WATCH S12 46MM GPS']['vitrineCategory']), (100, 3100.0, 'RLG'))
+        self.assertEqual((by_mod['MACBOOK AIR M5 13"']['dfu'], by_mod['MACBOOK AIR M5 13"']['preco'], by_mod['MACBOOK AIR M5 13"']['vitrineCategory']), (0, 8000.0, 'MCB'))
+        self.assertEqual((by_mod['IPAD 11 A16 WI-FI']['dfu'], by_mod['IPAD 11 A16 WI-FI']['preco'], by_mod['IPAD 11 A16 WI-FI']['vitrineCategory']), (0, 3000.0, 'IPAD'))
+        self.assertEqual((by_mod['APPLE WATCH S12 46MM GPS']['dfu'], by_mod['APPLE WATCH S12 46MM GPS']['preco'], by_mod['APPLE WATCH S12 46MM GPS']['vitrineCategory']), (0, 3000.0, 'RLG'))
         self.assertEqual((by_mod['AIRPODS 4']['dfu'], by_mod['AIRPODS 4']['preco'], by_mod['AIRPODS 4']['vitrineCategory']), (0, 780.0, 'PODS'))
         self.assertEqual((by_mod['IPHONE 15']['dfu'], by_mod['IPHONE 15']['preco'], by_mod['IPHONE 15']['vitrineCategory'], by_mod['IPHONE 15']['isSeminovo']), (0, 2500.0, 'SEMI', True))
 

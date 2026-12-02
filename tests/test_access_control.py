@@ -60,7 +60,8 @@ class AccessControlTests(unittest.TestCase):
         self.assertEqual(accounts["cledson"]["role"], "master")
         self.assertFalse(accounts["cledson"]["dfu_enabled"])
         self.assertEqual(accounts["admin"]["role"], "user")
-        self.assertTrue(accounts["admin"]["dfu_enabled"])
+        # DFU globalmente desativado até ordem expressa do usuário
+        self.assertFalse(accounts["admin"]["dfu_enabled"])
 
         # Novo login criado sempre entra SEM DFU e sem permissão master
         client = access_control.create_account("joao", "1234", name="Loja do João", expires_at="2099-12-31")
@@ -68,17 +69,20 @@ class AccessControlTests(unittest.TestCase):
         self.assertFalse(client["dfu_enabled"])
         self.assertEqual(client["status"], "ativo")
 
-        # Pricing: ONLY admin recebe DFU; cledson e joao recebem preço puro
+        # Pricing: com DFU desativado, todos (inclusive admin) recebem preço puro;
+        # a tabela de faixas continua intacta quando force=True
         sample = [
             {"modelo": "IPHONE 17 PRO MAX", "categoria": "iPhones", "condicao": "Novo / Lacrado", "preco": 7500},
             {"modelo": "IPHONE DUO", "categoria": "iPhones", "condicao": "Novo / Lacrado", "preco": 14500},
             {"modelo": "MACBOOK AIR M5 13\"", "categoria": "MacBook & iMac", "condicao": "Novo / Lacrado", "preco": 8000},
             {"modelo": "IPHONE 15", "categoria": "iPhones", "condicao": "Seminovo", "preco": 2500},
         ]
-        p_admin = access_control.apply_user_pricing(sample, True, compute_dfu_delta)
+        p_admin_off = access_control.apply_user_pricing(sample, True, compute_dfu_delta)
         p_cledson = access_control.apply_user_pricing(sample, False, compute_dfu_delta)
-        self.assertEqual([x["preco"] for x in p_admin], [7600.0, 14700.0, 8200.0, 2500.0])
+        p_admin_forced = access_control.apply_user_pricing(sample, True, lambda item: compute_dfu_delta(item, force=True))
+        self.assertEqual([x["preco"] for x in p_admin_off], [7500.0, 14500.0, 8000.0, 2500.0])
         self.assertEqual([x["preco"] for x in p_cledson], [7500, 14500, 8000, 2500])
+        self.assertEqual([x["preco"] for x in p_admin_forced], [7600.0, 14700.0, 8200.0, 2500.0])
 
     def test_pause_password_change_expiry_and_delete(self):
         access_control.create_account("maria", "senha1", name="Maria", expires_at="2099-12-31")
@@ -165,7 +169,7 @@ class AccessControlTests(unittest.TestCase):
                 self.assertEqual(st_loc, 200)
                 self.assertEqual(json.loads(raw_loc)["products"][0]["preco"], 7500)
 
-                # 3. Login como `admin` -> vê COM DFU (+100 = 7600) e NÃO acessa /admin nem /api/accounts
+                # 3. Login como `admin` -> DFU desativado (preço base 7500) e NÃO acessa /admin nem /api/accounts
                 st_la, hdrs_la, _ = req("POST", "/api/auth/login", {"username": "admin", "password": "admin"}, headers=ext_headers)
                 self.assertEqual(st_la, 200)
                 cookie_admin = hdrs_la.get("Set-Cookie", "").split(";", 1)[0]
@@ -173,7 +177,7 @@ class AccessControlTests(unittest.TestCase):
                 self.assertEqual(st_pa, 200)
                 data_pa = json.loads(raw_pa)
                 self.assertTrue(data_pa["dfuApplied"])
-                self.assertEqual(data_pa["products"][0]["preco"], 7600.0)
+                self.assertEqual(data_pa["products"][0]["preco"], 7500)
                 st_adm_deny, hdrs_adm_deny, _ = req("GET", "/admin", headers={**ext_headers, "Cookie": cookie_admin})
                 self.assertEqual(st_adm_deny, 302)
                 self.assertEqual(hdrs_adm_deny.get("Location"), "/")
@@ -212,7 +216,7 @@ class AccessControlTests(unittest.TestCase):
                 self.assertTrue(etag1)
                 st_304, _, _ = req("GET", "/api/products", headers={**ext_headers, "Cookie": cookie_lucas, "If-None-Match": etag1})
                 self.assertEqual(st_304, 304)
-                # Atualiza preço -> invalida cache na hora e devolve novo valor para lucas (7400) e admin (7500)
+                # Atualiza preço -> invalida cache na hora e devolve novo valor para lucas e admin (7400, DFU desativado)
                 painel.save_produtos([
                     dict(modelo="IPHONE 17 PRO MAX", categoria="iPhones", capacidade="256GB", cor="LARANJA",
                          preco=7400, condicao="Novo / Lacrado", fornecedor="F1", telefone="5511999990001",
@@ -224,7 +228,7 @@ class AccessControlTests(unittest.TestCase):
                 self.assertEqual(json.loads(raw_new_l)["products"][0]["preco"], 7400)
                 st_new_a, _, raw_new_a = req("GET", "/api/products", headers={**ext_headers, "Cookie": cookie_admin})
                 self.assertEqual(st_new_a, 200)
-                self.assertEqual(json.loads(raw_new_a)["products"][0]["preco"], 7500.0)
+                self.assertEqual(json.loads(raw_new_a)["products"][0]["preco"], 7400)
         finally:
             server.shutdown()
             server.server_close()

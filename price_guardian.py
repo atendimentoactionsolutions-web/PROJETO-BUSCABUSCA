@@ -1243,7 +1243,12 @@ def run_guardian_sweep(rows, offer_key_fn=None, log_anomalies=True):
     return final_items, report
 
 
-def compute_dfu_delta(product):
+# Chave global do DFU: DESATIVADO por ordem do usuário (02/12/2026).
+# PROIBIDO reativar sem ordem expressa do usuário.
+DFU_ENABLED = False
+
+
+def compute_dfu_delta(product, *, force=False):
     """
     Regras oficiais de DFU (Ajuste Global de Custo Base):
     - iPhone Duo (Novo / Lacrado): +R$ 200
@@ -1252,7 +1257,10 @@ def compute_dfu_delta(product):
     - iPads (Novos / Lacrados): +R$ 50
     - Apple Watch (Novos / Lacrados): +R$ 100
     - Isentos (+R$ 0): AirPods, Acessórios Apple, Seminovos, Vitrine, Ativados, ASIS, CPO
+    Retorna 0 enquanto DFU_ENABLED=False (salvo force=True em testes das faixas).
     """
+    if not DFU_ENABLED and not force:
+        return 0
     if not isinstance(product, dict):
         return 0
     model = str(product.get("modelo") or "").upper()

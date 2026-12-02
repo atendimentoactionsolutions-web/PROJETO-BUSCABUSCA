@@ -34,7 +34,7 @@ from parser_listas import parse_supplier_message
 from price_guardian import (
     offer_color, public_price_review, review_quoted_price, validate_product,
     log_anomaly, equalize_catalog_prices, load_anomalies, run_guardian_sweep,
-    compute_dfu_delta, classify_vitrine_category, _is_seminovo_condition,
+    DFU_ENABLED, compute_dfu_delta, classify_vitrine_category, _is_seminovo_condition,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -187,7 +187,7 @@ def _get_products_http_payload(user):
                 _products_cache["http_bytes"].clear()
 
         if user:
-            dfu_flag = bool(user.get("dfu_enabled"))
+            dfu_flag = bool(DFU_ENABLED and user.get("dfu_enabled"))
             cache_key = ("user", user.get("username"), user.get("role"), user.get("expires_at"), dfu_flag)
         else:
             dfu_flag = False
@@ -613,7 +613,7 @@ def build_public_showcase(settings, account):
     slug = settings["slug"]
     with _products_cache_lock:
         version = _products_cache["version"]
-    cache_id = (version, settings.get("updatedAt"), settings.get("logoVersion"), bool(account.get("dfu_enabled")))
+    cache_id = (version, settings.get("updatedAt"), settings.get("logoVersion"), bool(DFU_ENABLED and account.get("dfu_enabled")))
     cached = _showcase_cache.get(slug)
     if cached and cached["id"] == cache_id and time.monotonic() - cached["at"] < SHOWCASE_TTL_SECONDS:
         return cached["payload"]
@@ -622,7 +622,7 @@ def build_public_showcase(settings, account):
         if cached and cached["id"] == cache_id and time.monotonic() - cached["at"] < SHOWCASE_TTL_SECONDS:
             return cached["payload"]
         produtos, _ = public_price_review(load_produtos())
-        priced = access_control.apply_user_pricing(produtos, bool(account.get("dfu_enabled")), compute_dfu_delta)
+        priced = access_control.apply_user_pricing(produtos, bool(DFU_ENABLED and account.get("dfu_enabled")), compute_dfu_delta)
         proc = subprocess.run(
             [NODE_EXE, SHOWCASE_SCRIPT],
             input=json.dumps({"products": priced, "rules": settings["rules"], "fixedPrices": settings.get("fixedPrices", {}), "fees": access_control.active_store_fees(settings.get("fees"))}, ensure_ascii=False),
@@ -980,7 +980,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                     "monitoredChannels": max(int(wa.get("communitiesCount", 0)), int(wa.get("archivedMonitoredCount", 0))),
                     "totalOffers": len(prods),
                     "totalSuppliers": len(forns),
-                    "dfuActive": True,
+                    "dfuActive": bool(DFU_ENABLED),
                     "lastSweep": last_guardian_sweep,
                     "lastColorAudit": last_color_audit,
                     "lastCoverageAudit": last_coverage_audit,
@@ -1861,7 +1861,7 @@ def build_api_v1_feed(query_params=None):
         "ok": True,
         "date": get_today_str(),
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "dfuActive": True,
+        "dfuActive": bool(DFU_ENABLED),
         "appleOnly": True,
         "whatsappStatus": wa.get("status", "CONNECTING"),
         "totalOffers": len(offers),

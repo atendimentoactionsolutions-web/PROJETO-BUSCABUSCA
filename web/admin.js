@@ -37,7 +37,8 @@ function showAccounts(data) {
   }
   body.replaceChildren(...accounts.map(account => {
     const row = document.createElement('tr');
-    const role = account.is_master ? 'Master' : (account.dfu_enabled ? 'Conta especial' : 'Cliente');
+    const isSpecial = account.username === 'admin' || account.dfu_enabled;
+    const role = account.is_master ? 'Master' : (isSpecial ? 'Conta especial' : 'Cliente');
     const statusClass = account.status === 'ativo' ? 'ok' : (account.status === 'pausado' ? 'warn' : 'error');
     const cells = [
       account.username,
@@ -73,7 +74,7 @@ function showAccounts(data) {
     if (!account.is_master) addAction(account.active ? 'Pausar' : 'Ativar', 'toggle');
     addAction('Senha', 'password');
     if (!account.is_master) addAction('Vencimento', 'expiry');
-    if (!account.is_master && !account.dfu_enabled) addAction('Remover', 'delete', true);
+    if (!account.is_master && !isSpecial) addAction('Remover', 'delete', true);
     actions.append(buttons);
     row.append(actions);
     return row;

@@ -355,13 +355,18 @@ def _ensure_seed_and_invariants(conn):
         )
 
     # 3. Garante invariantes estruturais sem nunca apagar clientes nem alterar senhas
+    try:
+        from price_guardian import DFU_ENABLED as _dfu_global
+    except ImportError:
+        _dfu_global = False
+    admin_dfu = 1 if _dfu_global else 0
     conn.execute(
         "UPDATE accounts SET role='master', dfu_enabled=0, active=1, expires_at=NULL WHERE username=?",
         (MASTER_USERNAME,),
     )
     conn.execute(
-        "UPDATE accounts SET role='user', dfu_enabled=1 WHERE username=?",
-        (EXCLUSIVE_DFU_USERNAME,),
+        "UPDATE accounts SET role='user', dfu_enabled=? WHERE username=?",
+        (admin_dfu, EXCLUSIVE_DFU_USERNAME),
     )
     conn.execute(
         "UPDATE accounts SET role='user', dfu_enabled=0 WHERE username NOT IN (?, ?)",

@@ -49,7 +49,11 @@ export function categoryOf(product) {
   }
   return 'accessories';
 }
-export function getDfuDelta(product, category = null) {
+// Chave global do DFU: DESATIVADO por ordem do usuário (02/12/2026) — só reativar quando mandar.
+export const DFU_ENABLED = false;
+
+export function getDfuDelta(product, category = null, { force = false } = {}) {
+  if (!DFU_ENABLED && !force) return 0;
   if (!product || typeof product !== 'object') return 0;
   if (isSeminovoProduct(product)) return 0;
   const rawCond = normalize(product.condicao);

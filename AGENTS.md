@@ -162,3 +162,7 @@ Busca de mensagens do dia (02/12/2026). A cada 5 minutos, dentro da janela 06h�
 02/12/2026 — Listas de Mac/iPad com configuração no cabeçalho, várias linhas de cores e um preço final devem gerar uma oferta por cor e preservar o bloco original. Ex.: MacBook Neo 8/512GB, Blush/Silver/Cítrus, R$ 5.800. Em Watch, uma linha isolada de pulseira (“Black Ocean Band”) pode separar o modelo do preço; preservar o acabamento explícito da caixa e a condição CPO. Cor marcada ❌ não é oferta. Na releitura ela pode separar variantes disponíveis do mesmo cabeçalho. “Air pods” inicia outro produto e encerra o Mac anterior.
 
 Teste de venda do admin (02/12/2026): iPhone 18 Pro Max 256 GB Black na categoria de novos tem preço final à vista fixo de R$ 9.950,00. A mesma regra vale na Loja física e no link público dessa conta. Aplicar antes do cálculo de parcelas e preservar custo, demais variantes e demais contas.
+
+44. **DFU DESATIVADO globalmente (02/12/2026 — SÓ REATIVAR QUANDO O USUÁRIO MANDAR):**
+    - `price_guardian.DFU_ENABLED = False` e `web/catalog.js` `DFU_ENABLED = false`. Todos os usuários (inclusive `admin`), vitrine pública (`/loja/<slug>`), `/api/products`, `/api/v1/feed` e `/api/v1/status` operam com **DFU = R$ 0** (preço base puro).
+    - A tabela de faixas (+200 Duo/Mac, +100 iPhones/Watch, +50 iPad) permanece preservada no código atrás da chave `DFU_ENABLED`, mas **NUNCA** deve ser reativada sem autorização expressa do usuário. A conta `admin` segue protegida contra exclusão no `/admin` (`web/admin.js` e `access_control.py`).
