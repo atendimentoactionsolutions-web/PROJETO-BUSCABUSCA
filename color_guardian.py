@@ -438,33 +438,66 @@ def extract_case_color_from_line(u_model, raw_line):
     return ""
 
 
+def _color_cache_file():
+    return os.environ.get("BUSCABUSCA_COLOR_CACHE_FILE") or COLOR_CACHE_FILE
+
+
 def _load_learned_cache():
     global _learned_cache
+    target = _color_cache_file()
     with _cache_lock:
-        if _learned_cache is not None:
-            return _learned_cache
+        if _learned_cache is not None and _learned_cache.get("__path__") == target:
+            return _learned_cache["data"]
+        data = {}
         try:
-            if os.path.exists(COLOR_CACHE_FILE):
-                with open(COLOR_CACHE_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                if isinstance(data, dict):
-                    _learned_cache = data
-                    return _learned_cache
+            if os.path.exists(target):
+                with open(target, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    data = loaded
         except Exception:
-            pass
-        _learned_cache = {}
-        return _learned_cache
+            data = {}
+        _learned_cache = {"__path__": target, "data": data}
+        return data
 
 
 def _save_learned_cache(cache):
+    target = _color_cache_file()
     with _cache_lock:
         try:
-            fd, tmp = tempfile.mkstemp(prefix=".colors-", suffix=".tmp", dir=BASE_DIR)
+            folder = os.path.dirname(os.path.abspath(target))
+            os.makedirs(folder, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix=".colors-", suffix=".tmp", dir=folder)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(cache, f, ensure_ascii=False, indent=2)
-            os.replace(tmp, COLOR_CACHE_FILE)
+            os.replace(tmp, target)
+            _learned_cache = {"__path__": target, "data": cache}
         except OSError:
             pass
+
+
+def register_learned_colors(u_model, raw_colors, source="apple_launch_guardian"):
+    """Registra cores oficiais aprendidas para um lançamento Apple confirmado."""
+    ck = _model_cache_key(u_model)
+    if not ck or not raw_colors:
+        return []
+    normalized = set()
+    for c in raw_colors:
+        ak = _ascii_key(c)
+        if ak in CANONICAL_COLOR_MAP:
+            normalized.add(CANONICAL_COLOR_MAP[ak])
+    if not normalized:
+        return []
+    cache = _load_learned_cache()
+    with _cache_lock:
+        cache[ck] = {
+            "colors": sorted(normalized),
+            "raw": list(raw_colors),
+            "learnedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "source": source,
+        }
+        _save_learned_cache(cache)
+    return sorted(normalized)
 
 
 def _model_cache_key(u_model):

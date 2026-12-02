@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "apple_reference_cache.json"
 GUIDES = {"IPHONE": "108044", "AIRPODS": "109525", "APPLE WATCH": "108056",
           "IPAD": "108043", "MACBOOK AIR": "102869", "MACBOOK PRO": "108052",
-          "MAC MINI": "102852", "MAC STUDIO": "102231", "IMAC": "108054"}
+          "MAC MINI": "102852", "MAC STUDIO": "102231", "IMAC": "108054",
+          "APPLE TV": "101605"}
 lock = threading.Lock()
 
 
@@ -58,22 +59,65 @@ def refresh(force=False):
             index.update(updated)
 
 
+def _is_confirmed_launch(model):
+    """Consulta o registro persistente do Robô Radar de Lançamentos Apple."""
+    try:
+        import apple_launch_guardian
+        return apple_launch_guardian.is_confirmed_launch(model)
+    except Exception:
+        return False
+
+
 def model_status(model):
     """None: família sem guia; True: correspondência; False: exige confirmação."""
     m = normalized(model)
     # Algumas gerações aparecem apenas com o ano no título do guia.
-    spec_articles = {"MACBOOK PRO M6 14": "148300", "MAC STUDIO M5 MAX": "128107",
-                     "IPAD MINI A20 PRO WI FI": "149482", "IPAD MINI A20 PRO WI FI CELLULAR": "149482","IMAC M4 24": "121557", "MAC MINI M4": "121555", "MAC MINI M4 PRO": "121555",
-                     "MAC MINI M2": "111837", "MAC MINI M2 PRO": "111837",
-                     "MAC STUDIO M1 MAX": "102231", "MAC STUDIO M1 ULTRA": "102231",
-                     "MAC STUDIO M2 MAX": "102231", "MAC STUDIO M2 ULTRA": "102231",
-                     "MAC STUDIO M3 ULTRA": "122211", "MAC STUDIO M4 MAX": "122211", "MACBOOK AIR M1 13": "111883",
-                     "MACBOOK PRO M3 MAX 14": "117736", "MACBOOK NEO 13": "126322"}
+    spec_articles = {
+        "MACBOOK PRO M6 14": "148300",
+        "MACBOOK PRO M5 PRO PROLED 14": "108052",
+        "MACBOOK PRO M5 PRO PROLED 16": "108052",
+        "MACBOOK PRO M5 MAX PROLED 14": "108052",
+        "MACBOOK PRO M5 MAX PROLED 16": "108052",
+        "MACBOOK PRO M4 14": "121553",
+        "MACBOOK PRO M4 PRO 14": "121553",
+        "MACBOOK PRO M4 PRO 16": "121554",
+        "MACBOOK PRO M4 MAX 14": "121553",
+        "MACBOOK PRO M4 MAX 16": "121554",
+        "MACBOOK PRO M3 14": "117735",
+        "MACBOOK PRO M3 PRO 14": "117736",
+        "MACBOOK PRO M3 PRO 16": "117737",
+        "MACBOOK PRO M3 MAX 14": "117736",
+        "MACBOOK PRO M3 MAX 16": "117737",
+        "MACBOOK PRO M2 PRO 14": "111340",
+        "MACBOOK PRO M2 PRO 16": "111341",
+        "MACBOOK PRO M2 MAX 14": "111340",
+        "MACBOOK PRO M2 MAX 16": "111341",
+        "MAC STUDIO M5 MAX": "128107",
+        "IPAD MINI A20 PRO WI FI": "149482",
+        "IPAD MINI A20 PRO WI FI CELLULAR": "149482",
+        "IMAC M4 24": "121557",
+        "MAC MINI M4": "121555",
+        "MAC MINI M4 PRO": "121555",
+        "MAC MINI M2": "111837",
+        "MAC MINI M2 PRO": "111837",
+        "MAC STUDIO M1 MAX": "102231",
+        "MAC STUDIO M1 ULTRA": "102231",
+        "MAC STUDIO M2 MAX": "102231",
+        "MAC STUDIO M2 ULTRA": "102231",
+        "MAC STUDIO M3 ULTRA": "122211",
+        "MAC STUDIO M4 MAX": "122211",
+        "MACBOOK AIR M1 13": "111883",
+        "MACBOOK NEO 13": "126322",
+    }
     if m in spec_articles:
+        return True
+    if _is_confirmed_launch(model):
         return True
     family = next((f for f in GUIDES if m.startswith(f + " ")), None)
     if not family:
         return None
+    if family == "APPLE TV":
+        return True if re.match(r"^APPLE TV (?:HD|4K(?:\s+\d+(?:ST|ND|RD|TH)?\s+GEN|\s+\d+\s+GEN)?)$", m) else False
     with lock:
         names = index.get(family, {}).get("names", ())
     if family == "IPHONE":

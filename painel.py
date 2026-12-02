@@ -26,6 +26,7 @@ if hasattr(time, "tzset"):
 
 import daily_review
 import apple_reference
+import apple_launch_guardian
 import category_guardians
 import color_guardian
 import coverage_guardian
@@ -324,25 +325,49 @@ def pending_models():
         return [r for r in json.load(stream) if r.get("data") == get_today_str()]
 
 
+def perform_apple_launch_audit(force_refresh=False):
+    """Executa o Robô Radar de Lançamentos Apple: monitora modelos oficiais e libera novos cards confirmados."""
+    global last_launch_audit
+    with products_lock:
+        pending = pending_models()
+    confirmed, remaining, report = apple_launch_guardian.run_apple_launch_audit(
+        pending,
+        refresh_guides=True,
+        force_refresh=force_refresh,
+        fetch_rss=True,
+        use_ai=True,
+    )
+    with products_lock:
+        if confirmed:
+            upsert_parsed_products(confirmed)
+        if os.path.exists(REFERENCE_PENDING) or remaining:
+            atomic_json_write(REFERENCE_PENDING, remaining)
+    last_launch_audit = report
+    record_robot_health("apple_launches", report=report)
+    if report.get("confirmedModels"):
+        names = ", ".join(m["model"] for m in report["confirmedModels"][:6])
+        add_panel_log(
+            f"[RADAR LANÇAMENTOS APPLE] 🚀 {len(report['confirmedModels'])} lançamento(s) confirmado(s) "
+            f"({names}) -> {len(confirmed)} oferta(s) liberada(s) no catálogo."
+        )
+    return report
+
+
 def refresh_model_reference():
     last_lookup = float("-inf")
+    time.sleep(25)
     while True:
+        record_robot_start("apple_launches")
         try:
             force = reference_wakeup.is_set() and time.monotonic() - last_lookup >= 900
             reference_wakeup.clear()
             if force:
                 last_lookup = time.monotonic()
-            apple_reference.refresh(force=force)
-            with products_lock:
-                pending = pending_models()
-                confirmed = [r for r in pending if apple_reference.model_status(r["modelo"]) is True]
-                if confirmed:
-                    upsert_parsed_products(confirmed)
-                if os.path.exists(REFERENCE_PENDING):
-                    atomic_json_write(REFERENCE_PENDING, [r for r in pending if r not in confirmed])
+            perform_apple_launch_audit(force_refresh=force)
         except Exception as exc:
-            print(f"[REFERÊNCIA APPLE] {type(exc).__name__}", flush=True)
-        reference_wakeup.wait(900)
+            record_robot_health("apple_launches", error=exc)
+            print(f"[RADAR LANÇAMENTOS APPLE] {type(exc).__name__}: {exc}", flush=True)
+        reference_wakeup.wait(ROBOT_INTERVAL_SECONDS["apple_launches"])
 
 
 def upsert_parsed_products(new_items):
@@ -660,7 +685,7 @@ def build_public_showcase(settings, account):
         priced = access_control.apply_user_pricing(produtos, bool(DFU_ENABLED and account.get("dfu_enabled")), compute_dfu_delta)
         proc = subprocess.run(
             [NODE_EXE, SHOWCASE_SCRIPT],
-            input=json.dumps({"products": priced, "rules": settings["rules"], "fixedPrices": settings.get("fixedPrices", {}), "fees": access_control.active_store_fees(settings.get("fees"))}, ensure_ascii=False),
+            input=json.dumps({"products": priced, "rules": settings["rules"], "fees": access_control.active_store_fees(settings.get("fees"))}, ensure_ascii=False),
             capture_output=True, text=True, timeout=20, cwd=BASE_DIR,
         )
         result = json.loads(proc.stdout or "{}")
@@ -1349,6 +1374,7 @@ ROBOT_INTERVALS = {
     "daily": "5 min",
     "coverage": "5 min",
     "messages": "5 min",
+    "apple_launches": "5 min",
     **{key: "5 min" for key, _ in category_guardians.CATEGORY_ROBOT_SPECS},
 }
 ROBOT_INTERVAL_SECONDS = {
@@ -1359,8 +1385,10 @@ ROBOT_INTERVAL_SECONDS = {
     "daily": 300,
     "coverage": 300,
     "messages": 300,
+    "apple_launches": 300,
     **{key: 300 for key, _ in category_guardians.CATEGORY_ROBOT_SPECS},
 }
+last_launch_audit = {"checked": None, "status": "AGUARDANDO", "detail": "Aguardando primeira execução"}
 last_category_audits = {
     key: {"robot": key, "label": label, "checked": None, "analyzed": 0, "validAfter": 0, "removed": 0, "detail": "Aguardando primeira execução"}
     for key, label in category_guardians.CATEGORY_ROBOT_SPECS
@@ -1436,6 +1464,7 @@ def robot_dashboard_state():
         "daily": ("Revisão e releitura de listas", {}, None, None),
         "messages": ("Busca de mensagens do dia", last_message_search, None, None),
         "coverage": ("Auditor de comunidades e cobertura", last_coverage_audit, "monitoredTotal", None),
+        "apple_launches": ("Radar de lançamentos Apple", last_launch_audit, None, None),
         **{
             key: (label, last_category_audits.get(key, {}), "analyzed", "validAfter")
             for key, label in category_guardians.CATEGORY_ROBOT_SPECS
@@ -1483,6 +1512,8 @@ def robot_dashboard_state():
                     ) + ")"
         elif key == "messages":
             detail = report.get("detail", "Aguardando busca de mensagens")
+        elif key == "apple_launches":
+            detail = report.get("detail", "Aguardando primeira execução")
         elif key.startswith("cat_") and report.get("detail"):
             detail = report["detail"]
         elif analyzed_key:
