@@ -71,6 +71,7 @@ let connectionChangedAt = Date.now();
 let lastReceivedAt = null;
 let watchdogBusy = false;
 let scanGeneration = null;
+let historySweepGeneration = null;
 
 function setConnectionStatus(status) {
   connectionStatus = status;
@@ -704,13 +705,18 @@ async function scanArchivedAndCommunities(generation) {
 
   // 3. Solicitar histórico sob demanda (fetchMessageHistory) de todos os arquivados, comunidades e privados com âncora de mensagem
   let requestedCount = 0;
-  for (const [jid] of realMessageAnchorsMap.entries()) {
-    if (!active()) return { ok: false, interrupted: true };
-    const ok = await requestOnDemandHistoryForChat(jid, 50);
-    if (ok) {
-      requestedCount++;
-      await new Promise((r) => setTimeout(r, 250));
+  historySweepGeneration = generation;
+  try {
+    for (const [jid] of realMessageAnchorsMap.entries()) {
+      if (!active()) return { ok: false, interrupted: true };
+      const ok = await requestOnDemandHistoryForChat(jid, 50);
+      if (ok) {
+        requestedCount++;
+        await new Promise((r) => setTimeout(r, 250));
+      }
     }
+  } finally {
+    if (historySweepGeneration === generation) historySweepGeneration = null;
   }
 
   addLog(`[VISTORIA] Vistoria: ${monitoredArchivedMap.size} canais/privados/comunidades mapeados, ${archivedCommunitiesCount} comunidades arquivadas e ${requestedCount} pedidos de histórico enviados.`);
@@ -1687,7 +1693,7 @@ app.post('/api/search-today', async (_req, res) => {
   const {dayKey, hour} = getBrasiliaTimeParts();
   if (hour < 6 || hour >= 18) return res.json({ok: true, detail: 'Fora da janela de captura'});
   if (connectionStatus !== 'CONNECTED' || !waSocket) return res.status(503).json({ok: false, error: 'WhatsApp desconectado'});
-  if (searchingMessages || scanGeneration !== null) return res.json({ok: true, detail: 'Busca de histórico já em andamento'});
+  if (searchingMessages || historySweepGeneration === socketGeneration) return res.json({ok: true, detail: 'Busca de histórico já em andamento'});
   resetHistorySearchDay(dayKey);
   const generation = socketGeneration;
   let requested = 0, failed = 0, missingAnchor = 0;
@@ -1712,7 +1718,7 @@ app.post('/api/search-today', async (_req, res) => {
     const deadline = Date.now() + 85000;
     for (const {jid, anchor} of candidates.slice(0, 24)) {
       if (generation !== socketGeneration || connectionStatus !== 'CONNECTED') throw new Error('Conexão interrompida');
-      if (Date.now() >= deadline || scanGeneration !== null || getBrasiliaTimeParts().hour >= 18) break;
+      if (Date.now() >= deadline || historySweepGeneration === generation || getBrasiliaTimeParts().hour >= 18) break;
       historyAttempts.set(jid, {id: anchor.key.id, at: Date.now()});
       if (await requestOnDemandHistoryForChat(jid, 50, anchor)) requested++;
       else failed++;
