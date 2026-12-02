@@ -168,6 +168,7 @@ test('first group message waits for its name and a blocked name never reaches in
   const end = source.indexOf('\n});', start);
   const names = new Map(), posted = [];
   const ctx = { groupMetaCache: names, groupSubjectCache: new Map(), groupMetaLastAttempt: new Map(),
+    GROUP_METADATA_RETRY_MS: 15 * 60 * 1000,
     getGroupDetails: async () => {}, isSafeGroupName: name => name !== 'iFindz',
     isNeverArchiveGroup: () => false, isInviteBlocked: () => false, PANEL_INGEST_URL: 'panel',
     deliverCapture: async (_, body) => { posted.push(body); return { parsedCount: 0 }; } };
@@ -180,6 +181,28 @@ test('first group message waits for its name and a blocked name never reaches in
   names.set(msg.remoteJid,{subject:'Grupo autorizado'});
   await deliver(msg);
   assert.equal(posted[0].groupName,'Grupo autorizado');
+});
+test('capture uses a known cached group name without waiting for a metadata refresh', async () => {
+  const start = source.indexOf('deliver: async payload =>');
+  const end = source.indexOf('\n});', start);
+  const posted = [];
+  const ctx = {
+    groupMetaCache: new Map(),
+    groupSubjectCache: new Map([['group@g.us', 'Fornecedor conhecido']]),
+    groupMetaLastAttempt: new Map(),
+    GROUP_METADATA_RETRY_MS: 15 * 60 * 1000,
+    getGroupDetails: async () => { throw new Error('unexpected metadata lookup'); },
+    isSafeGroupName: () => true,
+    isNeverArchiveGroup: () => false,
+    isInviteBlocked: () => false,
+    PANEL_INGEST_URL: 'panel',
+    deliverCapture: async (_, body) => { posted.push(body); return { parsedCount: 0 }; }
+  };
+  vm.createContext(ctx);
+  const deliver = vm.runInContext('({' + source.slice(start, end) + '}).deliver', ctx);
+  await deliver({ remoteJid: 'group@g.us', timestamp: Math.floor(Date.now() / 1000) });
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].groupName, 'Fornecedor conhecido');
 });
 test('busca avança até a mensagem mais antiga de cada conversa e reinicia na virada', () => {
   const fragment = source.slice(source.indexOf('const historyPages ='), source.indexOf("app.post('/api/search-today'"));

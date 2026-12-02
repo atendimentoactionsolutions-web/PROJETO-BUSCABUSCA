@@ -41,6 +41,7 @@ const suppliersFile = path.join(__dirname, 'fornecedores.json');
 const DEEP_SCAN_INTERVAL_MS = 45 * 60 * 1000;
 const WHATSAPP_REQUEST_INTERVAL_MS = 1000;
 const WHATSAPP_RATE_LIMIT_BACKOFF_MS = 60 * 1000;
+const GROUP_METADATA_RETRY_MS = 15 * 60 * 1000;
 
 let waSocket = null;
 let connecting = false;
@@ -212,11 +213,14 @@ const captureQueue = new CaptureQueue({
       === new Date().toLocaleDateString('en-CA', dateOptions);
     if (sameDay && payload.remoteJid?.endsWith('@g.us')) {
       const jid = payload.remoteJid;
-      const subject = groupMetaCache.get(jid)?.subject;
-      if (!subject || subject === jid.split('@')[0]) {
-        if (Date.now() - (groupMetaLastAttempt.get(jid) || 0) >= 60000) {
+      const subject = groupMetaCache.get(jid)?.subject
+        || groupSubjectCache.get(jid)
+        || body.groupName;
+      const isGenericSubject = subject === 'Grupo Arquivado' || subject === 'Comunidade Arquivada';
+      if (!subject || subject === jid.split('@')[0] || isGenericSubject) {
+        if (Date.now() - (groupMetaLastAttempt.get(jid) || 0) >= GROUP_METADATA_RETRY_MS) {
           groupMetaLastAttempt.set(jid, Date.now());
-          void getGroupDetails(jid).catch(() => {});
+          void getGroupDetails(jid).catch(error => addLog(`[GRUPOS] Atualização de metadados falhou: ${error.message}`));
         }
         throw new Error('Aguardando confirmação do nome do grupo');
       }
@@ -919,10 +923,17 @@ async function getGroupDetails(groupJid) {
       isCommunity: !!(meta.isCommunity || meta.isCommunityAnnounce || meta.linkedParent)
     };
   }
-  if (!waSocket) return { subject: groupSubjectCache.get(groupJid) || '', isCommunity: false };
+  const socket = waSocket;
+  const generation = socketGeneration;
+  if (!socket || connectionStatus !== 'CONNECTED') {
+    return { subject: groupSubjectCache.get(groupJid) || '', isCommunity: false };
+  }
   try {
-    const meta = await withTimeout(waSocket.groupMetadata(groupJid), 8000, 'Metadados do grupo indisponíveis');
-    if (meta) {
+    let meta;
+    const fetched = await runPacedWhatsAppRequest(socket, generation, 'GRUPOS', async () => {
+      meta = await withTimeout(socket.groupMetadata(groupJid), 8000, 'Metadados do grupo indisponíveis');
+    });
+    if (fetched && meta) {
       groupMetaCache.set(groupJid, meta);
       if (meta.subject) groupSubjectCache.set(groupJid, meta.subject);
       return {
@@ -930,7 +941,9 @@ async function getGroupDetails(groupJid) {
         isCommunity: !!(meta.isCommunity || meta.isCommunityAnnounce || meta.linkedParent)
       };
     }
-  } catch {}
+  } catch (error) {
+    addLog(`[GRUPOS] Metadados indisponíveis para captura: ${error.message}`);
+  }
   return { subject: groupSubjectCache.get(groupJid) || '', isCommunity: false };
 }
 
@@ -2092,16 +2105,27 @@ app.post('/api/scan-supplier-invites', async (req, res) => {
   let requested = 0;
   let errors = 0;
   let firstError = '';
+  const socket = waSocket;
+  const generation = socketGeneration;
   for (const anchor of candidates) {
     try {
       const tsMs = anchor.timestamp < 20000000000 ? anchor.timestamp * 1000 : anchor.timestamp;
-      await waSocket.fetchMessageHistory(count, anchor.key, tsMs);
-      requested++;
+      const sent = await runPacedWhatsAppRequest(socket, generation, 'CONVITE-SCAN', async () => {
+        await withTimeout(
+          socket.fetchMessageHistory(count, anchor.key, tsMs),
+          15000,
+          'Timeout na busca de mensagens'
+        );
+      });
+      if (sent) requested++;
+      else {
+        errors++;
+        if (!firstError) firstError = 'A sessão mudou antes do pedido de histórico.';
+      }
     } catch (err) {
       errors++;
       if (!firstError) firstError = err?.message || String(err);
     }
-    await new Promise(r => setTimeout(r, 120));
   }
   addLog(`[CONVITE-SCAN] Varredura de histórico: ${requested} pedidos OK, ${errors} erros (total=${candidates.length})${firstError ? ` | ${firstError}` : ''}.`);
   res.json({ ok: true, candidates: candidates.length, requested, errors, firstError });
