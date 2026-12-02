@@ -119,7 +119,6 @@ for file in painel.py daily_review.py color_guardian.py category_guardians.py co
 done
 cp "$release/web/"*.html "$release/web/"*.css "$release/web/"*.js "$app/web/"
 cp "$release/tests/"*.py "$release/tests/"*.cjs "$app/tests/"
-cp "$release/scripts/deploy-vps.sh" "$app/scripts/deploy-vps.sh"
 cp "$release/scripts/review_catalog.py" "$app/scripts/review_catalog.py"
 cp "$release/scripts/audit_display.mjs" "$app/scripts/"
 cp "$release/scripts/patch-baileys.cjs" "$app/scripts/patch-baileys.cjs"
@@ -148,3 +147,5 @@ systemctl enable --now ofornecedor-daily-review.timer
 systemctl is-active --quiet ofornecedor-daily-review.timer
 trap - ERR
 printf 'DEPLOY_OK backup=%s\n' "$backup"
+# Update the installed copy only after this running script has finished reading its source.
+cp "$release/scripts/deploy-vps.sh" "$app/scripts/deploy-vps.sh"
