@@ -16,6 +16,6 @@ ProtectSystem=full
 ProtectHome=true
 ReadOnlyPaths=/opt/disparador-fornecedores/node_modules
 ReadOnlyPaths=/opt/disparador-fornecedores/revisao_listas
-ReadOnlyPaths=/var/lib/ofornecedor-db
+ReadOnlyPaths=/var/lib/ofornecedor-db/backups
 PrivateTmp=true
 NoNewPrivileges=true
