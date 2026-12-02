@@ -495,15 +495,15 @@ test('iPhones Seminovos allow strictly iPhone 13 through iPhone 17 Pro Max', asy
   assert.deepEqual(newModels, ['iPhone 18 Pro Max']);
 });
 
-test('DFU is disabled globally until re-enabled; preserved table keeps Duo at 200 and others at 100', async () => {
+test('DFU is enabled with Duo at 200 and other new iPhones at 100', async () => {
   const { DFU_ENABLED, getDfuDelta, effectivePrice } = await import('../web/catalog.js');
   const duo = { ...base, modelo: 'IPHONE DUO', capacidade: '512GB', cor: 'BRANCO', condicao: 'Novo / Lacrado', preco: 15600 };
   const p18 = { ...base, modelo: 'IPHONE 18 PRO MAX', capacidade: '256GB', cor: 'PRETO', condicao: 'Novo / Lacrado', preco: 8500 };
-  assert.equal(DFU_ENABLED, false);
-  assert.equal(getDfuDelta(duo, 'iphone'), 0);
-  assert.equal(effectivePrice(duo, 'iphone'), 15600);
-  assert.equal(getDfuDelta(p18, 'iphone'), 0);
-  assert.equal(effectivePrice(p18, 'iphone'), 8500);
+  assert.equal(DFU_ENABLED, true);
+  assert.equal(getDfuDelta(duo, 'iphone'), 200);
+  assert.equal(effectivePrice(duo, 'iphone'), 15800);
+  assert.equal(getDfuDelta(p18, 'iphone'), 100);
+  assert.equal(effectivePrice(p18, 'iphone'), 8600);
   assert.equal(getDfuDelta(duo, 'iphone', { force: true }), 200);
   assert.equal(getDfuDelta(p18, 'iphone', { force: true }), 100);
 });
