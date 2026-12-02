@@ -20,6 +20,9 @@ const picks = {
 };
 try { if (localStorage.getItem('ofViewMode') === 'showcase') viewMode = 'showcase'; } catch (_) {}
 const AUTO_REFRESH_MS = 120000; // 2 minutos (leve para o servidor, sempre atualizado)
+const VERSION_CHECK_MS = 25000; // Checagem leve de versão do sistema/catálogo em /api/ping
+let knownAppVersion = null, knownCatalogVersion = null, knownSettingsVersion = null;
+let pendingAppReload = false, lastVersionCheckAt = 0;
 function element(tag, className, content) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -672,6 +675,7 @@ async function refresh(force = false) {
     if (etag) lastEtag = etag;
     const data=await response.json();
     if (!Array.isArray(data.products)) throw new Error('Catálogo inválido');
+    handleAppVersion(data.appVersion);
     demo=data.demo===true;
     serverPriced=data.dfuApplied===true;
     if (data.user) updateUserBar(data.user);
@@ -696,17 +700,54 @@ async function refresh(force = false) {
     if ($('btnRefresh')) { $('btnRefresh').disabled = false; $('btnRefresh').textContent = 'Atualizar'; }
   }
 }
-if ($('btnRefresh')) $('btnRefresh').addEventListener('click', () => refresh(true));
+function isEditingDialogOpen() {
+  return Boolean($('marginsDialog')?.open || $('quoteDialog')?.open || $('exportDialog')?.open);
+}
+function handleAppVersion(ver) {
+  if (!ver) return;
+  if (!knownAppVersion) { knownAppVersion = ver; return; }
+  if (ver === knownAppVersion) return;
+  if (isEditingDialogOpen()) { pendingAppReload = true; return; }
+  window.location.reload();
+}
+async function checkForUpdates(force = false) {
+  if (document.hidden) return;
+  const now = Date.now();
+  if (!force && now - lastVersionCheckAt < 3000) return;
+  lastVersionCheckAt = now;
+  try {
+    const res = await fetch('/api/ping', { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return;
+    const data = await res.json();
+    handleAppVersion(data.appVersion);
+    const catChanged = knownCatalogVersion !== null && data.catalogVersion !== undefined && data.catalogVersion !== knownCatalogVersion;
+    const setChanged = knownSettingsVersion !== null && data.settingsVersion !== undefined && data.settingsVersion !== knownSettingsVersion;
+    if (data.catalogVersion !== undefined) knownCatalogVersion = data.catalogVersion;
+    if (data.settingsVersion !== undefined) knownSettingsVersion = data.settingsVersion;
+    if (catChanged) refresh(false);
+    if (setChanged) loadStoreSettings();
+  } catch (_) {}
+}
+if ($('btnRefresh')) $('btnRefresh').addEventListener('click', () => { refresh(true); loadStoreSettings(); checkForUpdates(true); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Date.now() - lastFetchedAt > 60000) refresh(false);
+  if (!document.hidden) {
+    checkForUpdates(false);
+    if (Date.now() - lastFetchedAt > 60000) refresh(false);
+  }
 });
+window.addEventListener('focus', () => { if (!document.hidden) checkForUpdates(false); });
 for(const button of document.querySelectorAll('[data-close]'))button.addEventListener('click',()=>$(button.dataset.close).close());
-for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('click',event=>{
-  const rect=dialog.getBoundingClientRect();
-  if(event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom))dialog.close();
-});
+for(const dialog of document.querySelectorAll('dialog')){
+  dialog.addEventListener('click',event=>{
+    const rect=dialog.getBoundingClientRect();
+    if(event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom))dialog.close();
+  });
+  dialog.addEventListener('close',()=>{ if (pendingAppReload && !isEditingDialogOpen()) window.location.reload(); });
+}
 $('loadMore').addEventListener('click',()=>{limit+=PAGE_SIZE;renderCatalog();});
-setViewMode(viewMode);renderCategories();refresh(true);loadStoreSettings();setInterval(() => refresh(false), AUTO_REFRESH_MS);
+setViewMode(viewMode);renderCategories();refresh(true);loadStoreSettings();checkForUpdates(true);
+setInterval(() => refresh(false), AUTO_REFRESH_MS);
+setInterval(() => checkForUpdates(false), VERSION_CHECK_MS);
 
 const catalogMenu = $('catalogMenu');
 if (catalogMenu) {

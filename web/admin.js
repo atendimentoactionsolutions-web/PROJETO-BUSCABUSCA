@@ -220,6 +220,21 @@ function showGroups(data) {
   }));
 }
 
+let knownAppVersion = null;
+function isAdminFormBusy() {
+  const active = document.activeElement;
+  if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return true;
+  for (const input of document.querySelectorAll('form input:not([type=hidden]):not([type=submit]):not([type=button]), form textarea')) {
+    if (String(input.value || '').trim()) return true;
+  }
+  return false;
+}
+function handleAppVersion(ver) {
+  if (!ver) return;
+  if (!knownAppVersion) { knownAppVersion = ver; return; }
+  if (ver !== knownAppVersion && !isAdminFormBusy()) window.location.reload();
+}
+
 async function refreshPanel() {
   if (refreshing) return;
   refreshing = true;
@@ -229,6 +244,7 @@ async function refreshPanel() {
       requestJson('/api/panel-state'),
       loadAccounts()
     ]);
+    handleAppVersion(state.appVersion);
     showGroups(state);
     showRobots(state.robots);
     showWeeklyObservation(state.weeklyObservation);

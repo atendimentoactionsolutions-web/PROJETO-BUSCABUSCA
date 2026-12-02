@@ -228,7 +228,36 @@ class AccessControlTests(unittest.TestCase):
                 self.assertEqual(json.loads(raw_new_l)["products"][0]["preco"], 7400)
                 st_new_a, _, raw_new_a = req("GET", "/api/products", headers={**ext_headers, "Cookie": cookie_admin})
                 self.assertEqual(st_new_a, 200)
-                self.assertEqual(json.loads(raw_new_a)["products"][0]["preco"], 7400)
+                data_new_a = json.loads(raw_new_a)
+                self.assertEqual(data_new_a["products"][0]["preco"], 7400)
+                self.assertEqual(data_new_a["appVersion"], painel.APP_VERSION)
+
+                # 7. Auto-atualização em abas abertas: /api/ping expõe appVersion, catalogVersion e settingsVersion
+                st_p1, _, raw_p1 = req("GET", "/api/ping", headers=ext_headers)
+                self.assertEqual(st_p1, 200)
+                ping1 = json.loads(raw_p1)
+                self.assertTrue(ping1["ok"])
+                self.assertEqual(ping1["appVersion"], painel.APP_VERSION)
+                # Salvar produtos incrementa catalogVersion; salvar configurações incrementa settingsVersion
+                painel.save_produtos([
+                    dict(modelo="IPHONE 17 PRO MAX", categoria="iPhones", capacidade="256GB", cor="LARANJA",
+                         preco=7350, condicao="Novo / Lacrado", fornecedor="F1", telefone="5511999990001",
+                         data=today, hora="10:10:00"),
+                ])
+                st_set, _, _ = req("POST", "/api/store/settings", {"storeName": "Loja Live"},
+                                   headers={**ext_headers, "Cookie": cookie_admin})
+                self.assertEqual(st_set, 200)
+                st_p2, _, raw_p2 = req("GET", "/api/ping", headers=ext_headers)
+                self.assertEqual(st_p2, 200)
+                ping2 = json.loads(raw_p2)
+                self.assertGreater(ping2["catalogVersion"], ping1["catalogVersion"])
+                self.assertGreater(ping2["settingsVersion"], ping1["settingsVersion"])
+                # Assets estáticos respondem com ETag da versão atual e 304 quando já atualizados
+                st_js, hdrs_js, _ = req("GET", "/catalog-ui.js", headers=ext_headers)
+                self.assertEqual(st_js, 200)
+                self.assertEqual(hdrs_js.get("ETag"), f'"{painel.APP_VERSION}"')
+                st_js304, _, _ = req("GET", "/catalog-ui.js", headers={**ext_headers, "If-None-Match": hdrs_js.get("ETag")})
+                self.assertEqual(st_js304, 304)
         finally:
             server.shutdown()
             server.server_close()

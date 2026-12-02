@@ -4,8 +4,38 @@ import { element, showcaseCard, revealActiveTab } from './showcase-ui.js';
 const $ = id => document.getElementById(id);
 const PAGE_SIZE = 60;
 const REFRESH_MS = 120000;
+const VERSION_CHECK_MS = 30000;
 const slug = decodeURIComponent((location.pathname.split('/')[2] || '').trim());
 let groups = [], selected = null, limit = PAGE_SIZE, lastPayload = '', fees = null;
+let knownAppVersion = null, knownCatalogVersion = null, knownSettingsVersion = null, pendingAppReload = false, lastVersionCheckAt = 0;
+
+function hasOpenDialog() {
+  return Boolean(document.querySelector('dialog[open]'));
+}
+function handleAppVersion(ver) {
+  if (!ver) return;
+  if (!knownAppVersion) { knownAppVersion = ver; return; }
+  if (ver === knownAppVersion) return;
+  if (hasOpenDialog()) { pendingAppReload = true; return; }
+  window.location.reload();
+}
+async function checkForUpdates(force = false) {
+  if (document.hidden) return;
+  const now = Date.now();
+  if (!force && now - lastVersionCheckAt < 3000) return;
+  lastVersionCheckAt = now;
+  try {
+    const res = await fetch('/api/ping', { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return;
+    const data = await res.json();
+    handleAppVersion(data.appVersion);
+    const changed = (knownCatalogVersion !== null && data.catalogVersion !== undefined && data.catalogVersion !== knownCatalogVersion)
+      || (knownSettingsVersion !== null && data.settingsVersion !== undefined && data.settingsVersion !== knownSettingsVersion);
+    if (data.catalogVersion !== undefined) knownCatalogVersion = data.catalogVersion;
+    if (data.settingsVersion !== undefined) knownSettingsVersion = data.settingsVersion;
+    if (changed) refresh();
+  } catch (_) {}
+}
 
 function renderCategories() {
   const counts = new Map(CATEGORY_TABS.map(([id]) => [id, 0]));
@@ -49,6 +79,7 @@ async function refresh() {
     const response = await fetch(`/api/loja/${encodeURIComponent(slug)}`, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
     const data = await response.json();
     if (!response.ok || !data.ok || !Array.isArray(data.groups)) throw new Error(data.error || 'Falha');
+    handleAppVersion(data.appVersion);
     if (data.storeName) { $('storeName').textContent = data.storeName; document.title = data.storeName; }
     if (data.hasLogo) {
       const src = `/loja/${encodeURIComponent(slug)}/logo.png?v=${encodeURIComponent(data.logoVersion || '')}`;
@@ -77,5 +108,10 @@ async function refresh() {
 }
 
 $('loadMore').addEventListener('click', () => { limit += PAGE_SIZE; renderCatalog(); });
+document.addEventListener('close', () => { if (pendingAppReload && !hasOpenDialog()) window.location.reload(); }, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdates(false); });
+window.addEventListener('focus', () => { if (!document.hidden) checkForUpdates(false); });
 refresh();
+checkForUpdates(true);
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+setInterval(() => checkForUpdates(false), VERSION_CHECK_MS);

@@ -151,6 +151,39 @@ _products_cache = {
     "http_bytes": {},
 }
 PRODUCTS_CACHE_TTL_SECONDS = 30.0
+_settings_version = 0
+
+
+def _compute_app_version():
+    """Fingerprint leve do código/front atual para atualização automática de abas abertas."""
+    h = hashlib.sha256()
+    root = Path(BASE_DIR)
+    tracked = sorted((root / "web").glob("*")) + [
+        root / "painel.py",
+        root / "price_guardian.py",
+        root / "access_control.py",
+        root / "scripts" / "showcase.mjs",
+    ]
+    for path in tracked:
+        if not path.is_file():
+            continue
+        try:
+            h.update(path.name.encode("utf-8"))
+            h.update(b"\0")
+            h.update(path.read_bytes())
+        except OSError:
+            continue
+    return h.hexdigest()[:12]
+
+
+APP_VERSION = _compute_app_version()
+
+
+def bump_settings_version():
+    global _settings_version
+    with _products_cache_lock:
+        _settings_version += 1
+        return _settings_version
 
 
 def invalidate_products_cache():
@@ -204,6 +237,7 @@ def _get_products_http_payload(user):
                 payload = {
                     "products": items,
                     "dfuApplied": True,
+                    "appVersion": APP_VERSION,
                     "user": {
                         "username": user.get("username"),
                         "name": user.get("name"),
@@ -216,6 +250,7 @@ def _get_products_http_payload(user):
             else:
                 payload = {
                     "products": items,
+                    "appVersion": APP_VERSION,
                     "whatsappStatus": _products_cache["wa_status"],
                     "communitiesCount": _products_cache["comm_count"],
                 }
@@ -645,6 +680,7 @@ def build_public_showcase(settings, account):
             groups.append(clean)
         payload = {
             "ok": True,
+            "appVersion": APP_VERSION,
             "storeName": settings.get("storeName") or "",
             "fees": access_control.active_store_fees(settings.get("fees")),
             "hasLogo": bool(settings.get("hasLogo")),
@@ -792,9 +828,17 @@ class PanelHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path in ("/api/ping", "/healthz"):
-            body = b'{"ok":true}'
+            with _products_cache_lock:
+                cat_ver = _products_cache["version"]
+                set_ver = _settings_version
+            body = json.dumps({
+                "ok": True,
+                "appVersion": APP_VERSION,
+                "catalogVersion": cat_ver,
+                "settingsVersion": set_ver,
+            }, separators=(",", ":")).encode("utf-8")
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -815,11 +859,19 @@ class PanelHandler(BaseHTTPRequestHandler):
             "/simulator.js": "text/javascript; charset=utf-8",
         }
         if parsed.path in assets:
+            etag = f'"{APP_VERSION}"'
+            if (self.headers.get("If-None-Match") or "").strip() == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "no-cache, must-revalidate")
+                self.end_headers()
+                return
             body = (Path(BASE_DIR) / "web" / parsed.path[1:]).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", assets[parsed.path])
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-cache, must-revalidate")
+            self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             if self.command != "HEAD":
@@ -1001,6 +1053,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             groups, groups_checked_at, groups_error = panel_groups_snapshot() if wa.get("status") == "CONNECTED" else ([], None, wa_error or "WhatsApp desconectado.")
             self._send_json({
                 "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "appVersion": APP_VERSION,
                 "whatsapp": wa,
                 "whatsappError": wa_error,
                 "productsTodayCount": len(load_produtos()),
@@ -1064,6 +1117,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
                 return
             _showcase_cache.pop(settings.get("slug") or "", None)
+            bump_settings_version()
             self._send_json({"ok": True, "settings": settings})
             return
 
@@ -1082,6 +1136,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
                 return
             _showcase_cache.pop(settings.get("slug") or "", None)
+            bump_settings_version()
             self._send_json({"ok": True, "settings": settings})
             return
 
