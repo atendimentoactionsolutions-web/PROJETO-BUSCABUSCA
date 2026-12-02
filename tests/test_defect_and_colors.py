@@ -97,6 +97,41 @@ class DefectiveDevicesTest(unittest.TestCase):
         self.assertEqual(healed[0]["preco"], 6500)
         self.assertEqual(reports["cat_ipad"]["removed"], 1)
 
+    def test_macbook_pro_proled_variants_parse_and_validate_separately(self):
+        msg = (
+            "LACRADOS\n"
+            "* 💻 MACBOOK PRO PROLED XDR DISPLAY M5 PRO 14”\n"
+            "* ⚙️ 24GB RAM | 1TB SSD\n"
+            "* ⬛️SPACE BLACK R$21.900.00\n"
+            "✨ MACBOOK PRO M5 PRO 16” PROLED\n"
+            "🔹 1TB • 24GB\n"
+            "Silver — R$ 27.100,00\n"
+            "💻*MacBook PRO, M5 MAX, PROLED XDR 16” 36G 2TB*\n"
+            "💵*(43,000)*\n"
+            "✅Silver\n"
+            "💻*MacBook PRO, M5 PRO, PROLED XDR 14” 48G 1TB*\n"
+            "💵*(32,000)*\n"
+            "✅Black\n"
+            "✅ MAC PRO M5 PRO LED T14 24 RAM 1TB\n"
+            "PRETO 💰 R$ 21.950,00\n"
+            "💻MACBOOK PRO M5 PROLED XDR [1TB/24] (14)\n"
+            "🪙{24.500.00} SILVER\n"
+        )
+        rows = parse(msg)
+        validated = []
+        for row in rows:
+            ok, reason, cleaned = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+            self.assertTrue(ok, f"{row} -> {reason}")
+            validated.append((cleaned["modelo"], cleaned["capacidade"], cleaned["cor"], cleaned["preco"]))
+        self.assertEqual(validated, [
+            ('MACBOOK PRO M5 PRO PROLED 14"', "24/1TB", "PRETO ESPACIAL", 21900.0),
+            ('MACBOOK PRO M5 PRO PROLED 16"', "24/1TB", "PRATA", 27100.0),
+            ('MACBOOK PRO M5 MAX PROLED 16"', "36/2TB", "PRATA", 43000.0),
+            ('MACBOOK PRO M5 PRO PROLED 14"', "48/1TB", "PRETO ESPACIAL", 32000.0),
+            ('MACBOOK PRO M5 PRO PROLED 14"', "24/1TB", "PRETO ESPACIAL", 21950.0),
+            ('MACBOOK PRO M5 PRO PROLED 14"', "24/1TB", "PRATA", 24500.0),
+        ])
+
 
 class IPhone17ColorNamesTest(unittest.TestCase):
     def test_sage_and_mist_blue_use_official_palette(self):

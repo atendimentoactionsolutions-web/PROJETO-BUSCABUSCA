@@ -101,7 +101,8 @@ export function modelLabel(value) {
   return String(value || 'Produto').toLowerCase().replace(/\b\w/g, c => c.toUpperCase())
     .replace(/\bIphone\b/g,'iPhone').replace(/\bIpad\b/g,'iPad').replace(/\bImac\b/g,'iMac')
     .replace(/\bMacbook\b/g,'MacBook').replace(/\bAirpods\b/g,'AirPods').replace(/\bUsb\b/g,'USB')
-    .replace(/\bGps\b/g,'GPS').replace(/\bApple Tv (4k|Hd)\b/g, (_, line) => 'Apple TV ' + line.toUpperCase());
+    .replace(/\bGps\b/g,'GPS').replace(/\bProled\b/g,'PROLED')
+    .replace(/\bApple Tv (4k|Hd)\b/g, (_, line) => 'Apple TV ' + line.toUpperCase());
 }
 export function colorLabel(value) {
   if (!value || value === '-') return 'Cor não informada';
@@ -504,6 +505,12 @@ function identityOf(offer) {
       .replace(/\bchip[\s-]*(pro|max|ultra)\b/g, ' $1 ')
       .replace(/\b(m\d)\s+(pro|max|ultra)(?:\s+\2)+\b/g, '$1 $2');
     let rawLine = cleanMacStr(normalize(offer.linhaOriginal || ''));
+    const isProled = /\bmacbook\s+pro\b/.test(model) && (/\b(?:pro\s*led|proled)\b/.test(model) || /\b(?:pro\s*led|proled)\b/.test(rawLine));
+    model = model.replace(/\b(?:pro\s*led|proled|xdr|display)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    rawLine = rawLine.replace(/\b(?:pro\s*led|proled|xdr|display)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    if (isProled && /\bm(\d)\b/.test(model) && !/\bm\d\s+(?:pro|max|ultra)\b/.test(model)) {
+      model = model.replace(/\b(m\d)\b/, '$1 pro');
+    }
     let ram = '';
     const capPair = capacity.match(/^(\d{1,3})\/(\d+(?:gb|tb))$/);
     if (capPair) {
@@ -576,7 +583,7 @@ function identityOf(offer) {
         .replace(/\b(pro|max|ultra)(?:\s+\1)+\b/g, '$1')
         .replace(/\s+/g, ' ')
         .trim();
-      model = `${model} ${inches}"`;
+      model = `${model}${isProled ? ' proled' : ''} ${inches}"`;
     } else {
       model = model
         .replace(/"/g, ' ')
@@ -584,6 +591,7 @@ function identityOf(offer) {
         .replace(/\b(pro|max|ultra)(?:\s+\1)+\b/g, '$1')
         .replace(/\s+/g, ' ')
         .trim();
+      if (isProled) model = `${model} proled`;
     }
     if (ram && capacity && capacity !== '-') {
       capacity = `${ram}gb ram · ${capacity}`;
@@ -774,11 +782,12 @@ function rankDeviceGroup(catKey, group, m, cond, cap) {
     else if (/\bm\d\s+max\b/.test(m)) chipTier = 2;
     else if (/\bm\d\s+pro\b/.test(m)) chipTier = 3;
 
+    const proledRank = /\bproled\b/.test(m) ? 0 : 1;
     const screenMatch = m.match(/\b(27|24|16|15|14|13)"/);
     const screen = screenMatch ? parseInt(screenMatch[1], 10) : 0;
     const ramMatch = normalize(group.capacity).match(/\b(\d+)\s*gb\s*ram\b/);
     const ram = ramMatch ? parseInt(ramMatch[1], 10) : 0;
-    return [2, -chip, line, chipTier, -screen, -ram, -cap, m];
+    return [2, -chip, line, proledRank, chipTier, -screen, -ram, -cap, m];
   }
 
   // iPad: lançamento mais recente primeiro (M6 -> Pro M5 -> Air M4 -> Mini A20 Pro -> Air M3 / 11 -> Mini 7 -> Pro M4 -> Mini 6 -> Air 3)

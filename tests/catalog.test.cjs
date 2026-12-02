@@ -586,3 +586,25 @@ test('seminovos contains ONLY iPhones; damaged/avaria/mensagem/detalhe phones ar
   assert.equal(groups.filter(g => g.category === 'ipad').length, 1);
   assert.equal(groups.filter(g => g.category === 'mac').length, 1);
 });
+
+test('MacBook Pro PROLED models stay distinct from standard Liquid Retina XDR models and sort first in M5 Pro/Max', async () => {
+  const { groupProducts, sortCatalogForDisplay, modelFamilyLabel } = await import('../web/catalog.js');
+  const groups = sortCatalogForDisplay(groupProducts([
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK PRO M5 PRO 14"', capacidade: '24/1TB', cor: 'PRETO ESPACIAL', preco: 16500 },
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK PRO M5 PRO PROLED 14"', capacidade: '24/1TB', cor: 'PRETO ESPACIAL', preco: 21900 },
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK PRO M5 PRO PROLED 16"', capacidade: '24/1TB', cor: 'PRATA', preco: 27000 },
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK PRO M5 MAX PROLED 14"', capacidade: '36/2TB', cor: 'PRATA', preco: 37000 },
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK PRO M5 MAX PROLED 16"', capacidade: '36/2TB', cor: 'PRATA', preco: 43000 },
+  ]));
+  assert.equal(groups.length, 5);
+  assert.deepEqual(groups.map(g => g.model), [
+    'MacBook Pro M5 Max PROLED 16"',
+    'MacBook Pro M5 Max PROLED 14"',
+    'MacBook Pro M5 Pro PROLED 16"',
+    'MacBook Pro M5 Pro PROLED 14"',
+    'MacBook Pro M5 Pro 14"',
+  ]);
+  assert.equal(modelFamilyLabel(groups[0]), 'MacBook Pro M5 Max PROLED');
+  assert.equal(modelFamilyLabel(groups[2]), 'MacBook Pro M5 Pro PROLED');
+  assert.equal(modelFamilyLabel(groups[4]), 'MacBook Pro M5 Pro');
+});

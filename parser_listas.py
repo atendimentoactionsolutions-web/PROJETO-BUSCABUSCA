@@ -562,8 +562,8 @@ def _is_mac_model(model_name):
 
 
 def mac_mini_capacity(line):
-    text = CURRENCY_PRICE.sub(" ", line.upper())
-    # Fornecedores também escrevem SSD antes da RAM (ex: 256GB/8) ou separam com CPU/GPU.
+    text = re.sub(r"[•|,\[\]()]+", " ", CURRENCY_PRICE.sub(" ", line.upper()))
+    # Fornecedores também escrevem SSD antes da RAM (ex: 256GB/8, 1TB • 24GB, [1TB/24]) ou separam com CPU/GPU.
     reverse = re.search(
         r"\b(?:(128|256|512|1024)\s*GB|([1248])\s*TB?)\s*/\s*(8|16|18|24|32|36|48|64|96|128)(?:\s*(?:GB|G|RAM))?\b"
         r"|\b(?:(128|256|512|1024)\s*GB|([1248])\s*TB?)\s+(8|16|18|24|32|36|48|64|96|128)\s*(?:GB|G|RAM)\b",
@@ -577,19 +577,20 @@ def mac_mini_capacity(line):
         return f"{reverse[6]}/{ssd}"
     ram_labeled = re.search(
         r"\b(8|16|18|24|32|36|48|64|96|128)\s*(?:GB\s*)?RAM\s*[/:-]?\s*"
-        r"(128|256|512|1024)(?:\s*GB)?\b",
+        r"(?:(128|256|512|1024)(?:\s*GB)?|([1248])\s*TB?)\b",
         text,
     )
     if ram_labeled:
-        return f"{ram_labeled[1]}/{ram_labeled[2]}GB"
+        ssd = f"{ram_labeled[2]}GB" if ram_labeled[2] else f"{ram_labeled[3]}TB"
+        return f"{ram_labeled[1]}/{ssd}"
     pair = re.search(
-        r"\b(8|16|18|24|32|36|48|64|96|128)\s*(?:G(?:B)?(?:\s*RAM)?|RAM)?[\s-]+(?:(128|256|512|1024)\s*GB|([1248])\s*TB?)\b",
+        r"\b(8|16|18|24|32|36|48|64|96|128)\s*(?:G(?:B)?(?:\s*RAM)?|RAM)?[\s/-]+(?:(128|256|512|1024)\s*GB|([1248])\s*TB?)\b",
         text,
     )
     if pair:
         ssd = f"{pair[2]}GB" if pair[2] else f"{pair[3]}TB"
         return f"{pair[1]}/{ssd}"
-    ram_only = sorted(set(re.findall(r"\b(8|16|18|24|32|36|48|64|96)\s*(?:GB|G|RAM)\b", text)))
+    ram_only = sorted(set(re.findall(r"\b(8|16|18|24|32|36|48|64|96|128)\s*(?:GB|G|RAM)\b", text)))
     ssd_hits = re.findall(r"\b(256|512|1024)\s*GB\b|\b([1248])\s*TB?\b", text)
     ssd_only = sorted({f"{g}GB" if g else f"{t}TB" for g, t in ssd_hits})
     if len(ram_only) == 1 and len(ssd_only) == 1:
@@ -916,23 +917,31 @@ def canonicalize_apple_model(model_name, full_line=""):
         if not re.search(r"\bMACBOOK (AIR|PRO)\b", m):
             return ""
         line_name = "MACBOOK AIR" if "MACBOOK AIR" in m else "MACBOOK PRO"
-        chip_m = re.search(r"\b(M[1-9](?:\s+(?:PRO|MAX))?)\b", m)
+        is_proled = line_name == "MACBOOK PRO" and bool(
+            re.search(r"\bPRO\s*LED(?:\s+XDR)?\b|\bPROLED(?:\s+XDR)?\b", f"{m} {full_line.upper()}")
+        )
+        m_chip = re.sub(r"\b(?:PRO\s*LED|PROLED|XDR|DISPLAY)\b", " ", m)
+        chip_m = re.search(r"\b(M[1-9](?:\s+(?:PRO|MAX))?)\b", m_chip)
         chip_str = chip_m.group(1) if chip_m else ""
         if line_name == "MACBOOK PRO" and re.search(r"\bM\d\b", chip_str) and not re.search(r"\b(?:PRO|MAX)\b", chip_str):
-            if re.search(r"\bMAX\b", re.sub(r"\bMACBOOK\s+PRO\b", "", m)):
+            rest_chip = re.sub(r"\bMACBOOK\s+PRO\b", "", m_chip)
+            if re.search(r"\bMAX\b", rest_chip):
                 chip_str = f"{chip_str} MAX"
-            elif re.search(r"\bPRO\b", re.sub(r"\bMACBOOK\s+PRO\b", "", m)):
+            elif re.search(r"\bPRO\b", rest_chip) or is_proled:
                 chip_str = f"{chip_str} PRO"
-        clean_for_inch = re.sub(r"\b\d+\s*/\s*(?:128|256|512|1024|1T|2T|4T|[124]TB)(?:GB)?\b", " ", m)
-        clean_for_inch = re.sub(r"\b(?:8|16|18|24|32|36|48|64)\s*(?:GB)?[\s-]*RAM\b|\b\d+\s*GB\b|/\s*(?:8|16|18|24|32|36|48|64)\b", " ", clean_for_inch)
+        clean_for_inch = re.sub(r"\b\d+\s*/\s*(?:128|256|512|1024|1T|2T|4T|[124]TB)(?:GB)?\b", " ", m_chip)
+        clean_for_inch = re.sub(r"\b(?:128|256|512|1024|1T|2T|4T|[124]TB)\s*/\s*\d+\b", " ", clean_for_inch)
+        clean_for_inch = re.sub(r"\b(?:8|16|18|24|32|36|48|64)\s*(?:GB|G)?[\s-]*RAM\b|\b\d+\s*(?:GB|G)\b|/\s*(?:8|16|18|24|32|36|48|64)\b", " ", clean_for_inch)
         allowed = ("13", "15") if line_name == "MACBOOK AIR" else ("13", "14", "15", "16")
-        inch_m = re.search(r"(?:^|\s|T|/)(" + "|".join(allowed) + r")(?:\s*(?:-?INCH|POLEGADAS?|\"|\s|$|/))", clean_for_inch)
+        inch_m = re.search(r"(?:^|\s|T|/|\()(" + "|".join(allowed) + r")(?:\s*(?:-?INCH|POLEGADAS?|POL\b|\"|\)|\s|$|/))", clean_for_inch)
         if not inch_m and full_line:
             fl = re.sub(r"\b\d+\s*/\s*(?:128|256|512|1024|1T|2T|[124]TB)(?:GB)?\b", " ", full_line.upper())
-            fl = re.sub(r"\b\d+\s*(?:GB)?[\s-]*RAM\b|\bRAM\s*\d+\s*(?:GB)?\b", " ", fl)
-            inch_m = re.search(r"(?:^|\s|T|/)(" + "|".join(allowed) + r")(?:\s*(?:-?INCH|POLEGADAS?|\"|\s|$))", fl)
+            fl = re.sub(r"\b(?:128|256|512|1024|1T|2T|[124]TB)\s*/\s*\d+\b", " ", fl)
+            fl = re.sub(r"\b\d+\s*(?:GB|G)?[\s-]*RAM\b|\bRAM\s*\d+\s*(?:GB|G)?\b|\b\d+\s*(?:GB|G)\b", " ", fl)
+            inch_m = re.search(r"(?:^|\s|T|/|\()(" + "|".join(allowed) + r")(?:\s*(?:-?INCH|POLEGADAS?|POL\b|\"|\)|\s|$))", fl)
         inch = f'{inch_m.group(1)}"' if inch_m else ""
-        return " ".join(p for p in (line_name, chip_str, inch) if p)
+        proled_tag = "PROLED" if is_proled else ""
+        return " ".join(p for p in (line_name, chip_str, proled_tag, inch) if p)
 
     # 4. Apple Watch
     if "WATCH" in u:
@@ -1482,8 +1491,17 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 continue
             if _is_mac_model(current_header_model):
                 spec = mac_mini_capacity(line)
-                if re.fullmatch(r"(?:[0-9A-Z/+.() -]+)", u) and re.fullmatch(
-                    r"(?:[0-9]+C\s*(?:CPU|GPU)[/ ]*)*(?:[0-9]+\s*(?:GB|G|RAM)(?:\s*RAM)?\s*[/+ ]\s*[0-9]+\s*(?:GB|TB)(?:\s*SSD)?)", u
+                u_spec = re.sub(r"[•|]+", " ", u).strip()
+                u_spec = re.sub(r"\s+", " ", u_spec)
+                if re.fullmatch(r"(?:[0-9A-Z/+.() -]+)", u_spec) and (
+                    re.fullmatch(
+                        r"(?:[0-9]+C\s*(?:CPU|GPU)[/ ]*)*(?:[0-9]+\s*(?:GB|G|RAM)(?:\s*RAM)?\s*[/+ ]\s*[0-9]+\s*(?:GB|TB)(?:\s*SSD)?)",
+                        u_spec,
+                    )
+                    or re.fullmatch(
+                        r"(?:[0-9]+C\s*(?:CPU|GPU)[/ ]*)*(?:[0-9]+\s*(?:GB|TB)(?:\s*SSD)?\s*[/+ ]\s*[0-9]+\s*(?:GB|G|RAM)(?:\s*RAM)?)",
+                        u_spec,
+                    )
                 ) and "/" in spec and (current_header_capacity == "-" or current_header_model.startswith("MAC MINI")):
                     current_header_capacity = spec
                     evidence_lines = [evidence_lines[0], line]
@@ -1636,6 +1654,8 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             if color == "-" and current_header_color != "-":
                 color = current_header_color
             cap_line = mac_mini_capacity(line) if _is_mac_model(current_header_model) else extract_capacity(line)
+            if _is_mac_model(current_header_model) and "/" in current_header_capacity and "/" not in cap_line:
+                cap_line = "-"
             cap = cap_line if cap_line != "-" else current_header_capacity
             if color != "-" or len(line) <= 35:
                 cond_val = explicit_condition or header_condition or section_condition
