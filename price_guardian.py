@@ -26,13 +26,13 @@ def _is_seminovo_condition(cond, cat=""):
 
 
 def _is_allowed_seminovo_iphone(model_name):
-    """iPhones Seminovos permitidos estritamente a partir do iPhone 13 até o iPhone 17 Pro Max."""
+    """iPhones Seminovos permitidos estritamente do iPhone 13 ao iPhone 17, sem Mini."""
     u = str(model_name or "").upper()
     if "IPHONE" not in u:
         return True
     if "CPO" in u:
         return True
-    if re.search(r"\b(?:DUO|DOU|FOLD)\b", u):
+    if re.search(r"\b(?:DUO|DOU|FOLD|MINI)\b", u):
         return False
     m = re.search(r"\bIPHONE\s*(\d{1,2})(?:E)?\b", u)
     if not m:
@@ -746,7 +746,14 @@ def _normalize_and_validate_model_color(product, u_model):
         product["cor"] = resolved
         return True, "OK"
     import color_guardian
-    ok, status, _ = color_guardian.audit_and_heal_color(product, u_model=u_model, allow_learn=False)
+    strict_model_rule = bool(
+        product.get("is_seminovo")
+        or _is_seminovo_condition(product.get("condicao", ""), product.get("categoria", ""))
+        or _has_hidden_seminovo_signal(product)
+    )
+    ok, status, _ = color_guardian.audit_and_heal_color(
+        product, u_model=u_model, allow_learn=False, require_static_rule=strict_model_rule
+    )
     if ok:
         return True, "OK"
     return False, status
@@ -987,6 +994,8 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
     complete_ok, complete_reason = _check_completeness(product, raw_model)
     if not complete_ok:
         return _reject(complete_reason)
+    if is_seminovo and not is_cpo and _capacity_to_gb(product.get("capacidade")) > 512:
+        return _reject("SEMINOVO_CAPACIDADE_FORA_DA_FAIXA", "SEMINOVO_CAPACIDADE_FORA_DA_FAIXA")
 
     # 2.8. Modelos descontinuados que não existem mais novos/lacrados (ex: 11, 12, 13, 14 Plus/Pro/Pro Max)
     if not is_cpo and not is_seminovo and DISCONTINUED_NEW_IPHONE_RE.search(raw_model):

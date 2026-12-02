@@ -478,13 +478,19 @@ test('Apple Watch Ultra 4 never displays Burgundy band as case color and heals B
 });
 
 test('iPhones Seminovos allow strictly iPhone 13 through iPhone 17 Pro Max', async () => {
-  const { groupProducts } = await import('../web/catalog.js');
+  const { groupProducts, colorKey } = await import('../web/catalog.js');
+  assert.equal(colorKey('PRETO', 'IPHONE 19 PRO MAX', '', 'Novo / Lacrado'), 'preto');
+  assert.equal(colorKey('PRETO', 'IPHONE 19 PRO MAX', '', 'Seminovo'), 'cor nao informada');
   const groups = groupProducts([
     { ...base, modelo: 'IPHONE XR', capacidade: '64GB', cor: 'PRETO', condicao: 'Seminovo', preco: 1100 },
     { ...base, modelo: 'IPHONE 11', capacidade: '128GB', cor: 'PRETO', condicao: 'Seminovo', preco: 1450 },
     { ...base, modelo: 'IPHONE 12 PRO MAX', capacidade: '256GB', cor: 'GRAFITE', condicao: 'Seminovo', preco: 2400 },
     { ...base, modelo: 'IPHONE 13', capacidade: '128GB', cor: 'MEIA-NOITE', condicao: 'Seminovo', preco: 2100 },
-    { ...base, modelo: 'IPHONE 17 PRO MAX', capacidade: '256GB', cor: 'LARANJA', condicao: 'Seminovo', preco: 6900 },
+    { ...base, modelo: 'IPHONE 13 MINI', capacidade: '128GB', cor: 'ROSA', condicao: 'Seminovo', preco: 1800 },
+    { ...base, modelo: 'IPHONE 15 PRO MAX', capacidade: '1TB', cor: 'NATURAL TITÂNIO', condicao: 'Seminovo', preco: 6000 },
+    { ...base, modelo: 'IPHONE 17 PRO MAX', capacidade: '2TB', cor: 'PRATA', condicao: 'Seminovo', preco: 9000 },
+    { ...base, modelo: 'IPHONE 17 PRO MAX', capacidade: '256GB', cor: 'PRETO', condicao: 'Seminovo', preco: 7000 },
+    { ...base, modelo: 'IPHONE 17 PRO MAX', capacidade: '512GB', cor: 'LARANJA', condicao: 'Seminovo', preco: 6900 },
     { ...base, modelo: 'IPHONE 18 PRO MAX', capacidade: '256GB', cor: 'PRETO', condicao: 'Seminovo', preco: 7900 },
     { ...base, modelo: 'IPHONE DUO', capacidade: '256GB', cor: 'PRETO', condicao: 'Seminovo', preco: 12000 },
     { ...base, modelo: 'IPHONE 18 PRO MAX', capacidade: '256GB', cor: 'PRETO', condicao: 'Novo / Lacrado', preco: 8500 },
@@ -492,6 +498,8 @@ test('iPhones Seminovos allow strictly iPhone 13 through iPhone 17 Pro Max', asy
   const semiModels = groups.filter(g => g.category === 'seminovos').map(g => g.model).sort();
   const newModels = groups.filter(g => g.category === 'iphone').map(g => g.model);
   assert.deepEqual(semiModels, ['iPhone 13', 'iPhone 17 Pro Max']);
+  assert.ok(semiModels.every(model => !/\bmini\b/i.test(model)));
+  assert.ok(groups.filter(g => g.category === 'seminovos').every(g => parseInt(g.capacity, 10) <= 512));
   assert.deepEqual(newModels, ['iPhone 18 Pro Max']);
 });
 

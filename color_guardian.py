@@ -591,7 +591,7 @@ def _apply_rule(raw_color, overrides, allowed):
     return False, final_color
 
 
-def audit_and_heal_color(product, u_model=None, allow_learn=False):
+def audit_and_heal_color(product, u_model=None, allow_learn=False, require_static_rule=False):
     """
     Valida a cor de `product` contra as cores oficiais do modelo.
     - Se a cor atual for inválida (ex: cor de pulseira BURGUNDY em Watch Ultra 4),
@@ -607,8 +607,15 @@ def audit_and_heal_color(product, u_model=None, allow_learn=False):
     ):
         return True, "OK", raw_color
 
-    overrides, allowed, _src = lookup_official_rule(model)
-    if allowed is None and allow_learn:
+    condition_category = f"{product.get('condicao') or ''} {product.get('categoria') or ''}".lower()
+    require_static_rule = require_static_rule or bool(
+        product.get("is_seminovo")
+        or re.search(r"\b(?:semi[\s-]*nov\w*|vitrine|swap|usad[oa]|grade\s*[ab]\+?|as\s*is|asis|hso|ativad[oa]|deslacrad[oa]|open\s*box)\b", condition_category)
+    )
+    overrides, allowed, source = lookup_official_rule(model)
+    if require_static_rule and source != "static_official":
+        return False, f"COR_INEXISTENTE_NO_MODELO: paleta oficial específica ausente para {model}", raw_color
+    if allowed is None and allow_learn and not require_static_rule:
         learned = learn_official_colors_for_model(model)
         if learned:
             overrides, allowed = {}, learned

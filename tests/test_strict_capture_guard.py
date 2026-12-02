@@ -98,7 +98,10 @@ class StrictCaptureGuardTests(unittest.TestCase):
             "iPhone 11 128GB Preto R$ 1450\n"
             "iPhone 12 Pro Max 256GB Grafite R$ 2400\n"
             "iPhone 13 128GB Meia-Noite R$ 2100\n"
-            "iPhone 17 Pro Max 256GB Laranja R$ 6900\n"
+            "iPhone 13 Mini 128GB Meia-Noite R$ 1800\n"
+            "iPhone 15 Pro Max 1TB Natural Titanium R$ 5000\n"
+            "iPhone 17 Pro Max 2TB Prata R$ 9000\n"
+            "iPhone 17 Pro Max 512GB Laranja R$ 6900\n"
             "iPhone 18 Pro Max 256GB Preto R$ 7800\n"
             "iPhone Duo 256GB Preto R$ 12500\n"
         )
@@ -108,6 +111,8 @@ class StrictCaptureGuardTests(unittest.TestCase):
         self.assertIn("IPHONE 17 PRO MAX", models)
         for blocked in ("IPHONE XR", "IPHONE 11", "IPHONE 12 PRO MAX", "IPHONE 18 PRO MAX", "IPHONE DUO"):
             self.assertNotIn(blocked, models)
+        self.assertNotIn("IPHONE 13 MINI", models)
+        self.assertFalse(any(row["capacidade"] in ("1TB", "2TB") for row in parsed))
 
         # Guardião (validate_product com allow_seminovo=True)
         for bad_model, bad_price in [
@@ -117,6 +122,7 @@ class StrictCaptureGuardTests(unittest.TestCase):
             ("IPHONE 18 PRO", 7200),
             ("IPHONE 18 PRO MAX", 8000),
             ("IPHONE DUO", 12000),
+            ("IPHONE 13 MINI", 1800),
         ]:
             ok, reason, _ = price_guardian.validate_product(
                 {"modelo": bad_model, "capacidade": "256GB", "cor": "PRETO", "preco": bad_price, "condicao": "Seminovo", "fornecedor": "TESTE"},
@@ -127,17 +133,45 @@ class StrictCaptureGuardTests(unittest.TestCase):
             self.assertEqual(reason, "SEMINOVO_FORA_DA_FAIXA")
 
         # iPhone 13 e 17 Pro Max Seminovos aceitos; iPhone 18 Pro Max Novo Lacrado continua aceito!
-        for ok_model, ok_cond, ok_color, ok_price in [
-            ("IPHONE 13", "Seminovo", "MEIA-NOITE", 2100),
-            ("IPHONE 17 PRO MAX", "Seminovo", "LARANJA", 6900),
-            ("IPHONE 18 PRO MAX", "Novo / Lacrado", "PRETO", 8500),
+        for ok_model, capacity, ok_cond, ok_color, ok_price in [
+            ("IPHONE 13", "256GB", "Seminovo", "MEIA-NOITE", 2100),
+            ("IPHONE 17 PRO MAX", "512GB", "Seminovo", "LARANJA", 6900),
+            ("IPHONE 18 PRO MAX", "256GB", "Novo / Lacrado", "PRETO", 8500),
         ]:
             ok, reason, _ = price_guardian.validate_product(
-                {"modelo": ok_model, "capacidade": "256GB", "cor": ok_color, "preco": ok_price, "condicao": ok_cond, "fornecedor": "TESTE"},
+                {"modelo": ok_model, "capacidade": capacity, "cor": ok_color, "preco": ok_price, "condicao": ok_cond, "fornecedor": "TESTE"},
                 log_anomalies=False,
                 allow_seminovo=True,
             )
             self.assertTrue(ok, f"Deveria aceitar {ok_model} ({ok_cond}): {reason}")
+
+        for model, capacity, color in [
+            ("IPHONE 15 PRO MAX", "1TB", "NATURAL TITÂNIO"),
+            ("IPHONE 17 PRO MAX", "2TB", "PRATA"),
+        ]:
+            ok, reason, _ = price_guardian.validate_product(
+                {"modelo": model, "capacidade": capacity, "cor": color, "preco": 9000,
+                 "condicao": "Seminovo", "fornecedor": "TESTE"},
+                log_anomalies=False,
+                allow_seminovo=True,
+            )
+            self.assertFalse(ok)
+            self.assertEqual(reason, "SEMINOVO_CAPACIDADE_FORA_DA_FAIXA")
+
+    def test_seminovo_rejects_nonexistent_model_colors(self):
+        for model, capacity, color in [
+            ("IPHONE 17 PRO MAX", "256GB", "PRETO"),
+            ("IPHONE 15 PRO MAX", "256GB", "LARANJA"),
+            ("IPHONE 13 PRO MAX", "256GB", "ROSA"),
+        ]:
+            ok, reason, _ = price_guardian.validate_product(
+                {"modelo": model, "capacidade": capacity, "cor": color, "preco": 6000,
+                 "condicao": "Seminovo", "fornecedor": "TESTE"},
+                log_anomalies=False,
+                allow_seminovo=True,
+            )
+            self.assertFalse(ok, f"Should reject nonexistent {model} color {color}")
+            self.assertTrue(reason.startswith("COR_INEXISTENTE_NO_MODELO"), reason)
 
 
 if __name__ == "__main__":

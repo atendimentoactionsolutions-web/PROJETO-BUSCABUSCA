@@ -109,7 +109,7 @@ export function colorLabel(value) {
   return String(value).toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase());
 }
 // Normalize only known aliases; keep unknown specifications and original offers intact.
-export function colorKey(value, modelName = '', rawLine = '') {
+export function colorKey(value, modelName = '', rawLine = '', condition = '') {
   let key = normalize(value).replace(/^(?:0+\s+)+(?=[a-z])/, '').replace(/\b\d+\s*un(?:idades)?\b/g, '').replace(/\b\d{4}\s+00\b/g, '').replace(/\s+/g, ' ').trim();
   if (key === 'cor a confirmar' || key === 'cor da caixa a confirmar') return key;
   const isMissing = !key || key === '-' || /^(padrao|0[\s0]*|q e [\d ]+|r|iphone.*)$/.test(key) || /^mod a\d+/.test(key) || /\b\d+c\s*(?:cpu|gpu)\b/.test(key) || /^\d+gb\b/.test(key);
@@ -393,6 +393,7 @@ export function colorKey(value, modelName = '', rawLine = '') {
     return pickAllowed(c, ['midnight', 'starlight', 'vermelho']);
   }
 
+  if (/\biphone\b/.test(m) && /\b(?:semi[\s-]*nov\w*|vitrine|swap|usad[oa]|grade\s*[ab]\+?|asis|hso|ativad[oa]|deslacrad[oa]|open\s*box)\b/.test(normalize(condition))) return 'cor nao informada';
   return base;
 }
 function identityOf(offer) {
@@ -1020,7 +1021,7 @@ export function groupProducts(products) {
     if (!appleTV && (category === 'accessories' || category === 'airpods') && /\d\s*(gb|tb)\b/i.test(capacity)) continue;
     if (category === 'airpods' && Number(offer.preco) < 400) continue;
     if (/\bearpods\b/.test(model) && Number(offer.preco) < 75) continue;
-    const ck = colorKey(offer.cor, model, offer.linhaOriginal);
+    const ck = colorKey(offer.cor, model, offer.linhaOriginal, category === 'seminovos' ? 'Seminovo' : condition);
     if (ck === 'cor nao informada') continue;
     const hasStorage = /\b\d+(?:\.\d+)?\s*(?:gb|tb)\b/i.test(capacity);
     if ((category === 'mac' || category === 'imac') && (!/\bram\b/i.test(capacity) || !hasStorage)) continue;
@@ -1028,10 +1029,12 @@ export function groupProducts(products) {
     if ((category === 'iphone' || category === 'ipad' || ((category === 'cpo' || category === 'seminovos') && /\b(iphone|ipad)\b/.test(model) && !/\b(?:keyboard|teclado|pencil|capa|folio)\b/.test(model))) && !hasStorage) continue;
     if (category === 'seminovos') {
       if (!/\biphone\b/.test(model)) continue;
-      if (/\b(?:duo|dou|fold)\b/.test(model)) continue;
+      if (/\b(?:duo|dou|fold|mini)\b/.test(model)) continue;
       const gm = model.match(/\biphone\s*(\d{1,2})(?:e)?\b/);
       const gen = gm ? parseInt(gm[1], 10) : 0;
       if (gen < 13 || gen > 17) continue;
+      const storageGb = parseCapacityMb(capacity);
+      if (storageGb <= 0 || storageGb > 512) continue;
     }
     if (category === 'ipad' && /\bipad\s+(?:pro|air\s*m[2-5])\b/.test(model) && !/\b(10\.9|11|12\.9|13)"/.test(model)) continue;
     if (category === 'watch' && (!/\b\d{2}\s*mm\b/i.test(capacity) || !/\bapple\s+watch\s+(?:ultra(?:\s*[2-9])?|s(?:1[0-9]|9)|se(?:\s*[2-9])?)\b/.test(model))) continue;
@@ -1048,7 +1051,8 @@ export function groupProducts(products) {
     group.median = prices.length >= 2 ? (prices.length % 2 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2) : 0;
     const colors = new Map();
     for (const offer of group.offers) {
-      const key = colorKey(offer.cor, identityOf(offer).model, offer.linhaOriginal);
+      const {model, condition} = identityOf(offer);
+      const key = colorKey(offer.cor, model, offer.linhaOriginal, group.category === 'seminovos' ? 'Seminovo' : condition);
       if (key === 'cor nao informada') continue;
       if (!colors.has(key)) colors.set(key,{key,color:(/\bS11\b/i.test(group.model) ? ({'rose gold':'Ouro rosa','silver':'Prateado','jet black':'Preto brilhante','space gray':'Cinza-espacial','slate':'Ardósia'}[key] || colorLabel(key)) : colorLabel(key)),offers:[],minimum:Infinity,note:''});
       const variant=colors.get(key);

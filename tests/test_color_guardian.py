@@ -8,6 +8,18 @@ from price_guardian import validate_product
 
 
 class ColorGuardianTests(unittest.TestCase):
+    def test_seminovos_require_a_static_model_specific_color_palette(self):
+        invalid = {
+            "modelo": "IPHONE 19 PRO MAX",
+            "capacidade": "256GB",
+            "cor": "PRETO",
+            "preco": 6000,
+            "condicao": "Seminovos",
+        }
+        ok, reason, _ = color_guardian.audit_and_heal_color(invalid, allow_learn=True)
+        self.assertFalse(ok)
+        self.assertIn("COR_INEXISTENTE_NO_MODELO", reason)
+
     def test_brgnd_typo_resolves_to_burgundy(self):
         self.assertEqual(extract_color("BRGND R$ 8.750"), "BURGUNDY")
 

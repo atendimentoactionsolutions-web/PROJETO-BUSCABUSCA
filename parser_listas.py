@@ -1119,13 +1119,13 @@ def classify_category(model_name, full_text):
 
 
 def is_allowed_seminovo_iphone(model_name):
-    """iPhones Seminovos permitidos estritamente do iPhone 13 até o iPhone 17 Pro Max."""
+    """iPhones Seminovos permitidos estritamente do iPhone 13 até o iPhone 17 Pro Max, sem Mini."""
     u = str(model_name or "").upper()
     if "IPHONE" not in u and not re.search(r"\bIP\s*\d", u):
         return True
     if "CPO" in u:
         return True
-    if re.search(r"\b(?:DUO|DOU|FOLD)\b", u):
+    if re.search(r"\b(?:DUO|DOU|FOLD|MINI)\b", u):
         return False
     m = re.search(r"\b(?:IPHONE|IP)\s*(\d{1,2})(?:E)?\b", u)
     if not m:
@@ -1134,7 +1134,17 @@ def is_allowed_seminovo_iphone(model_name):
     return 13 <= gen <= 17
 
 
-def is_allowed_apple_product(model_name, category, is_semi, allow_seminovo=True):
+def is_allowed_seminovo_capacity(capacity):
+    """Seminovos aceitam armazenamento de até 512 GB."""
+    value = str(capacity or "").upper().replace(" ", "")
+    tb = re.search(r"(\d+(?:[.,]\d+)?)TB", value)
+    if tb:
+        return float(tb.group(1).replace(",", ".")) * 1024 <= 512
+    gb = re.search(r"(\d+(?:[.,]\d+)?)GB", value)
+    return not gb or float(gb.group(1).replace(",", ".")) <= 512
+
+
+def is_allowed_apple_product(model_name, category, is_semi, allow_seminovo=True, capacity=None):
     """
     Regra Estrita:
     1. Bloqueia Android, videogames e marcas que não sejam Apple.
@@ -1149,6 +1159,8 @@ def is_allowed_apple_product(model_name, category, is_semi, allow_seminovo=True)
     if category not in ("iPhones", "MacBook & iMac", "iPad", "Apple Watch", "AirPods", "Acessórios Apple"):
         return False
     if is_semi and category == "iPhones" and not is_allowed_seminovo_iphone(model_name):
+        return False
+    if is_semi and category == "iPhones" and not is_allowed_seminovo_capacity(capacity):
         return False
     u = model_name.upper()
     # Bloqueia Android, videogames e marcas que não sejam Apple.
@@ -1602,7 +1614,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             cat = classify_category(model, line)
 
             # Filtrar estritamente: apenas produtos Apple permitidos
-            if not is_allowed_apple_product(model, cat, sem, allow_seminovo=include_non_new):
+            if not is_allowed_apple_product(model, cat, sem, allow_seminovo=include_non_new, capacity=cap):
                 if not is_allowed_apple_product(model, cat, False, allow_seminovo=True):
                     current_header_model = ""
                     current_header_price = None
@@ -1677,7 +1689,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 # Filtrar estritamente: apenas produtos Apple e sem marcas intrusas na linha
                 if any(bad in u for bad in ("AMAZFIT", "T-REX", "HAYLOU", "HUAWEI", "HOTWAV", "ITEL ", "OUKITEL", "GARMIN", "XIAOMI", "REDMI", "SAMSUNG", "PELLE", "CAPINHA")):
                     continue
-                if not is_allowed_apple_product(variant_model, cat, sem, allow_seminovo=include_non_new):
+                if not is_allowed_apple_product(variant_model, cat, sem, allow_seminovo=include_non_new, capacity=cap):
                     continue
 
                 final_color = color
