@@ -54,6 +54,49 @@ class DefectiveDevicesTest(unittest.TestCase):
         self.assertEqual([(r["modelo"], r["cor"], r["preco"]) for r in rows],
                          [("IPHONE 15", "PRETO", 2650.0)])
 
+    def test_avarias_com_mensagem_com_detalhes_grade_b_and_invalid_storage_are_blocked(self):
+        # Caso real Infinity Mobile (02/12/2026): seção inteira de avarias e mensagens descartada
+        avaria_msg = (
+            "📱 IPHONES COM AVARIAS E MENSAGENS 🚨\n"
+            "📱 iPhone 13 Pro Max 256gb — R$ 2.150 🖤\n"
+            "📱 iPhone 16 Plus 128GB — R$ 2.950 🖤\n"
+        )
+        self.assertEqual(parse(avaria_msg), [])
+
+        # Caso real NV Cell / Lumix / Troy Cell (com mensagem, com detalhes, GRADE B)
+        for line in (
+            "IPHONE 16 PRO MAX 256GB (BRANCO) - R$ 4.600,00 (com mensagem)",
+            "IPHONE 14 PLUS 128GB (AZUL) - R$ 1.700 com detalhes",
+            "IPHONE 14 PRO MAX 128GB (ROXO) - R$ 2.980 GRADE B",
+        ):
+            ok, reason, _ = validate_product({
+                "modelo": "IPHONE 14 PLUS", "capacidade": "128GB", "cor": "AZUL",
+                "preco": 1700, "condicao": "Seminovo", "linhaOriginal": line,
+            }, allow_seminovo=True, log_anomalies=False)
+            self.assertFalse(ok, line)
+            self.assertIn("NAO_ORIGINAL_BLOQUEADO", reason)
+
+        # Capacidade inexistente: iPhone 16 Pro Max 128GB nunca existiu (começa em 256GB)
+        ok_cap, reason_cap, _ = validate_product({
+            "modelo": "IPHONE 16 PRO MAX", "capacidade": "128GB", "cor": "PRETO",
+            "preco": 5100, "condicao": "Seminovo",
+        }, allow_seminovo=True, log_anomalies=False)
+        self.assertFalse(ok_cap)
+        self.assertIn("CAPACIDADE_INEXISTENTE", reason_cap)
+
+        # Typo "Airpods 4 AMC" deve ser lido como AIRPODS 4 ANC
+        self.assertEqual(parser.canonicalize_apple_model("AIRPODS 4 AMC"), "AIRPODS 4 ANC")
+
+        # Não-iPhones usados/open box/ativados são removidos pelo robô da categoria para não duplicar abas de Novos
+        import category_guardians as cg
+        healed, reports, _, removed = cg.run_category_guardians_audit([
+            {"modelo": 'IPAD AIR M4 13" WI-FI', "capacidade": "128GB", "cor": "CINZA ESPACIAL", "preco": 5900, "condicao": "Deslacrado", "categoria": "iPad", "fornecedor": "F1"},
+            {"modelo": 'IPAD AIR M4 13" WI-FI', "capacidade": "128GB", "cor": "ROXO", "preco": 6500, "condicao": "Novo / Lacrado", "categoria": "iPad", "fornecedor": "F1"},
+        ])
+        self.assertEqual(len(healed), 1)
+        self.assertEqual(healed[0]["preco"], 6500)
+        self.assertEqual(reports["cat_ipad"]["removed"], 1)
+
 
 class IPhone17ColorNamesTest(unittest.TestCase):
     def test_sage_and_mist_blue_use_official_palette(self):

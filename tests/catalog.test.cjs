@@ -559,33 +559,28 @@ test('Apple TV retains storage variants in its own accessory family', async () =
   assert.ok(groups.every(g => modelFamilyLabel(g) === 'Apple TV'));
 });
 
-test('seminovos contains ONLY iPhones; accessories, AirPods, Watch, iPad and Mac always stay in their own categories', async () => {
+test('seminovos contains ONLY iPhones; damaged/avaria/mensagem/detalhe phones are excluded', async () => {
   const { categoryOf, groupProducts } = await import('../web/catalog.js');
   const samples = [
-    { ...base, modelo: 'APPLE PENCIL USB-C', categoria: 'Acessórios Apple', capacidade: '-', cor: 'BRANCO', condicao: 'Ativado', preco: 500 },
-    { ...base, modelo: 'APPLE PENCIL PRO', categoria: 'Acessórios Apple', capacidade: '-', cor: 'BRANCO', condicao: 'Seminovo', preco: 800 },
-    { ...base, modelo: 'MAGIC MOUSE 2', categoria: 'Acessórios Apple', capacidade: '-', cor: 'BRANCO', condicao: 'Ativado', preco: 600 },
-    { ...base, modelo: 'AIRTAG 1 PACK', categoria: 'Acessórios Apple', capacidade: '-', cor: 'BRANCO', condicao: 'Seminovo', preco: 180 },
-    { ...base, modelo: 'AIRPODS 4 ANC', categoria: 'AirPods', capacidade: '-', cor: 'BRANCO', condicao: 'Ativado', preco: 900 },
-    { ...base, modelo: 'APPLE WATCH S12 42MM GPS', categoria: 'Apple Watch', capacidade: '42MM', cor: 'PRETO', condicao: 'Seminovo', preco: 2650 },
-    { ...base, modelo: 'IPAD AIR M4 13" WI-FI', categoria: 'iPad', capacidade: '128GB', cor: 'PRETO', condicao: 'Deslacrado', preco: 5900 },
-    { ...base, modelo: 'MACBOOK AIR M5 13"', categoria: 'MacBook & iMac', capacidade: '16/512GB', cor: 'PRATA', condicao: 'Ativado', preco: 7950 },
+    { ...base, modelo: 'APPLE PENCIL USB-C', categoria: 'Acessórios Apple', capacidade: '-', cor: 'BRANCO', condicao: 'Novo / Lacrado', preco: 500 },
+    { ...base, modelo: 'MAGIC MOUSE 2', categoria: 'Acessórios Apple', capacidade: '-', cor: 'BRANCO', condicao: 'Novo / Lacrado', preco: 600 },
+    { ...base, modelo: 'AIRPODS 4 ANC', categoria: 'AirPods', capacidade: '-', cor: 'BRANCO', condicao: 'Novo / Lacrado', preco: 900 },
+    { ...base, modelo: 'APPLE WATCH S12 42MM GPS', categoria: 'Apple Watch', capacidade: '42MM', cor: 'PRETO', condicao: 'Novo / Lacrado', preco: 2650 },
+    { ...base, modelo: 'IPAD AIR M4 13" WI-FI', categoria: 'iPad', capacidade: '128GB', cor: 'PRETO', condicao: 'Novo / Lacrado', preco: 6500 },
+    { ...base, modelo: 'MACBOOK AIR M5 13"', categoria: 'MacBook & iMac', capacidade: '16/512GB', cor: 'PRATA', condicao: 'Novo / Lacrado', preco: 7950 },
     { ...base, modelo: 'IPHONE 15', categoria: 'iPhones', capacidade: '128GB', cor: 'AZUL', condicao: 'Seminovo', preco: 2650 },
+    { ...base, modelo: 'IPHONE 13 PRO MAX', categoria: 'iPhones', capacidade: '256GB', cor: 'PRETO', condicao: 'Seminovo', preco: 2150, linhaOriginal: 'iPhone 13 Pro Max 256GB R$ 2.150 (com mensagem)' },
+    { ...base, modelo: 'IPHONE 14 PLUS', categoria: 'iPhones', capacidade: '128GB', cor: 'AZUL', condicao: 'Seminovo', preco: 1700, linhaOriginal: 'iPhone 14 Plus 128GB R$ 1.700 com detalhes' },
+    { ...base, modelo: 'IPHONE 14 PRO MAX', categoria: 'iPhones', capacidade: '128GB', cor: 'ROXO', condicao: 'Seminovo', preco: 2980, linhaOriginal: 'iPhone 14 Pro Max 128GB R$ 2.980 GRADE B' },
   ];
   assert.equal(categoryOf(samples[0]), 'accessories');
-  assert.equal(categoryOf(samples[1]), 'accessories');
-  assert.equal(categoryOf(samples[2]), 'accessories');
-  assert.equal(categoryOf(samples[3]), 'accessories');
-  assert.equal(categoryOf(samples[4]), 'airpods');
-  assert.equal(categoryOf(samples[5]), 'watch');
-  assert.equal(categoryOf(samples[6]), 'ipad');
-  assert.equal(categoryOf(samples[7]), 'mac');
-  assert.equal(categoryOf(samples[8]), 'seminovos');
+  assert.equal(categoryOf(samples[4]), 'ipad');
+  assert.equal(categoryOf(samples[6]), 'seminovos');
 
   const groups = groupProducts(samples);
   const semi = groups.filter(g => g.category === 'seminovos');
   assert.deepEqual(semi.map(g => g.model), ['iPhone 15']);
-  assert.equal(groups.filter(g => g.category === 'accessories').length, 4);
+  assert.equal(groups.filter(g => g.category === 'accessories').length, 2);
   assert.equal(groups.filter(g => g.category === 'airpods').length, 1);
   assert.equal(groups.filter(g => g.category === 'watch').length, 1);
   assert.equal(groups.filter(g => g.category === 'ipad').length, 1);

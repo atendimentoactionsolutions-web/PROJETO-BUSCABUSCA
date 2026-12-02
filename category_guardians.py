@@ -119,7 +119,7 @@ def _audit_single_offer(robot_key, item):
     if not cor or cor in ("-", "COR NÃO INFORMADA", "COR NAO INFORMADA"):
         return False, "SEM_COR", None
 
-    allow_semi = robot_key != "cat_iphone_novos"
+    allow_semi = robot_key == "cat_seminovos"
     valid, reason, cleaned = validate_product(dict(item), allow_seminovo=allow_semi, log_anomalies=False)
     if not valid or not cleaned:
         return False, reason or "VALIDACAO_REJEITADA", None

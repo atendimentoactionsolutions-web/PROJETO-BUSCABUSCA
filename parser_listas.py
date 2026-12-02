@@ -222,10 +222,13 @@ NON_ORIGINAL = re.compile(
     r"id[eê]ntic[oa]|original\s+china|super\s*clone|clones?|aaa\+?|r[eé]plicas?|paralel[oa]s?|"
     r"similares?|similar|gen[eé]ric[oa]s?|oem|c[oó]pias?|fakes?|fals[oa]s?|foxconn|"
     r"n[aã]o\s+origina(?:l|is)|"
-    # Aparelhos com defeito declarado (peça não genuína, Face ID off etc.) nunca entram no catálogo.
+    # Aparelhos com defeito/avaria/mensagem de peça/detalhes/Grade B-C nunca entram no catálogo.
     r"n[aã]o\s+genu[ií]n[ao]s?|pe[cç]as?\s+desconhecid[ao]s?|"
     r"face\s*id\s+(?:indispon[ií]vel|off|inoperante|n[aã]o\s+funciona)|sem\s+face\s*id|"
-    r"true\s*tone\s+(?:off|indispon[ií]vel)|tela\s+trocad[ao]|com\s+defeitos?|defeituos[oa]s?)\b",
+    r"true\s*tone\s+(?:off|indispon[ií]vel)|tela\s+trocad[ao]|com\s+defeitos?|defeituos[oa]s?|"
+    r"avarias?|com\s+mensage(?:m|ns)(?!\s+genu[ií]n[ao])|"
+    r"mensage(?:m|ns)\s+(?:de\s+)?(?:tela|bateria|pe[cç]a|c[aâ]mera|display)|"
+    r"com\s+detalhes?|detalhes?\s+de\s+uso|trincad[oa]s?|quebrad[oa]s?|grade\s*[bc])\b",
     re.I,
 )
 SECTION_BREAK = "FIM DE SECAO EXCLUIDA"
@@ -961,9 +964,9 @@ def canonicalize_apple_model(model_name, full_line=""):
         if m_gen:
             gen = m_gen.group(1)
             if gen == "4":
-                return "AIRPODS 4 ANC" if re.search(r"\b(?:ANC|NOISE)\b", u) else "AIRPODS 4"
+                return "AIRPODS 4 ANC" if re.search(r"\b(?:ANC|AMC|NOISE)\b", u) else "AIRPODS 4"
             if int(gen) >= 5:
-                is_anc = bool(re.search(r"\b(?:ANC|NOISE|CANCELAMENTO|WIRELESS|INDU[CÇ]|SEM\s*FIO)\b", f"{u} {full_line.upper()}"))
+                is_anc = bool(re.search(r"\b(?:ANC|AMC|NOISE|CANCELAMENTO|WIRELESS|INDU[CÇ]|SEM\s*FIO)\b", f"{u} {full_line.upper()}"))
                 return f"AIRPODS {gen} ANC" if is_anc else f"AIRPODS {gen}"
             return f"AIRPODS {gen}"
 

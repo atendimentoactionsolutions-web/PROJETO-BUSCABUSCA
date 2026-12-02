@@ -1005,7 +1005,8 @@ export function groupProducts(products) {
     const category = categoryOf(offer);
     const {model, capacity, condition} = identityOf(offer);
     if (!model) continue;
-    if (/\b(?:tablet\b|pelle|capinha|oura\s*ring|capinha\s+mause|kit\s+gamer|logitech|multilaser|redragon|hori|ledx\d*|airfryer|hopestar|primeira\s*linha|1a?\s*linha)\b/.test(`${model} ${normalize(offer.modelo)}`)) continue;
+    const rawBlob = normalize(`${offer.modelo || ''} ${offer.linhaOriginal || ''} ${offer.contextoOriginal || ''}`);
+    if (/\b(?:tablet\b|pelle|capinha|oura\s*ring|capinha\s+mause|kit\s+gamer|logitech|multilaser|redragon|hori|ledx\d*|airfryer|hopestar|primeira\s*linha|1a?\s*linha|avarias?|com\s+mensage(?:m|ns)(?!\s+genuin[ao])|com\s+detalhes?|detalhes?\s+de\s+uso|trincad[oa]s?|quebrad[oa]s?|grade\s*[bc])\b/.test(`${model} ${rawBlob}`)) continue;
     const appleTV = /^apple tv (?:hd|4k)\b/.test(model);
     if (!appleTV && (category === 'accessories' || category === 'airpods') && /\d\s*(gb|tb)\b/i.test(capacity)) continue;
     if (category === 'airpods' && Number(offer.preco) < 400) continue;

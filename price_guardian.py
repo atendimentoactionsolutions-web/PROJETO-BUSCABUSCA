@@ -41,6 +41,33 @@ def _is_allowed_seminovo_iphone(model_name):
     return 13 <= gen <= 17
 
 
+def _is_valid_iphone_storage(model_name, cap_str):
+    """Impede capacidades inexistentes na ficha oficial Apple (ex: iPhone 15/16/17/18 Pro Max 128GB)."""
+    u = str(model_name or "").upper()
+    if "IPHONE" not in u:
+        return True
+    gb = _capacity_to_gb(cap_str)
+    if gb <= 0:
+        return False
+    if re.search(r"\b(?:DUO|DOU|FOLD)\b", u):
+        return gb >= 256
+    m = re.search(r"\bIPHONE\s*(\d{1,2})(E)?\b", u)
+    if not m:
+        return True
+    gen = int(m.group(1))
+    is_e = bool(m.group(2))
+    is_pro_max = bool(re.search(r"\bPRO\s+MAX\b", u))
+    if gen >= 18:
+        return gb >= 256
+    if gen == 17 and not is_e:
+        return gb >= 256
+    if gen in (15, 16) and is_pro_max:
+        return gb >= 256
+    if gen >= 13:
+        return gb >= 128
+    return True
+
+
 # Modelos de iPhone descontinuados que NÃO existem mais Novos/Lacrados (apenas Seminovo ou CPO)
 DISCONTINUED_NEW_IPHONE_RE = re.compile(
     r"\bIPHONE\s+(?:[78]|X[RS]?|SE(?:\s*[23])?|11|12|13|14\s+(?:PLUS|PRO))\b",
@@ -158,10 +185,13 @@ NON_ORIGINAL_RE = re.compile(
     r"id[eê]ntic[oa]|original\s+china|super\s*clone|clones?|aaa\+?|r[eé]plicas?|paralel[oa]s?|"
     r"similares?|similar|gen[eé]ric[oa]s?|oem|c[oó]pias?|fakes?|fals[oa]s?|foxconn|"
     r"n[aã]o\s+origina(?:l|is)|"
-    # Aparelhos com defeito declarado (peça não genuína, Face ID off etc.) nunca entram no catálogo.
+    # Aparelhos com defeito/avaria/mensagem de peça/detalhes/Grade B-C nunca entram no catálogo.
     r"n[aã]o\s+genu[ií]n[ao]s?|pe[cç]as?\s+desconhecid[ao]s?|"
     r"face\s*id\s+(?:indispon[ií]vel|off|inoperante|n[aã]o\s+funciona)|sem\s+face\s*id|"
-    r"true\s*tone\s+(?:off|indispon[ií]vel)|tela\s+trocad[ao]|com\s+defeitos?|defeituos[oa]s?)\b",
+    r"true\s*tone\s+(?:off|indispon[ií]vel)|tela\s+trocad[ao]|com\s+defeitos?|defeituos[oa]s?|"
+    r"avarias?|com\s+mensage(?:m|ns)(?!\s+genu[ií]n[ao])|"
+    r"mensage(?:m|ns)\s+(?:de\s+)?(?:tela|bateria|pe[cç]a|c[aâ]mera|display)|"
+    r"com\s+detalhes?|detalhes?\s+de\s+uso|trincad[oa]s?|quebrad[oa]s?|grade\s*[bc])\b",
     re.I,
 )
 
@@ -814,6 +844,8 @@ def _check_completeness(product, raw_model):
             return False, f"INCOMPLETO_MODELO_IPHONE: {u_model}"
         if not re.match(r"^(?:32|64|128|256|512|1024)GB$|^[124]TB$", cap_norm):
             return False, f"INCOMPLETO_IPHONE_SEM_GB: {u_model}"
+        if not _is_valid_iphone_storage(u_model, cap_norm):
+            return False, f"CAPACIDADE_INEXISTENTE_NO_MODELO: {u_model} {cap_norm}"
         return _normalize_and_validate_model_color(product, u_model)
 
     if any(k in u_model for k in ("MACBOOK", "IMAC", "MAC MINI", "MAC STUDIO")):
