@@ -676,9 +676,19 @@ def _has_used_battery_or_partial_warranty(text):
     return False
 
 
+def _has_explicit_used_marker(text):
+    u = strip_warranty_activation_disclaimer(text or "")
+    return bool(re.search(
+        r"\b(?:SEMI[\s-]?NOV[OA]S?|USAD[OA]S?|VITRINE|SWAP|AS[\s-]?IS|HSO|GRADE\s*[AB]\+?|RECONDICIONAD[OA]S?)\b",
+        u,
+    ))
+
+
 def condition_from_text(text):
     """Only explicit supplier statements establish condition; price is not evidence."""
     u = strip_warranty_activation_disclaimer(unicodedata.normalize("NFKC", text or ""))
+    if re.search(r"\bNOV[OA]\s*/\s*SEM\s+CAIXA\b", u) and not _has_explicit_used_marker(u):
+        return "Novo — lacre não informado"
     # Títulos combinados de abertura (ex: "LISTA IPHONE LACRADO & SEMI NOVOS") iniciam na seção Lacrados
     if re.search(r"(?<!N[ÃA]O\s)\bLACRAD[OA]S?\b", u) and re.search(r"\b(?:SEMI[ -]?NOV[OA]S?|VITRINE|USAD[OA]S?)\b", u):
         return "Novo / Lacrado"
@@ -707,6 +717,8 @@ def is_seminovo(text, section_is_seminovo=False, model_name="", price=None, expl
     3) Verificação de sanidade para modelos descontinuados (iPhone 11, 12, 13, 14 Plus/Pro/Pro Max) ou preços típicos de seminovo
     """
     upper = strip_warranty_activation_disclaimer(strip_tradein_disclaimers(text))
+    if re.search(r"\bNOV[OA]\s*/\s*SEM\s+CAIXA\b", upper) and not _has_explicit_used_marker(upper):
+        return False
     if re.search(r"(?<![A-Z])CPO\b", upper) or "CPO" in (model_name or "").upper():
         return False
     if _has_used_battery_or_partial_warranty(upper):
@@ -1416,7 +1428,13 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             if current_header_model and (re.match(r"^\(", line) or battery_detail or item_level_note):
                 if cap_spec != "-" and current_header_capacity == "-":
                     current_header_capacity = cap_spec
-                header_condition = explicit_condition
+                confirms_new_without_usage = bool(
+                    header_condition in ("Novo / Lacrado", "Novo — lacre não informado")
+                    and re.search(r"\b100\s*%|\b0\s*(?:CICLOS?|CYCLES?|CYCLUS)\b", u)
+                    and not _has_explicit_used_marker(u)
+                )
+                if not confirms_new_without_usage:
+                    header_condition = explicit_condition
                 evidence_lines.extend(pending_placeholder_lines)
                 pending_placeholder_lines = []
                 evidence_lines.append(line)
@@ -1606,7 +1624,10 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             if color == "-" and has_emoji_color:
                 color = color_guardian.resolve_emoji_color(raw_line, model) or "-"
             cond_val = explicit_condition or section_condition
-            sem = is_seminovo(line, section_seminovo, model, price, has_explicit_novo)
+            sem = is_seminovo(
+                line, section_seminovo and cond_val not in ("Novo / Lacrado", "Novo — lacre não informado"),
+                model, price, has_explicit_novo,
+            )
             if sem and cond_val in ("Condição não informada", "Novo / Lacrado", "Novo — lacre não informado") and cond_val != "CPO":
                 cond_val = "Seminovo"
             if cond_val in ("Ativado", "Deslacrado", "Seminovo", "ASIS"):
@@ -1679,7 +1700,10 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                     pm = re.search(r"\b([14])\s*PACK\b", u)
                     if pm:
                         variant_model = ("AIRTAG 2 " if "AIRTAG 2" in variant_model else "AIRTAG ") + f"{pm.group(1)} PACK"
-                sem = is_seminovo(line, section_seminovo, variant_model, price, has_explicit_novo)
+                sem = is_seminovo(
+                    line, section_seminovo and cond_val not in ("Novo / Lacrado", "Novo — lacre não informado"),
+                    variant_model, price, has_explicit_novo,
+                )
                 if sem and cond_val in ("Condição não informada", "Novo / Lacrado", "Novo — lacre não informado") and cond_val != "CPO":
                     cond_val = "Seminovo"
                 if cond_val in ("Ativado", "Deslacrado", "Seminovo", "ASIS"):

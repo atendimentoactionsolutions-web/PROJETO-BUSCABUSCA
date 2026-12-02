@@ -194,6 +194,23 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(parser.condition_from_text('NOVO DESLACRADO'),'Deslacrado')
         self.assertEqual(parser.condition_from_text('ASIS++, NÃO ATIVADO'),'ASIS')
 
+    def test_explicit_new_without_box_overrides_activated_and_zero_cycles(self):
+        text = (
+            'SEMINOVOS\n'
+            'iPad 11 128GB Wi-Fi + Cellular 11"\n'
+            'ATIVADO — NOVO/SEM CAIXA\n'
+            'Bateria 100%\n'
+            '0 CICLOS\n'
+            'R$ 2.700\n'
+            'Silver'
+        )
+        items = self.parse(text, include_non_new=True)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['condicao'], 'Novo — lacre não informado')
+        from price_guardian import validate_product
+        valid, reason, _ = validate_product(items[0], allow_seminovo=True, log_anomalies=False)
+        self.assertTrue(valid, reason)
+
     def test_new_model_does_not_inherit_previous_color(self):
         items=self.parse('LACRADOS\nIPHONE 17 PRO MAX 256GB\nLARANJA\n7.300\nIPHONE 18 PRO 256GB\n8.000')
         self.assertEqual(items[-1]['cor'],'-')
