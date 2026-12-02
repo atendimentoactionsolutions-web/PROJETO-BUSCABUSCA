@@ -211,6 +211,20 @@ class ReviewTests(unittest.TestCase):
         valid, reason, _ = validate_product(items[0], allow_seminovo=True, log_anomalies=False)
         self.assertTrue(valid, reason)
 
+    def test_negated_store_warranty_does_not_override_new_section(self):
+        text = (
+            'NOVOS LACRADOS\n'
+            'SEM GARANTIA PELA LOJA\n'
+            'FONES APPLE\n'
+            'AIR PODS 3 GERAÇÃO\n'
+            'R$790'
+        )
+        self.assertIsNone(parser.condition_from_text('SEM GARANTIA PELA LOJA'))
+        self.assertFalse(parser.is_seminovo('SEM GARANTIA PELA LOJA'))
+        items = self.parse(text, include_non_new=True)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['condicao'], 'Novo / Lacrado')
+
     def test_new_model_does_not_inherit_previous_color(self):
         items=self.parse('LACRADOS\nIPHONE 17 PRO MAX 256GB\nLARANJA\n7.300\nIPHONE 18 PRO 256GB\n8.000')
         self.assertEqual(items[-1]['cor'],'-')

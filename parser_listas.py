@@ -171,6 +171,21 @@ SEMINOVO_KEYWORDS = [
     "90%", "91%", "92%", "93%", "94%", "95%", "96%", "97%", "98%", "99%", "100% BAT"
 ]
 
+
+def _strip_negated_store_warranty(text):
+    return re.sub(
+        r"\bSEM\s+GARANTIA\s+(?:PELA\s+LOJA|DA\s+LOJA|COM\s+(?:A\s+)?LOJA|COM\s+FORNECEDOR)\b",
+        " ",
+        text or "",
+        flags=re.I,
+    )
+
+
+def _has_seminovo_keyword(text):
+    u = _strip_negated_store_warranty(text).upper()
+    return any(keyword in u for keyword in SEMINOVO_KEYWORDS)
+
+
 NOVO_LACRADO_KEYWORDS = [
     "NOVO, LACRADO", "NOVO LACRADO", "NOVOS LACRADOS", "100% LACRADO", "LACRADO DE FABRICA",
     "LACRADO DE FÁBRICA", "GARANTIA DE 1 ANO APPLE", "1 ANO DE GARANTIA", "GARANTIA APPLE 1 ANO",
@@ -339,7 +354,7 @@ def _is_clear_ocr_text(text):
     has_price = bool(re.search(r"(?:R\$|\$)\s*\d{2,5}|\b[1-9]\d{2,4}(?:[.,]\d{2})?\b", u))
     if not (has_apple and has_price):
         return False
-    has_semi = any(k in u for k in SEMINOVO_KEYWORDS)
+    has_semi = _has_seminovo_keyword(u)
     has_new = any(k in u for k in NOVO_LACRADO_KEYWORDS)
     # Se a imagem mistura rótulos conflitantes (Novo e Seminovo juntos no OCR), descarta por segurança
     if has_semi and has_new:
@@ -388,7 +403,7 @@ def analyze_product_image(image_base64):
                     return {"ocr_text": "", "image_condition": None}
                 u_gem = strip_tradein_disclaimers(gemini_txt).upper()
                 img_cond = None
-                if any(k in u_gem for k in SEMINOVO_KEYWORDS):
+                if _has_seminovo_keyword(u_gem):
                     img_cond = "Seminovo"
                 elif "CPO" in u_gem:
                     img_cond = "CPO"
@@ -423,7 +438,7 @@ def analyze_product_image(image_base64):
 
         u_ocr = strip_tradein_disclaimers(ocr_text).upper()
         img_cond = None
-        if any(k in u_ocr for k in SEMINOVO_KEYWORDS):
+        if _has_seminovo_keyword(u_ocr):
             img_cond = "Seminovo"
         elif any(k in u_ocr for k in NOVO_LACRADO_KEYWORDS):
             img_cond = "Novo / Lacrado"
@@ -686,7 +701,9 @@ def _has_explicit_used_marker(text):
 
 def condition_from_text(text):
     """Only explicit supplier statements establish condition; price is not evidence."""
-    u = strip_warranty_activation_disclaimer(unicodedata.normalize("NFKC", text or ""))
+    u = _strip_negated_store_warranty(
+        strip_warranty_activation_disclaimer(unicodedata.normalize("NFKC", text or ""))
+    )
     if re.search(r"\bNOV[OA]\s*/\s*SEM\s+CAIXA\b", u) and not _has_explicit_used_marker(u):
         return "Novo — lacre não informado"
     # Títulos combinados de abertura (ex: "LISTA IPHONE LACRADO & SEMI NOVOS") iniciam na seção Lacrados
@@ -723,9 +740,8 @@ def is_seminovo(text, section_is_seminovo=False, model_name="", price=None, expl
         return False
     if _has_used_battery_or_partial_warranty(upper):
         return True
-    for kw in SEMINOVO_KEYWORDS:
-        if kw in upper:
-            return True
+    if _has_seminovo_keyword(upper):
+        return True
 
     if section_is_seminovo:
         return True
@@ -1341,7 +1357,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
     upper_all = strip_warranty_activation_disclaimer(clean_full_text)
 
     # Analisar condição global da mensagem + foto
-    has_explicit_seminovo = any(k in upper_all for k in SEMINOVO_KEYWORDS) or (img_info.get("image_condition") in ("Seminovo", "Deslacrado", "Ativado"))
+    has_explicit_seminovo = _has_seminovo_keyword(upper_all) or (img_info.get("image_condition") in ("Seminovo", "Deslacrado", "Ativado"))
     has_explicit_novo = any(k in upper_all for k in NOVO_LACRADO_KEYWORDS) or (img_info.get("image_condition") == "Novo / Lacrado")
 
     def is_cpo_eligible_model(mod_name):
@@ -1508,7 +1524,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             pending_placeholder_lines = []
             if explicit_condition == "CPO":
                 section_seminovo = False
-            elif any(k in u for k in SEMINOVO_KEYWORDS):
+            elif _has_seminovo_keyword(u):
                 section_seminovo = True
             elif any(k in u for k in NOVO_LACRADO_KEYWORDS):
                 section_seminovo = False
