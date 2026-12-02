@@ -294,8 +294,8 @@ def _journal_check():
     return _check(
         "Conexão e limites WhatsApp",
         status,
-        f"últimas 24h: {disconnects} fechamentos de socket · {restarts} reinícios automáticos · "
-        f"{rate_limits} limites 429",
+        f"últimas 24h (amostra de até 10 mil logs): {disconnects} registros de fechamento · "
+        f"{restarts} reinícios automáticos · {rate_limits} registros 429",
     )
 
 
