@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import access_control
 import painel
+from scripts.apply_admin_margins import apply as apply_admin_margins
 from price_guardian import compute_dfu_delta
 
 
@@ -35,10 +36,48 @@ class AccessControlTests(unittest.TestCase):
                 "mac": {"type": "fixed", "value": 1300},
                 "mac-mini": {"type": "fixed", "value": 700},
                 "mac-studio": {"type": "fixed", "value": 1800},
+                "cpo": {"type": "fixed", "value": 750, "overrideSpecific": True},
             }
         })
         self.assertEqual(clean["categories"]["mac-mini"], {"type": "fixed", "value": 700.0})
         self.assertEqual(clean["categories"]["mac-studio"], {"type": "fixed", "value": 1800.0})
+        self.assertEqual(clean["categories"]["cpo"], {
+            "type": "fixed", "value": 750.0, "overrideSpecific": True,
+        })
+
+    def test_cpo_specific_override_flag_is_not_accepted_for_other_categories(self):
+        clean = access_control.sanitize_store_rules({
+            "categories": {
+                "iphone": {"type": "fixed", "value": 750, "overrideSpecific": True},
+            }
+        })
+        self.assertEqual(clean["categories"]["iphone"], {"type": "fixed", "value": 750.0})
+
+    def test_admin_margin_update_preserves_fees_and_unrelated_rules(self):
+        current = access_control.get_store_settings("admin")
+        rules = current["rules"]
+        rules["categories"]["accessories"] = {"type": "fixed", "value": 125}
+        fees = {
+            "debit": {"rate": 1.5, "on": False},
+            "credit": {"1": {"rate": 5.74, "on": True}},
+        }
+        seeded = access_control.save_store_settings("admin", {
+            "storeName": current["storeName"],
+            "slug": current["slug"],
+            "publicEnabled": current["publicEnabled"],
+            "rules": rules,
+            "fees": fees,
+        })
+
+        updated = apply_admin_margins()
+
+        self.assertEqual(updated["fees"], seeded["fees"])
+        self.assertEqual(updated["rules"]["categories"]["accessories"], {"type": "fixed", "value": 125.0})
+        self.assertEqual(updated["rules"]["categories"]["cpo"], {
+            "type": "fixed", "value": 750.0, "overrideSpecific": True,
+        })
+        self.assertEqual(updated["rules"]["models"]['macbook pro m5 pro proled 14"']["value"], 4000.0)
+        self.assertEqual(updated["rules"]["models"]['macbook pro m5 max proled 16"']["value"], 4500.0)
 
     def test_sqlite_persistence_survives_restart_and_never_overwrites_passwords(self):
         access_control.init_db()

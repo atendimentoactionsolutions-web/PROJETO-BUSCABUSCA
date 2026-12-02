@@ -2,6 +2,7 @@
 
 Uso na VPS:  cd /opt/disparador-fornecedores && OFORNECEDOR_DB_DIR=/var/lib/ofornecedor-db python3 scripts/configurar_admin_loja.py
 Mantém nome da loja, link público e logo já cadastrados; só substitui margens e taxas.
+Para atualizar somente as margens existentes sem sobrescrever taxas, use scripts/apply_admin_margins.py.
 """
 import os
 import sys
@@ -27,6 +28,7 @@ ADMIN_RULES = {
         "watch": fixed(500),
         "airpods": fixed(400),
         "accessories": fixed(100),
+        "cpo": {**fixed(750), "overrideSpecific": True},
     },
     "patterns": [
         {"match": "iphone duo", **fixed(2300)},
@@ -48,8 +50,10 @@ ADMIN_RULES = {
         {"match": "s12", **fixed(800)},
     ],
     "models": {
-        'macbook pro m5 max 14"': fixed(2500),
-        'macbook pro m5 max 16"': fixed(2500),
+        'macbook pro m5 pro proled 14"': fixed(4000),
+        'macbook pro m5 pro proled 16"': fixed(4000),
+        'macbook pro m5 max proled 14"': fixed(4500),
+        'macbook pro m5 max proled 16"': fixed(4500),
         'macbook pro m4 max 16"': fixed(2500),
         "iphone duo": fixed(2300),
     },

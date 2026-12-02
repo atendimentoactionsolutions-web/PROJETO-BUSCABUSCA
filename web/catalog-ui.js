@@ -469,6 +469,9 @@ if ($('addModelRule')) $('addModelRule').addEventListener('click', () => {
   try {
     current.default = marginEditors.default.read();
     for (const [id, input] of marginEditors.categories) { const r = input.read(); if (r) current.categories[id] = r; }
+    if (current.categories.cpo && storeSettings?.rules?.categories?.cpo?.overrideSpecific) {
+      current.categories.cpo.overrideSpecific = true;
+    }
     current.patterns = [...$('patternRules').children].map(row => row.read()).filter(Boolean);
   } catch (error) {
     $('marginsStatus').textContent = error.message;
@@ -490,6 +493,9 @@ if ($('marginsForm')) $('marginsForm').addEventListener('submit', async event =>
   try {
     rules = { default: marginEditors.default.read(), categories: {}, models: {} };
     for (const [id, input] of marginEditors.categories) { const r = input.read(); if (r) rules.categories[id] = r; }
+    if (rules.categories.cpo && storeSettings?.rules?.categories?.cpo?.overrideSpecific) {
+      rules.categories.cpo.overrideSpecific = true;
+    }
     for (const [key, { input }] of marginEditors.models) rules.models[key] = input.read();
     rules.patterns = [...$('patternRules').children].map(row => row.read()).filter(Boolean);
     rules.seminovoReference = $('seminovoReference').value;

@@ -8,6 +8,21 @@ test('most specific margin wins: model > category > default',async()=>{
   assert.equal(ruleFor({category:'iphone',model:'iPhone 17'},rules).source,'category');
   assert.equal(ruleFor({category:'mac',model:'MacBook Air M5'},rules).source,'default');
 });
+test('universal CPO category margin overrides model and name rules only when configured',async()=>{
+  const {ruleFor,sanitizeRules}=await import('../web/store-pricing.js');
+  const fixed=value=>({type:'fixed',value});
+  const universal=sanitizeRules({
+    categories:{cpo:{...fixed(750),overrideSpecific:true}},
+    models:{'Apple TV 4K':fixed(500),'MacBook Pro M5 Pro ProLED 14"':fixed(4000)},
+    patterns:[{match:'apple tv',...fixed(300)}],
+  });
+  assert.equal(ruleFor({category:'cpo',model:'Apple TV 4K'},universal).value,750);
+  assert.equal(ruleFor({category:'cpo',model:'MacBook Pro M5 Pro ProLED 14"'},universal).value,750);
+  assert.equal(ruleFor({category:'accessories',model:'Apple TV 4K'},universal).value,500);
+  assert.deepEqual(universal.categories.cpo,{...fixed(750),overrideSpecific:true});
+  const normal=sanitizeRules({categories:{cpo:fixed(750)},models:{'Apple TV 4K':fixed(500)}});
+  assert.equal(ruleFor({category:'cpo',model:'Apple TV 4K'},normal).value,500);
+});
 test('new Mac family margins inherit legacy Mac margin until explicitly configured', async () => {
   const { ruleFor, sanitizeRules } = await import('../web/store-pricing.js');
   const fixed = value => ({ type: 'fixed', value });
@@ -82,18 +97,24 @@ test('admin margin table: one margin only, exception > seminovo > name rules > c
   const {ruleFor,sanitizeRules}=await import('../web/store-pricing.js');
   const fixed=value=>({type:'fixed',value});
   const R=sanitizeRules({default:fixed(500),
-    categories:{seminovos:fixed(600),iphone:fixed(750),mac:fixed(1300),imac:fixed(1500),ipad:fixed(500),watch:fixed(500),airpods:fixed(400),accessories:fixed(100)},
+    categories:{seminovos:fixed(600),iphone:fixed(750),mac:fixed(1300),imac:fixed(1500),ipad:fixed(500),watch:fixed(500),airpods:fixed(400),accessories:fixed(100),cpo:{...fixed(750),overrideSpecific:true}},
     patterns:[{match:'iphone duo',...fixed(2300)},{match:'iphone 18',...fixed(1300)},{match:'macbook max',...fixed(2500)},{match:'macbook air',...fixed(1000)},
       {match:'folio',...fixed(400)},{match:'pencil',...fixed(200)},{match:'airtag 4',...fixed(350)},{match:'airtag',...fixed(100)},{match:'magic keyboard',...fixed(400)},
       {match:'smart keyboard',...fixed(400)},{match:'magic mouse',...fixed(430)},{match:'apple tv',...fixed(500)},
       {match:'ipad pro',...fixed(750)},{match:'ipad air',...fixed(750)},{match:'watch ultra',...fixed(800)},{match:'s12',...fixed(800)}],
-    models:{'MacBook Pro M5 Max 14"':fixed(2500),'iPhone Duo':fixed(2300)}});
+    models:{'MacBook Pro M5 Pro ProLED 14"':fixed(4000),'MacBook Pro M5 Pro ProLED 16"':fixed(4000),
+      'MacBook Pro M5 Max ProLED 14"':fixed(4500),'MacBook Pro M5 Max ProLED 16"':fixed(4500),
+      'MacBook Pro M5 Max 14"':fixed(2500),'iPhone Duo':fixed(2300)}});
   const m=(model,category)=>ruleFor({model,category},R).value;
   assert.equal(m('iPhone Duo','iphone'),2300);
   assert.equal(m('iPhone 18 Pro Max','iphone'),1300);
   assert.equal(m('iPhone 17 Pro Max','iphone'),750);
   assert.equal(m('iPhone 17 Pro Max','seminovos'),600);       // seminovo vence a linha
   assert.equal(m('MacBook Pro M4 Max 16"','mac'),2500);
+  assert.equal(m('MacBook Pro M5 Pro ProLED 14"','mac'),4000);
+  assert.equal(m('MacBook Pro M5 Pro ProLED 16"','mac'),4000);
+  assert.equal(m('MacBook Pro M5 Max ProLED 14"','mac'),4500);
+  assert.equal(m('MacBook Pro M5 Max ProLED 16"','mac'),4500);
   assert.equal(m('MacBook Air M5 13"','mac'),1000);
   assert.equal(m('Mac Mini M4','mac'),1300);
   assert.equal(m('iMac M4','imac'),1500);
@@ -110,9 +131,10 @@ test('admin margin table: one margin only, exception > seminovo > name rules > c
   assert.equal(m('Magic Mouse 2 USB-C','accessories'),430);
   assert.equal(m('Magic Keyboard iPad Pro 13"','accessories'),400);
   assert.equal(m('Cabo USB-C','accessories'),100);
-  assert.equal(m('Apple TV 4K','cpo'),500);
-  assert.equal(m('Produto qualquer','cpo'),500);
-  assert.equal(m('iPhone 17 Pro Max','cpo'),500);              // "max" sozinho não é MacBook
+  assert.equal(m('Apple TV 4K','cpo'),750);
+  assert.equal(m('Produto qualquer','cpo'),750);
+  assert.equal(m('iPhone 17 Pro Max','cpo'),750);
+  assert.equal(m('MacBook Pro M5 Max ProLED 14"','cpo'),750);
 });
 test('seminovo reference: 1 offer, mean of 2, middle of 3, trimmed mean of 4+',async()=>{
   const {seminovoReference,showcaseGroups}=await import('../web/store-pricing.js');

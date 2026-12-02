@@ -75,7 +75,7 @@ systemctl cat disparador-pxt > "$backup/service.txt"
 cd "$release"
 npm ci --omit=dev --no-audit --no-fund
 npm test
-python3 -m py_compile painel.py parser_listas.py price_guardian.py scripts/daily_audit.py
+python3 -m py_compile painel.py parser_listas.py price_guardian.py scripts/daily_audit.py scripts/apply_admin_margins.py
 node --check whatsapp_bridge.js
 node --check web/admin.js
 restore() {
@@ -125,6 +125,7 @@ cp "$release/scripts/audit_display.mjs" "$app/scripts/"
 cp "$release/scripts/patch-baileys.cjs" "$app/scripts/patch-baileys.cjs"
 cp "$release/scripts/showcase.mjs" "$app/scripts/showcase.mjs"
 cp "$release/scripts/daily_audit.py" "$app/scripts/daily_audit.py"
+cp "$release/scripts/apply_admin_margins.py" "$app/scripts/apply_admin_margins.py"
 cp "$release/systemd/ofornecedor-daily-review.service" "$app/systemd/"
 cp "$release/systemd/ofornecedor-daily-review.timer" "$app/systemd/"
 install -m 0644 "$release/systemd/ofornecedor-daily-review.service" /etc/systemd/system/ofornecedor-daily-review.service

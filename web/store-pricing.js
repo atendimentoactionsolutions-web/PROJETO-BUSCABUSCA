@@ -47,8 +47,11 @@ export function sanitizeRules(rules) {
     seminovoReference: SEMINOVO_REFERENCES.includes(src.seminovoReference) ? src.seminovoReference : 'min',
   };
   for (const id of CATEGORY_IDS) {
-    const rule = sanitizeRule(src.categories?.[id]);
-    if (rule) out.categories[id] = rule;
+    const rawRule = src.categories?.[id];
+    const rule = sanitizeRule(rawRule);
+    if (rule) out.categories[id] = id === 'cpo' && rawRule?.overrideSpecific === true
+      ? { ...rule, overrideSpecific: true }
+      : rule;
   }
   for (const [key, value] of Object.entries(src.models || {}).slice(0, MAX_MODEL_RULES)) {
     const k = modelRuleKey(key);
@@ -123,10 +126,13 @@ export function bestInstallment(price, fees) {
   return { n, total, each: Math.round((total / n) * 100) / 100 };
 }
 
-// Uma única margem por produto, nesta prioridade:
-// 1) exceção do modelo; 2) seminovo; 3) regras por nome, na ordem cadastrada; 4) categoria; 5) geral.
+// Uma única margem por produto: CPO universal (quando configurado) > modelo > seminovo > nome > categoria > geral.
 export function ruleFor(group, rules) {
   const r = rules || {};
+  const categoryRule = r.categories?.[group?.category];
+  if (group?.category === 'cpo' && categoryRule?.overrideSpecific) {
+    return { type: categoryRule.type, value: categoryRule.value, source: 'category' };
+  }
   const byModel = r.models?.[modelRuleKey(group?.model)];
   if (byModel) return { ...byModel, source: 'model' };
   if (group?.category === 'seminovos' && r.categories?.seminovos) return { ...r.categories.seminovos, source: 'category' };
@@ -134,7 +140,7 @@ export function ruleFor(group, rules) {
     if (patternMatches(group?.model, patternTerms(pattern.match))) return { type: pattern.type, value: pattern.value, source: 'pattern', match: pattern.match };
   }
   const macCategory = ['mac-mini', 'mac-studio'].includes(group?.category) ? r.categories?.mac : null;
-  const byCategory = r.categories?.[group?.category] || macCategory;
+  const byCategory = categoryRule || macCategory;
   if (byCategory) return { ...byCategory, source: 'category' };
   return { ...(r.default || { type: 'percent', value: 0 }), source: 'default' };
 }

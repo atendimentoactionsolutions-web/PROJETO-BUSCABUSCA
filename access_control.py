@@ -696,8 +696,11 @@ def sanitize_store_rules(rules):
     }
     cats = src.get("categories") if isinstance(src.get("categories"), dict) else {}
     for cid in STORE_CATEGORY_IDS:
-        rule = _store_rule(cats.get(cid))
+        raw_rule = cats.get(cid)
+        rule = _store_rule(raw_rule)
         if rule:
+            if cid == "cpo" and isinstance(raw_rule, dict) and raw_rule.get("overrideSpecific") is True:
+                rule["overrideSpecific"] = True
             out["categories"][cid] = rule
     models = src.get("models") if isinstance(src.get("models"), dict) else {}
     for key, value in list(models.items())[:STORE_MAX_MODEL_RULES]:
