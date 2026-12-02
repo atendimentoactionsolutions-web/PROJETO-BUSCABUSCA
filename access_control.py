@@ -768,8 +768,9 @@ def normalize_store_slug(value):
 
 
 def _store_row_to_dict(row, username):
+    fixed_prices = {"iphone|iphone 18 pro max|256gb|black": 9950} if username == "admin" else {}
     if not row:
-        return {"username": username, "storeName": "", "slug": "", "publicEnabled": False,
+        return {"username": username, "fixedPrices": fixed_prices, "storeName": "", "slug": "", "publicEnabled": False,
                 "rules": sanitize_store_rules({}), "fees": sanitize_store_fees({}),
                 "hasLogo": False, "logoVersion": "", "updatedAt": None}
     try:
@@ -782,6 +783,7 @@ def _store_row_to_dict(row, username):
         fees = {}
     return {
         "username": row["username"],
+        "fixedPrices": fixed_prices,
         "storeName": row["store_name"] or "",
         "slug": row["slug"] or "",
         "publicEnabled": bool(row["public_enabled"]),

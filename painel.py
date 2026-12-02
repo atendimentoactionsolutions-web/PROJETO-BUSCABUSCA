@@ -625,7 +625,7 @@ def build_public_showcase(settings, account):
         priced = access_control.apply_user_pricing(produtos, bool(account.get("dfu_enabled")), compute_dfu_delta)
         proc = subprocess.run(
             [NODE_EXE, SHOWCASE_SCRIPT],
-            input=json.dumps({"products": priced, "rules": settings["rules"], "fees": access_control.active_store_fees(settings.get("fees"))}, ensure_ascii=False),
+            input=json.dumps({"products": priced, "rules": settings["rules"], "fixedPrices": settings.get("fixedPrices", {}), "fees": access_control.active_store_fees(settings.get("fees"))}, ensure_ascii=False),
             capture_output=True, text=True, timeout=20, cwd=BASE_DIR,
         )
         result = json.loads(proc.stdout or "{}")

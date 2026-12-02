@@ -149,7 +149,7 @@ export function applyMargin(cost, rule) {
 
 // Converte grupos do catálogo (custo) em grupos da vitrine (preço final).
 // includeCost=false remove qualquer rastro de custo/fornecedor (link público).
-export function showcaseGroups(groups, rules, { includeCost = false, costOf = (group, variant) => variant.minimum, fees = null } = {}) {
+export function showcaseGroups(groups, rules, { includeCost = false, fixedPrices = {}, costOf = (group, variant) => variant.minimum, fees = null } = {}) {
   const clean = sanitizeRules(rules);
   const baseCost = (group, variant) => {
     if (clean.seminovoReference === 'trimmed' && group.category === 'seminovos' && Array.isArray(variant.offers) && variant.offers.length > 1) {
@@ -167,7 +167,10 @@ export function showcaseGroups(groups, rules, { includeCost = false, costOf = (g
       : Boolean(group.sealed);
     const variants = (group.variants || []).map(variant => {
       const cost = Number(baseCost(group, variant));
-      const item = { key: variant.key, color: variant.color, minimum: applyMargin(cost, rule) };
+      const priceKey = [group.category, modelRuleKey(group.model), normalize(group.capacity).replace(/\s+/g, ''), variant.key].join('|');
+      const fixed = fixedPrices[priceKey];
+      const minimum = Number.isFinite(fixed) && fixed > 0 ? fixed : applyMargin(cost, rule);
+      const item = { key: variant.key, color: variant.color, minimum };
       const card = fees ? bestInstallment(item.minimum, fees) : null;
       if (card) item.card = card;
       if (includeCost) item.cost = cost;

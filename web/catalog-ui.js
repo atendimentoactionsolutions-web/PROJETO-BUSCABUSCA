@@ -150,7 +150,7 @@ function costOf(group, variant) {
   return variant.minimum + getDfuDelta(group.offers[0] || { modelo: group.model, condicao: group.condition }, group.category);
 }
 function showcaseSource() {
-  return showcaseGroups(catalog, storeSettings?.rules, { costOf });
+  return showcaseGroups(catalog, storeSettings?.rules, { costOf, fixedPrices: storeSettings?.fixedPrices });
 }
 function setViewMode(mode) {
   viewMode = mode === 'showcase' ? 'showcase' : 'cost';
