@@ -164,3 +164,13 @@ test('first group message waits for its name and a blocked name never reaches in
   await deliver(msg);
   assert.equal(posted[0].groupName,'Grupo autorizado');
 });
+test('busca avança até a mensagem mais antiga de cada conversa e reinicia na virada', () => {
+  const fragment = source.slice(source.indexOf('const historyPages ='), source.indexOf("app.post('/api/search-today'"));
+  const ctx = vm.createContext({getBrasiliaTimeParts: () => ({dayKey:'2026-12-02'})});
+  vm.runInContext(fragment, ctx);
+  const message = n => ({key:{remoteJid:'group@g.us',id:String(n)}, messageTimestamp:n});
+  ctx.observeHistoryPage([message(140), message(120), message(135)]);
+  assert.equal(vm.runInContext("historyPages.get('group@g.us').key.id",ctx),'120');
+  ctx.resetHistorySearchDay('2026-12-03');
+  assert.equal(vm.runInContext('historyPages.size',ctx),0);
+});

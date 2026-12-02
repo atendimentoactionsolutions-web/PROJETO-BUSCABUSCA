@@ -106,7 +106,7 @@ class AdminMonitoringTests(unittest.TestCase):
     def test_all_periodic_robots_report_five_minute_intervals(self):
         robots = painel.robot_dashboard_state()
         expected = {
-            "colors", "price", "catalog", "capture", "daily", "coverage",
+            "colors", "price", "catalog", "capture", "daily", "coverage", "messages",
             "cat_iphone_novos", "cat_seminovos", "cat_mac", "cat_ipad",
             "cat_watch", "cat_airpods_acessorios",
         }

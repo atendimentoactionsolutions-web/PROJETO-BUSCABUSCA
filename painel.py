@@ -1293,6 +1293,7 @@ ROBOT_INTERVALS = {
     "capture": "5 min",
     "daily": "5 min",
     "coverage": "5 min",
+    "messages": "5 min",
     **{key: "5 min" for key, _ in category_guardians.CATEGORY_ROBOT_SPECS},
 }
 ROBOT_INTERVAL_SECONDS = {
@@ -1302,12 +1303,14 @@ ROBOT_INTERVAL_SECONDS = {
     "capture": 300,
     "daily": 300,
     "coverage": 300,
+    "messages": 300,
     **{key: 300 for key, _ in category_guardians.CATEGORY_ROBOT_SPECS},
 }
 last_category_audits = {
     key: {"robot": key, "label": label, "checked": None, "analyzed": 0, "validAfter": 0, "removed": 0, "detail": "Aguardando primeira execução"}
     for key, label in category_guardians.CATEGORY_ROBOT_SPECS
 }
+last_message_search = {}
 _robot_health_lock = threading.Lock()
 _robot_health = {}
 _weekly_observation_lock = threading.Lock()
@@ -1376,6 +1379,7 @@ def robot_dashboard_state():
         "catalog": ("Monitor de integridade do catálogo", catalog_monitor, "offers", None),
         "capture": ("Monitor de inclusão de ofertas", capture_monitor, None, None),
         "daily": ("Revisão e releitura de listas", {}, None, None),
+        "messages": ("Busca de mensagens do dia", last_message_search, None, None),
         "coverage": ("Auditor de comunidades e cobertura", last_coverage_audit, "monitoredTotal", None),
         **{
             key: (label, last_category_audits.get(key, {}), "analyzed", "validAfter")
@@ -1422,6 +1426,8 @@ def robot_dashboard_state():
                         f"{PENDING_REASON_LABELS.get(reason, reason.replace('_', ' '))}: {count}"
                         for reason, count in reasons[:6]
                     ) + ")"
+        elif key == "messages":
+            detail = report.get("detail", "Aguardando busca de mensagens")
         elif key.startswith("cat_") and report.get("detail"):
             detail = report["detail"]
         elif analyzed_key:
@@ -2173,6 +2179,25 @@ def perform_coverage_audit(allow_recovery=True):
     return report
 
 
+def message_search_worker():
+    global last_message_search
+    time.sleep(15)
+    while True:
+        record_robot_start("messages")
+        try:
+            report = bridge_post("/api/search-today", {}, timeout=120)
+            if not report.get("ok"):
+                raise RuntimeError(report.get("error") or "Falha ao buscar mensagens")
+            if report.get("failed"):
+                report["status"] = "ALERTA"
+            last_message_search = report
+            record_robot_health("messages", report=report)
+            add_panel_log(f"[BUSCA DE MENSAGENS] {report['detail']}")
+        except Exception as exc:
+            record_robot_health("messages", error=exc)
+        time.sleep(ROBOT_INTERVAL_SECONDS["messages"])
+
+
 def coverage_guardian_worker():
     """Robô autônomo dedicado a garantir leitura de 100% das comunidades, canais e contatos a cada 5 min."""
     time.sleep(25)
@@ -2240,6 +2265,7 @@ def main():
     threading.Thread(target=guardian_sweep_worker, daemon=True).start()
     threading.Thread(target=color_guardian_worker, daemon=True).start()
     threading.Thread(target=category_guardians_worker, daemon=True).start()
+    threading.Thread(target=message_search_worker, daemon=True).start()
     threading.Thread(target=coverage_guardian_worker, daemon=True).start()
     threading.Thread(target=weekly_observation_worker, daemon=True).start()
     threading.Thread(target=refresh_model_reference, daemon=True).start()

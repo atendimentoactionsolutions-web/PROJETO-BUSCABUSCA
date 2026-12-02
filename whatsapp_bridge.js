@@ -554,17 +554,19 @@ async function archiveChatJid(chatJid, reason = '', customName = '', customType 
 }
 
 // Solicita ao WhatsApp do celular o histórico de mensagens de um contato ou comunidade arquivada
-async function requestOnDemandHistoryForChat(jid, count = 45) {
+async function requestOnDemandHistoryForChat(jid, count = 45, pageAnchor = null) {
   if (!waSocket || connectionStatus !== 'CONNECTED' || !jid) return false;
-  const anchor = realMessageAnchorsMap.get(jid) || chatLastMsgMap.get(jid);
+  const anchor = pageAnchor || realMessageAnchorsMap.get(jid) || chatLastMsgMap.get(jid);
   if (!anchor || !anchor.key || !anchor.key.id || String(anchor.key.id).startsWith('ARCHIVE_')) {
     return false;
   }
   try {
     const tsSec = Number(anchor.messageTimestamp || Math.floor(Date.now() / 1000));
     const tsMs = tsSec < 20000000000 ? tsSec * 1000 : tsSec;
-    await waSocket.fetchMessageHistory(count, anchor.key, tsMs);
-    if (typeof waSocket.requestPlaceholderResend === 'function') {
+    const request = waSocket.fetchMessageHistory(count, anchor.key, tsMs);
+    if (pageAnchor) await withTimeout(request, 10000, "Timeout na busca de mensagens");
+    else await request;
+    if (!pageAnchor && typeof waSocket.requestPlaceholderResend === 'function') {
       void waSocket.requestPlaceholderResend(anchor.key).catch(() => {});
     }
     return true;
@@ -1328,6 +1330,7 @@ async function startWhatsApp() {
         }
         if (Array.isArray(messages) && messages.length > 0) {
           addLog(`[MENSAGEM] Processando ${messages.length} mensagens do histórico sincronizado (tipo ${syncType ?? 'histórico'})...`);
+          if (Number(syncType) === 6) observeHistoryPage(messages);
           for (const m of messages) {
             if (m && m.key) {
               try { await inspectIncomingMessage(m); }
@@ -1650,6 +1653,77 @@ const GROUPS_STALE_FALLBACK_MS = 15 * 60 * 1000;
 const SCAN_ARCHIVED_COOLDOWN_MS = 25 * 60 * 1000;
 let groupsFetchCache = { at: 0, payload: null };
 let groupsFetchPromise = null;
+
+// Avança para a página anterior recebida do celular. A âncora mais recente
+// continua disponível para a captura ao vivo e para a varredura de cobertura.
+const historyPages = new Map();
+const historyAttempts = new Map();
+let historySearchDay = '';
+let searchingMessages = false;
+
+function resetHistorySearchDay(day) {
+  if (day !== historySearchDay) {
+    historyPages.clear();
+    historyAttempts.clear();
+    historySearchDay = day;
+  }
+}
+
+function observeHistoryPage(messages) {
+  const today = getBrasiliaTimeParts();
+  resetHistorySearchDay(today.dayKey);
+  for (const msg of messages) {
+    const jid = msg?.key?.remoteJid;
+    const timestamp = Number(msg?.messageTimestamp);
+    if (!jid || !msg.key.id || !Number.isFinite(timestamp) || timestamp <= 0) continue;
+    const previous = historyPages.get(jid);
+    if (!previous || timestamp < previous.messageTimestamp) {
+      historyPages.set(jid, { key: msg.key, messageTimestamp: timestamp });
+    }
+  }
+}
+
+app.post('/api/search-today', async (_req, res) => {
+  const {dayKey, hour} = getBrasiliaTimeParts();
+  if (hour < 6 || hour >= 18) return res.json({ok: true, detail: 'Fora da janela de captura'});
+  if (connectionStatus !== 'CONNECTED' || !waSocket) return res.status(503).json({ok: false, error: 'WhatsApp desconectado'});
+  if (searchingMessages || scanGeneration !== null) return res.json({ok: true, detail: 'Busca de histórico já em andamento'});
+  resetHistorySearchDay(dayKey);
+  const generation = socketGeneration;
+  let requested = 0, failed = 0, missingAnchor = 0;
+  searchingMessages = true;
+  try {
+    const candidates = [];
+    const blockFile = path.join(__dirname, 'convites_bloqueados.json');
+    const blocked = new Set((fs.existsSync(blockFile) ? readJsonSafe(blockFile) : []).map(item => item.groupJid));
+    for (const [jid, chat] of monitoredArchivedMap) {
+      if (jid.endsWith('@newsletter') || isNeverArchiveGroup(jid, chat.name || '') || blocked.has(jid) || !isSafeGroupName(chat.name, jid)) continue;
+      if (!jid.endsWith('@g.us') && !isKnownSupplierJid(resolveLidJid(jid)) && !isKnownSupplierJid(jid)) continue;
+      const page = historyPages.get(jid);
+      const anchor = page || realMessageAnchorsMap.get(jid);
+      if (!anchor?.key?.id) { missingAnchor++; continue; }
+      const br = getBrasiliaTimeParts(new Date(Number(anchor.messageTimestamp) * 1000));
+      if (br.dayKey !== dayKey || br.hour < 6) continue;
+      const attempt = historyAttempts.get(jid);
+      if (attempt?.id === anchor.key.id && Date.now() - attempt.at < SCAN_ARCHIVED_COOLDOWN_MS) continue;
+      candidates.push({jid, anchor, at: attempt?.at || 0});
+    }
+    candidates.sort((a, b) => a.at - b.at);
+    const deadline = Date.now() + 85000;
+    for (const {jid, anchor} of candidates.slice(0, 24)) {
+      if (generation !== socketGeneration || connectionStatus !== 'CONNECTED') throw new Error('Conexão interrompida');
+      if (Date.now() >= deadline || scanGeneration !== null || getBrasiliaTimeParts().hour >= 18) break;
+      historyAttempts.set(jid, {id: anchor.key.id, at: Date.now()});
+      if (await requestOnDemandHistoryForChat(jid, 50, anchor)) requested++;
+      else failed++;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    res.json({ok: true, requested, failed, missingAnchor, eligible: candidates.length,
+      detail: requested + ' pedidos de histórico · ' + failed + ' falhas · ' + missingAnchor + ' conversas sem âncora'});
+  } catch (err) {
+    res.status(503).json({ok: false, error: err.message});
+  } finally { searchingMessages = false; }
+});
 
 app.post('/api/scan-archived', async (req, res) => {
   const force = Boolean(req.body && req.body.force);
