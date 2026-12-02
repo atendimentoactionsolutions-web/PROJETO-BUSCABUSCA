@@ -36,6 +36,13 @@ test('logged showcase can show cost next to the final price',async()=>{
   assert.equal(group.variants[0].minimum,5500);
   assert.equal(group.rule.source,'default');
 });
+test('iPhone 18 Pro Max black uses the captured cost and configured margin',async()=>{
+  const {groupProducts}=await import('../web/catalog.js');
+  const {showcaseGroups}=await import('../web/store-pricing.js');
+  const product={...base,modelo:'IPHONE 18 PRO MAX',capacidade:'256GB',cor:'PRETO',preco:8550};
+  const [group]=showcaseGroups(groupProducts([product]),{models:{'iPhone 18 Pro Max':{type:'fixed',value:1300}}});
+  assert.equal(group.variants[0].minimum,9850);
+});
 test('card fees are passed on: retailer receives the cash price',async()=>{
   const {cardTotal,bestInstallment,sanitizeFees}=await import('../web/store-pricing.js');
   assert.equal(cardTotal(1000,5),1052.63);

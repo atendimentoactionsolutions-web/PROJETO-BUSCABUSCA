@@ -9,7 +9,7 @@ process.stdin.on('data', chunk => { raw += chunk; });
 process.stdin.on('end', () => {
   try {
     const input = JSON.parse(raw || '{}');
-    const groups = showcaseGroups(groupProducts(input.products || []), input.rules || {}, { includeCost: false, fixedPrices: input.fixedPrices, fees: input.fees || null });
+    const groups = showcaseGroups(groupProducts(input.products || []), input.rules || {}, { includeCost: false, fees: input.fees || null });
     process.stdout.write(JSON.stringify({ ok: true, groups }));
   } catch (error) {
     process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message || error) }));

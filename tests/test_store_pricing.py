@@ -162,6 +162,34 @@ class StorePricingTests(unittest.TestCase):
         self.assertEqual(access_control.find_public_store("joao"), (None, None))
 
     @unittest.skipUnless(shutil.which("node") or os.path.exists(str(painel.NODE_EXE)), "Node.js necessário")
+    def test_admin_iphone_18_pro_max_black_uses_captured_cost_plus_margin(self):
+        today = painel.get_today_str()
+        painel.save_produtos([
+            dict(modelo="IPHONE 18 PRO MAX", categoria="iPhones", capacidade="256GB", cor="PRETO",
+                 preco=8450, condicao="Novo / Lacrado", fornecedor="F1-SECRETO", data=today, hora="10:00:00"),
+        ])
+        settings = access_control.save_store_settings("admin", {
+            "storeName": "Loja Admin", "slug": "admin", "publicEnabled": True,
+            "rules": {"models": {"iPhone 18 Pro Max": {"type": "fixed", "value": 1300}}},
+        })
+        self.assertNotIn("fixedPrices", settings)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), painel.PanelHandler)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            conn.request("GET", "/api/loja/admin", headers={"Host": "ofornecedor.tech", "X-Forwarded-For": "203.0.113.9"})
+            response = conn.getresponse()
+            data = json.loads(response.read().decode("utf-8"))
+            conn.close()
+            self.assertEqual(response.status, 200, data)
+            self.assertEqual(data["groups"][0]["variants"][0]["minimum"], 9850.0)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    @unittest.skipUnless(shutil.which("node") or os.path.exists(str(painel.NODE_EXE)), "Node.js necessário")
     def test_http_showcase_applies_margins_and_never_leaks_cost_or_suppliers(self):
         today = painel.get_today_str()
         base = dict(categoria="iPhones", capacidade="256GB", condicao="Novo / Lacrado", fornecedor="F1-SECRETO",
