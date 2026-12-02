@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync('whatsapp_bridge.js', 'utf8');
 const watchdog = source.slice(source.indexOf('async function checkConnectionHealth'), source.indexOf('const connectionWatchdog'));
@@ -51,6 +53,47 @@ test('waiting for QR and administrative pause never trigger forced reconnects', 
   context.connectionStatus = 'QR_READY'; await context.checkConnectionHealth();
   context.connectionStatus = 'DISCONNECTED'; context.AUTOMATION_PAUSED = true; await context.checkConnectionHealth();
   assert.equal(scheduled.length, 0);
+});
+
+const deepScanStateSource = source.slice(
+  source.indexOf('function restoreDeepScanState'),
+  source.indexOf('function resolveLidJid')
+);
+test('deep scan timestamp survives a bridge restart', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'deep-scan-state-'));
+  const stateFile = path.join(directory, 'deep_scan_state.json');
+  const archiveFile = path.join(directory, 'archived.json');
+  const now = Date.now();
+  const createContext = () => {
+    const context = {
+      deepScanStateFile: stateFile,
+      archivedMonitoredFile: archiveFile,
+      DEEP_SCAN_INTERVAL_MS: 45 * 60 * 1000,
+      lastDeepScanAt: 0,
+      lastDeepScanDay: '',
+      fs,
+      Date,
+      readJsonSafe: file => JSON.parse(fs.readFileSync(file, 'utf8')),
+      writeJsonAtomic: (file, value) => fs.writeFileSync(file, JSON.stringify(value)),
+      getBrasiliaTimeParts: () => ({ dayKey: 'today' }),
+      addLog() {}
+    };
+    vm.createContext(context);
+    vm.runInContext(deepScanStateSource, context);
+    return context;
+  };
+  try {
+    const original = createContext();
+    original.lastDeepScanAt = now;
+    original.lastDeepScanDay = 'today';
+    original.persistDeepScanState();
+    const restarted = createContext();
+    restarted.restoreDeepScanState();
+    assert.equal(restarted.lastDeepScanAt, now);
+    assert.equal(restarted.lastDeepScanDay, 'today');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 const versionResolverSource = source.slice(

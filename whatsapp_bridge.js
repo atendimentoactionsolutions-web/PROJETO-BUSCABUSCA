@@ -36,7 +36,11 @@ const authFolder = path.join(__dirname, 'auth_session');
 const qrFileLocal = path.join(__dirname, 'qr_whatsapp.png');
 const communitiesFile = path.join(__dirname, 'comunidades_entradas.json');
 const archivedMonitoredFile = path.join(__dirname, 'arquivados_monitorados.json');
+const deepScanStateFile = path.join(__dirname, 'deep_scan_state.json');
 const suppliersFile = path.join(__dirname, 'fornecedores.json');
+const DEEP_SCAN_INTERVAL_MS = 45 * 60 * 1000;
+const WHATSAPP_REQUEST_INTERVAL_MS = 1000;
+const WHATSAPP_RATE_LIMIT_BACKOFF_MS = 60 * 1000;
 
 let waSocket = null;
 let connecting = false;
@@ -155,6 +159,45 @@ function addLog(msg) {
   if (recentLogs.length > 250) recentLogs.pop();
 }
 
+function createPacedQueue(intervalMs) {
+  let pending = Promise.resolve();
+  let nextRequestAt = 0;
+  return task => {
+    const operation = pending.then(async () => {
+      const delay = Math.max(0, nextRequestAt - Date.now());
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      nextRequestAt = Date.now() + intervalMs;
+      return task();
+    });
+    pending = operation.catch(() => {});
+    return operation;
+  };
+}
+
+const pacedWhatsAppRequest = createPacedQueue(WHATSAPP_REQUEST_INTERVAL_MS);
+
+function isRateLimitedError(error) {
+  const status = Number(error?.output?.statusCode ?? error?.statusCode ?? error?.code);
+  return status === 429 || /rate[- ]overlimit|too many requests/i.test(String(error?.message || ''));
+}
+
+async function runPacedWhatsAppRequest(socket, generation, label, action) {
+  return pacedWhatsAppRequest(async () => {
+    if (!socket || socket !== waSocket || generation !== socketGeneration
+      || connectionStatus !== 'CONNECTED' || stopping) return false;
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      if (isRateLimitedError(error)) {
+        addLog(`[${label}] Limite do WhatsApp (429); pausando solicitações por 60s.`);
+        await new Promise(resolve => setTimeout(resolve, WHATSAPP_RATE_LIMIT_BACKOFF_MS));
+      }
+      throw error;
+    }
+  });
+}
+
 const captureQueue = new CaptureQueue({
   directory: path.join(__dirname, 'capturas_pendentes'),
   log: addLog,
@@ -205,6 +248,41 @@ function writeJsonAtomic(filePath, value) {
 function readJsonSafe(filePath) {
   const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
   return JSON.parse(raw);
+}
+
+function restoreDeepScanState() {
+  if (fs.existsSync(deepScanStateFile)) {
+    try {
+      const state = readJsonSafe(deepScanStateFile);
+      const at = Number(state?.lastDeepScanAt);
+      if (Number.isFinite(at) && at > 0 && at <= Date.now() && typeof state.lastDeepScanDay === 'string') {
+        lastDeepScanAt = at;
+        lastDeepScanDay = state.lastDeepScanDay;
+        return;
+      }
+      addLog('[VISTORIA] Estado persistido inválido; será reconstruído.');
+    } catch (error) {
+      addLog(`[VISTORIA] Não foi possível ler o estado persistido: ${error.message}`);
+    }
+  }
+
+  try {
+    const recentActivityAt = fs.statSync(archivedMonitoredFile).mtimeMs;
+    if (Date.now() - recentActivityAt < DEEP_SCAN_INTERVAL_MS) {
+      lastDeepScanAt = recentActivityAt;
+      lastDeepScanDay = getBrasiliaTimeParts(new Date(recentActivityAt)).dayKey;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') addLog(`[VISTORIA] Não foi possível consultar a atividade recente: ${error.message}`);
+  }
+}
+
+function persistDeepScanState() {
+  try {
+    writeJsonAtomic(deepScanStateFile, { lastDeepScanAt, lastDeepScanDay });
+  } catch (error) {
+    addLog(`[VISTORIA] Não foi possível persistir o horário da vistoria: ${error.message}`);
+  }
 }
 
 function resolveLidJid(jid) {
@@ -385,6 +463,8 @@ function saveMonitoredArchived() {
   } catch {}
 }
 
+restoreDeepScanState();
+
 function loadMonitoredArchived() {
   try {
     if (fs.existsSync(archivedMonitoredFile)) {
@@ -513,7 +593,7 @@ async function archiveChatJid(chatJid, reason = '', customName = '', customType 
   if (typeof isNeverArchiveGroup === 'function' && isNeverArchiveGroup(chatJid, customName)) return false;
   if (!isSafeGroupName(customName || groupSubjectCache.get(chatJid) || '', chatJid) || isInviteBlocked('', chatJid)) return false;
   if (archiveInFlight.has(chatJid)) {
-    try { await archiveInFlight.get(chatJid); return true; }
+    try { return await archiveInFlight.get(chatJid); }
     catch { return false; }
   }
   registerMonitoredArchivedChat(chatJid, {
@@ -528,6 +608,8 @@ async function archiveChatJid(chatJid, reason = '', customName = '', customType 
   if (lastMsg?.key?.id && !String(lastMsg.key.id).startsWith("ARCHIVE_") && Number(lastMsg.messageTimestamp) > 0) {
     if (archivedMessageIds.get(chatJid) === lastMsg.key.id) return true;
     try {
+      const socket = waSocket;
+      const generation = socketGeneration;
       const safeMsg = {
         key: {
           remoteJid: chatJid,
@@ -537,9 +619,14 @@ async function archiveChatJid(chatJid, reason = '', customName = '', customType 
         },
         messageTimestamp: Number(lastMsg.messageTimestamp || nowSec)
       };
-      const request = waSocket.chatModify({ archive: true, lastMessages: [safeMsg] }, chatJid);
+      const request = runPacedWhatsAppRequest(
+        socket,
+        generation,
+        'ARQUIVO',
+        () => socket.chatModify({ archive: true, lastMessages: [safeMsg] }, chatJid)
+      );
       archiveInFlight.set(chatJid, request);
-      await request;
+      if (!await request) return false;
       archivedMessageIds.set(chatJid, lastMsg.key.id);
       if (typeof pendingArchiveCommunityJids !== 'undefined') pendingArchiveCommunityJids.delete(chatJid);
       if (reason) addLog(`[ARQUIVO] Arquivado e monitorado (${chatJid}) ${reason}`);
@@ -557,6 +644,8 @@ async function archiveChatJid(chatJid, reason = '', customName = '', customType 
 // Solicita ao WhatsApp do celular o histórico de mensagens de um contato ou comunidade arquivada
 async function requestOnDemandHistoryForChat(jid, count = 45, pageAnchor = null) {
   if (!waSocket || connectionStatus !== 'CONNECTED' || !jid) return false;
+  const socket = waSocket;
+  const generation = socketGeneration;
   const anchor = pageAnchor || realMessageAnchorsMap.get(jid) || chatLastMsgMap.get(jid);
   if (!anchor || !anchor.key || !anchor.key.id || String(anchor.key.id).startsWith('ARCHIVE_')) {
     return false;
@@ -564,11 +653,21 @@ async function requestOnDemandHistoryForChat(jid, count = 45, pageAnchor = null)
   try {
     const tsSec = Number(anchor.messageTimestamp || Math.floor(Date.now() / 1000));
     const tsMs = tsSec < 20000000000 ? tsSec * 1000 : tsSec;
-    const request = waSocket.fetchMessageHistory(count, anchor.key, tsMs);
-    if (pageAnchor) await withTimeout(request, 10000, "Timeout na busca de mensagens");
-    else await request;
-    if (!pageAnchor && typeof waSocket.requestPlaceholderResend === 'function') {
-      void waSocket.requestPlaceholderResend(anchor.key).catch(() => {});
+    const sent = await runPacedWhatsAppRequest(socket, generation, 'HISTÓRICO', async () => {
+      await withTimeout(
+        socket.fetchMessageHistory(count, anchor.key, tsMs),
+        15000,
+        'Timeout na busca de mensagens'
+      );
+    });
+    if (!sent) return false;
+    if (!pageAnchor && typeof socket.requestPlaceholderResend === 'function') {
+      void runPacedWhatsAppRequest(
+        socket,
+        generation,
+        'HISTÓRICO',
+        () => socket.requestPlaceholderResend(anchor.key)
+      ).catch(error => addLog(`[HISTÓRICO] Reenvio de marcador falhou: ${error.message}`));
     }
     return true;
   } catch {
@@ -604,8 +703,14 @@ async function unarchiveChatJid(chatJid) {
         messageTimestamp: nowSec
       };
   try {
-    await waSocket.chatModify({ archive: false, lastMessages: [safeMsg] }, chatJid);
-    return true;
+    const socket = waSocket;
+    const generation = socketGeneration;
+    return await runPacedWhatsAppRequest(
+      socket,
+      generation,
+      'ARQUIVO',
+      () => socket.chatModify({ archive: false, lastMessages: [safeMsg] }, chatJid)
+    );
   } catch {
     return false;
   }
@@ -613,6 +718,12 @@ async function unarchiveChatJid(chatJid) {
 
 // Vistoria completa: sincroniza todos os contatos/grupos arquivados no aparelho e puxa o histórico de mensagens deles
 let activeLeaveBlockedMembership = null;
+
+function isDeepScanDue(dayKey, now = Date.now()) {
+  return lastDeepScanAt === 0
+    || now - lastDeepScanAt >= DEEP_SCAN_INTERVAL_MS
+    || dayKey !== lastDeepScanDay;
+}
 
 async function deepScanAllArchivedAndCommunities() {
   const generation = socketGeneration;
@@ -629,6 +740,7 @@ async function scanArchivedAndCommunities(generation) {
   const nowBr = getBrasiliaTimeParts(new Date());
   lastDeepScanAt = Date.now();
   lastDeepScanDay = nowBr.dayKey;
+  persistDeepScanState();
   if (nowBr.hour >= 6 && nowBr.hour < 18) {
     lastWindowWakeDay = nowBr.dayKey;
     lastNewsletterSyncAt = Date.now();
@@ -681,7 +793,6 @@ async function scanArchivedAndCommunities(generation) {
         const ok = await archiveChatJid(g.id, '', g.subject || '', g.isCommunity ? 'Comunidade' : 'Comunidade / Grupo');
         if (ok) {
           archivedCommunitiesCount++;
-          await new Promise((r) => setTimeout(r, 250));
         }
       }
     }
@@ -693,38 +804,49 @@ async function scanArchivedAndCommunities(generation) {
     if (jid.endsWith('@newsletter')) {
       try {
         if (!subscribedNewsletters.has(jid) && typeof waSocket.subscribeNewsletterUpdates === 'function') {
-          await waSocket.subscribeNewsletterUpdates(jid).catch(() => {});
-          subscribedNewsletters.add(jid);
+          const subscribed = await runPacedWhatsAppRequest(
+            socket,
+            generation,
+            'CANAIS',
+            () => socket.subscribeNewsletterUpdates(jid)
+          );
+          if (subscribed) subscribedNewsletters.add(jid);
         }
-        if (typeof waSocket.newsletterFetchMessages === 'function') {
-          await waSocket.newsletterFetchMessages(jid, 50).catch(() => {});
+        if (typeof socket.newsletterFetchMessages === 'function') {
+          await runPacedWhatsAppRequest(
+            socket,
+            generation,
+            'CANAIS',
+            () => socket.newsletterFetchMessages(jid, 50)
+          );
         }
-      } catch {}
+      } catch (error) {
+        addLog(`[CANAIS] Sincronização adiada: ${error.message}`);
+      }
     }
   }
 
   // 3. Solicitar histórico sob demanda (fetchMessageHistory) de todos os arquivados, comunidades e privados com âncora de mensagem
-  let requestedCount = 0;
+  let requestedCount = 0, failedCount = 0;
   historySweepGeneration = generation;
   try {
     for (const [jid] of realMessageAnchorsMap.entries()) {
       if (!active()) return { ok: false, interrupted: true };
       const ok = await requestOnDemandHistoryForChat(jid, 50);
-      if (ok) {
-        requestedCount++;
-        await new Promise((r) => setTimeout(r, 250));
-      }
+      if (ok) requestedCount++;
+      else failedCount++;
     }
   } finally {
     if (historySweepGeneration === generation) historySweepGeneration = null;
   }
 
-  addLog(`[VISTORIA] Vistoria: ${monitoredArchivedMap.size} canais/privados/comunidades mapeados, ${archivedCommunitiesCount} comunidades arquivadas e ${requestedCount} pedidos de histórico enviados.`);
+  addLog(`[VISTORIA] Vistoria: ${monitoredArchivedMap.size} canais/privados/comunidades mapeados, ${archivedCommunitiesCount} comunidades arquivadas, ${requestedCount} pedidos de histórico enviados e ${failedCount} falhas.`);
   return {
     ok: true,
     monitoredCount: monitoredArchivedMap.size,
     anchorsCount: realMessageAnchorsMap.size,
-    historyRequestsSent: requestedCount
+    historyRequestsSent: requestedCount,
+    historyRequestsFailed: failedCount
   };
 }
 
@@ -1472,9 +1594,7 @@ async function startWhatsApp() {
         } catch {}
 
         const todayKey = getBrasiliaTimeParts(new Date()).dayKey;
-        const needsDeepScan = lastDeepScanAt === 0
-          || (Date.now() - lastDeepScanAt >= 45 * 60 * 1000)
-          || (todayKey !== lastDeepScanDay);
+        const needsDeepScan = isDeepScanDue(todayKey);
         if (needsDeepScan) {
           historyRequestedJids.clear();
           archivedMessageIds.clear();
@@ -1722,7 +1842,6 @@ app.post('/api/search-today', async (_req, res) => {
       historyAttempts.set(jid, {id: anchor.key.id, at: Date.now()});
       if (await requestOnDemandHistoryForChat(jid, 50, anchor)) requested++;
       else failed++;
-      await new Promise(resolve => setTimeout(resolve, 250));
     }
     res.json({ok: true, requested, failed, missingAnchor, eligible: candidates.length,
       detail: requested + ' pedidos de histórico · ' + failed + ' falhas · ' + missingAnchor + ' conversas sem âncora'});
@@ -1903,7 +2022,6 @@ app.post('/api/scan-individual-history', async (req, res) => {
   let requested = 0;
   for (const jid of targets) {
     if (await requestOnDemandHistoryForChat(jid, count)) requested++;
-    await new Promise(r => setTimeout(r, 150));
   }
   res.json({ ok: true, totalAnchors: targets.size, requested });
 });
@@ -2134,7 +2252,11 @@ async function runWindowMaintenance() {
       historyRequestedJids.clear();
       archivedMessageIds.clear();
       addLog(`[JANELA 06:00-18:00] Varredura automática ativada para ${dayKey} (${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} BRT).`);
-      await deepScanAllArchivedAndCommunities();
+      if (isDeepScanDue(dayKey)) {
+        await deepScanAllArchivedAndCommunities();
+      } else {
+        addLog('[JANELA] Vistoria recente; evitando repetir a varredura completa.');
+      }
       return;
     }
     if (captureQueue.status().pending > 0) captureQueue.wake();
@@ -2144,11 +2266,21 @@ async function runWindowMaintenance() {
         if (stopping || connectionStatus !== 'CONNECTED' || !waSocket) break;
         if (!jid.endsWith('@newsletter')) continue;
         if (!subscribedNewsletters.has(jid) && typeof waSocket.subscribeNewsletterUpdates === 'function') {
-          await waSocket.subscribeNewsletterUpdates(jid).catch(() => {});
-          subscribedNewsletters.add(jid);
+          const subscribed = await runPacedWhatsAppRequest(
+            waSocket,
+            socketGeneration,
+            'CANAIS',
+            () => waSocket.subscribeNewsletterUpdates(jid)
+          );
+          if (subscribed) subscribedNewsletters.add(jid);
         }
         if (typeof waSocket.newsletterFetchMessages === 'function') {
-          await waSocket.newsletterFetchMessages(jid, 20).catch(() => {});
+          await runPacedWhatsAppRequest(
+            waSocket,
+            socketGeneration,
+            'CANAIS',
+            () => waSocket.newsletterFetchMessages(jid, 20)
+          );
         }
       }
     }

@@ -46,6 +46,7 @@ usuarios_acesso.json
 session_secret.txt
 data_contas/
 ancoras_mensagens.json
+deep_scan_state.json
 *.bak*
 *.tmp*
 .vscode/

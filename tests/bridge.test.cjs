@@ -8,7 +8,7 @@ test.before(async()=>{({projectInviteDecision}=await import('../invite_policy.js
 const archiveSource=source.slice(source.indexOf('async function archiveChatJid'),source.indexOf('// Solicita ao WhatsApp'));
 function setup(message){
   const calls=[];
-  const context={waSocket:{chatModify:async (...args)=>calls.push(args)},chatLastMsgMap:new Map(message?[['chat@g.us',message]]:[]),realMessageAnchorsMap:new Map(),archiveInFlight:new Map(),archivedMessageIds:new Map(),groupSubjectCache:new Map(),isSafeGroupName:()=>true,isInviteBlocked:()=>false,registerMonitoredArchivedChat(){},saveMonitoredArchived(){},addLog(){}};
+  const context={waSocket:{chatModify:async (...args)=>calls.push(args)},socketGeneration:1,connectionStatus:'CONNECTED',stopping:false,runPacedWhatsAppRequest:async(_socket,_generation,_label,action)=>{await action();return true},chatLastMsgMap:new Map(message?[['chat@g.us',message]]:[]),realMessageAnchorsMap:new Map(),archiveInFlight:new Map(),archivedMessageIds:new Map(),groupSubjectCache:new Map(),isSafeGroupName:()=>true,isInviteBlocked:()=>false,registerMonitoredArchivedChat(){},saveMonitoredArchived(){},addLog(){}};
   vm.createContext(context);vm.runInContext(archiveSource,context);
   return {context,calls};
 }
@@ -47,6 +47,23 @@ test('duplicate reconnect events schedule one connection attempt',()=>{
   vm.createContext(context);vm.runInContext(reconnectSource,context);
   context.scheduleReconnect(100);context.scheduleReconnect(100);
   assert.equal(scheduled,1);callback();assert.equal(starts,1);assert.equal(context.reconnectTimer,null);
+});
+const pacedQueueSource=source.slice(source.indexOf('function createPacedQueue'),source.indexOf('const pacedWhatsAppRequest'));
+test('paced WhatsApp requests are serialized and spaced',async()=>{
+  const context={Date,Promise,setTimeout};vm.createContext(context);vm.runInContext(pacedQueueSource,context);
+  const enqueue=context.createPacedQueue(50),started=[];
+  await Promise.all([1,2,3].map(()=>enqueue(async()=>started.push(Date.now()))));
+  assert.equal(started.length,3);
+  assert.ok(started[1]-started[0]>=40);
+  assert.ok(started[2]-started[1]>=40);
+});
+const deepScanDueSource=source.slice(source.indexOf('function isDeepScanDue'),source.indexOf('async function deepScanAllArchivedAndCommunities'));
+test('a recent persisted deep scan prevents reconnect scans, but a new day remains eligible',()=>{
+  const context={lastDeepScanAt:1000,lastDeepScanDay:'day-1',DEEP_SCAN_INTERVAL_MS:45*60*1000};
+  vm.createContext(context);vm.runInContext(deepScanDueSource,context);
+  assert.equal(context.isDeepScanDue('day-1',1000+20*60*1000),false);
+  assert.equal(context.isDeepScanDue('day-1',1000+45*60*1000),true);
+  assert.equal(context.isDeepScanDue('day-2',1000+20*60*1000),true);
 });
 test('outbound supplier messaging routes and acknowledgments are absent',()=>{
   assert.equal(source.includes("app.post('/api/send'"),false);
