@@ -448,6 +448,9 @@ def clean_line(line):
     norm = re.sub(r"=\s*(" + MONEY_NUMBER + r")\s*RS\s*$", r" R$ \1", norm, flags=re.I)
     cleaned = re.sub(r'[^\w\s\$\.,/\-\+\(\)%"]', " ", norm, flags=re.UNICODE)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = re.sub(r"\bAIR\s+PODS\b", "AirPods", cleaned, flags=re.I)
+    if "❌" in (line or "") and "✅" not in line and cleaned:
+        return "INDISPONIVEL " + cleaned
     return cleaned
 
 
@@ -460,6 +463,8 @@ PROMOTION = re.compile(r"\bde\s*(?:R?\$\s*)?(" + MONEY_NUMBER +
 
 def extract_price_from_line(line, has_emoji_color=False):
     upper = line.upper()
+    if upper.startswith("INDISPONIVEL "):
+        return None
     scrubbed = re.sub(r"\b\d{1,2}\s*/\s*\d{2,4}\s*(?:GB|TB)?\b", " ", upper)
     scrubbed = re.sub(r"\b(?:16|32|64|128|256|512|1024)\s*(?:GB|G)\b", " ", scrubbed)
     scrubbed = re.sub(r"\b(?:1|2|4)\s*TB\b", " ", scrubbed)
@@ -1229,7 +1234,7 @@ def fold_multiline_device_blocks(lines):
                 if specs and not colors and color_price and label.upper() in COLOR_ALIASES:
                     joined = " ".join([header, *specs, line])
                     generated.append((joined, [*original, line]))
-                elif specs and re.fullmatch(r"R?\$\s*" + MONEY_NUMBER, line, re.I):
+                elif (specs or (colors and extract_capacity(header) != "-")) and re.fullmatch(r"R?\$\s*" + MONEY_NUMBER, line, re.I):
                     for color in colors or [""]:
                         joined = " ".join([header, *specs, color, line]).strip()
                         generated.append((joined, [*original, line]))
@@ -1343,7 +1348,9 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
         has_emoji_color = color_guardian.has_color_emoji(raw_line)
         u = line.upper()
 
-        if u == SECTION_BREAK or excluded_power_accessory(line):
+        if u.startswith("INDISPONIVEL ") and extract_colors_list(u.removeprefix("INDISPONIVEL ")):
+            continue
+        if u.startswith("INDISPONIVEL ") or u == SECTION_BREAK or excluded_power_accessory(line):
             current_header_model = ""
             header_condition = None
             current_header_price = None
@@ -1466,6 +1473,10 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             continue
 
         if not has_product_kw and price is None and current_header_model:
+            if (current_header_model.startswith("APPLE WATCH") and
+                    re.fullmatch(r"(?:BLACK|WHITE|NAVY|BLUE|PRETO|BRANCO) (?:OCEAN BAND|TRAIL LOOP|ALPINE LOOP)(?: [SML]/[SML])?", u)):
+                evidence_lines.append(line)
+                continue
             if _is_mac_model(current_header_model):
                 spec = mac_mini_capacity(line)
                 if re.fullmatch(r"(?:[0-9A-Z/+.() -]+)", u) and re.fullmatch(

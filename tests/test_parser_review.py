@@ -16,6 +16,26 @@ class ReviewTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.parse(text, include_non_new=True), [])
 
+    def test_shared_price_and_unavailable_colors_in_supplier_blocks(self):
+        from collections import defaultdict
+        from daily_review import evidence_block
+        from price_guardian import validate_product
+        text = ("Macbook Neo 13” 8GB 512GB\nBlush\nSilver\nCítrus\nR$: 5.800,00\n"
+                "Apple Watch Ultra 3 49MM Black CPO\nBlack Ocean Band\nR$: 3.600,00\n"
+                "iPad 11 A16 128G\n🩶Silver❌\n💛Amarelo 2900$✅\n🩷Pink 2900$✅")
+        lines = list(map(parser.clean_line, text.splitlines()))
+        positions = defaultdict(list)
+        for i, line in enumerate(lines):
+            positions[line].append(i)
+        rows = self.parse(text, include_non_new=True)
+        self.assertEqual([(r["cor"], r["preco"]) for r in rows],
+                         [("ROSA",5800),("PRATA",5800),("VERDE",5800),("PRETO",3600),
+                          ("AMARELO",2900),("ROSA",2900)])
+        self.assertEqual(rows[3]["condicao"], "CPO")
+        for row in rows:
+            self.assertIsNotNone(evidence_block(row, positions, lines))
+            self.assertTrue(validate_product(row, allow_seminovo=True, log_anomalies=False)[0])
+
     def test_supplier_amounts_preserve_cents_and_review_payment_options(self):
         from price_guardian import review_quoted_price
         for text, amount, review in [

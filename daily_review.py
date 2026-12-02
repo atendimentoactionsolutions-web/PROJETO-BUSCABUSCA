@@ -468,7 +468,7 @@ def evidence_block(row, positions, lines, raw_lines=None):
                     extract_price_from_line(target) is not None
                 )
                 skipped_variant = (
-                    _is_color_line(skipped) or priced_variant(skipped) or
+                    _is_color_line(skipped.removeprefix("INDISPONIVEL ")) or priced_variant(skipped) or
                     extract_price_from_line(skipped) is not None
                 )
                 sibling = target_variant and skipped_variant
