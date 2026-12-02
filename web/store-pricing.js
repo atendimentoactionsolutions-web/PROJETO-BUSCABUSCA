@@ -133,7 +133,8 @@ export function ruleFor(group, rules) {
   for (const pattern of r.patterns || []) {
     if (patternMatches(group?.model, patternTerms(pattern.match))) return { type: pattern.type, value: pattern.value, source: 'pattern', match: pattern.match };
   }
-  const byCategory = r.categories?.[group?.category];
+  const macCategory = ['mac-mini', 'mac-studio'].includes(group?.category) ? r.categories?.mac : null;
+  const byCategory = r.categories?.[group?.category] || macCategory;
   if (byCategory) return { ...byCategory, source: 'category' };
   return { ...(r.default || { type: 'percent', value: 0 }), source: 'default' };
 }

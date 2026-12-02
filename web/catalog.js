@@ -1,10 +1,12 @@
 export const CATEGORIES = [
-  ['iphone', 'iPhones Novos'], ['seminovos', 'iPhones Seminovos'], ['mac', 'Mac'], ['imac', 'iMac'], ['ipad', 'iPad'], ['watch', 'Apple Watch'],
+  ['iphone', 'iPhones Novos'], ['seminovos', 'iPhones Seminovos'], ['mac', 'MacBook'], ['imac', 'iMac'],
+  ['mac-mini', 'Mac Mini'], ['mac-studio', 'Mac Studio'], ['ipad', 'iPad'], ['watch', 'Apple Watch'],
   ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['cpo', 'CPO'],
 ];
-// Abas de categoria: nomes curtos e ordem combinada (iPhone → Seminovos → Mac/iMac → iPad → Watch → AirPods → Acessórios → CPO).
+// MacBook, iMac, Mac Mini e Mac Studio ficam em categorias independentes; exportação usa a mesma ordem.
 export const CATEGORY_TABS = [
-  ['iphone', 'iPhone'], ['seminovos', 'Seminovos'], ['mac', 'Mac'], ['imac', 'iMac'], ['ipad', 'iPad'],
+  ['iphone', 'iPhone'], ['seminovos', 'Seminovos'], ['mac', 'MacBook'], ['imac', 'iMac'],
+  ['mac-mini', 'Mac Mini'], ['mac-studio', 'Mac Studio'], ['ipad', 'iPad'],
   ['watch', 'Apple Watch'], ['airpods', 'AirPods'], ['accessories', 'Acessórios'], ['cpo', 'CPO'],
 ];
 // Mostra só categorias com produtos (a selecionada sempre aparece; sem catálogo ainda, mostra todas).
@@ -38,7 +40,10 @@ export function categoryOf(product) {
   if (/\b(?:smart|magic) keyboard\b/.test(model)) return 'accessories';
   if (/\b(earpods|teclado|keyboard|magic\s*mouse|magic\s*trackpad|trackpad|pencil|airtag|apple\s*tv|fonte|carregador|cabo|magsafe|adapter|adaptador)\b/.test(model) || category.includes('acessorio')) return 'accessories';
   if (/\bimac\b/.test(model)) return 'imac';
-  if (category.includes('mac') || /macbook|mac mini|mac studio/.test(model)) return 'mac';
+  if (/\bmac\s*mini\b/.test(model)) return 'mac-mini';
+  if (/\bmac\s*studio\b/.test(model)) return 'mac-studio';
+  if (/\bmacbook\b/.test(model)) return 'mac';
+  if (category.includes('mac') || /\bmac\b/.test(model)) return 'mac';
   if (category.includes('ipad') || model.includes('ipad')) return 'ipad';
   if (category.includes('watch') || model.includes('watch')) return 'watch';
   if (category.includes('airpods') || model.includes('airpods')) return 'airpods';
@@ -74,7 +79,8 @@ export function getDfuDelta(product, category = null, { force = false } = {}) {
   }
 
   // 2. MacBooks & Macs (Novos / Lacrados): + R$ 200,00
-  if (cat === 'mac' || cat === 'imac' || /\b(macbook|imac|mac\s*(?:mini|studio|pro))\b/.test(m)) return 200;
+  if (['mac', 'imac', 'mac-mini', 'mac-studio'].includes(cat) ||
+      /\b(macbook|imac|mac\s*(?:mini|studio|pro))\b/.test(m)) return 200;
 
   // 3. iPads (Novos / Lacrados): + R$ 50,00
   if (cat === 'ipad' || /\bipad\b/.test(m)) return 50;
@@ -767,7 +773,7 @@ function rankDeviceGroup(catKey, group, m, cond, cap) {
   }
 
   // Mac / iMac: geração de chip mais recente primeiro (M6 -> M5 -> Neo -> M4 -> M2) -> Pro/Air/Studio/iMac/Mini -> tela -> RAM -> SSD
-  if (catKey === 'mac' || catKey === 'imac') {
+  if (['mac', 'imac', 'mac-mini', 'mac-studio'].includes(catKey)) {
     const chipMatch = m.match(/\bm(\d)\b/);
     const chip = chipMatch ? parseInt(chipMatch[1], 10) : (/\bmacbook\s*neo\b/.test(m) ? 5 : 0);
     let line = 7;
@@ -927,7 +933,8 @@ export function modelFamilyLabel(group) {
     else label = 'Cabos Originais';
     return label;
   }
-  if (cat === 'mac' || cat === 'imac' || /\b(MacBook|iMac|Mac\s+(?:Mini|Studio))\b/i.test(model)) {
+  if (['mac', 'imac', 'mac-mini', 'mac-studio'].includes(cat) ||
+      /\b(MacBook|iMac|Mac\s+(?:Mini|Studio))\b/i.test(model)) {
     label = model.replace(/\s+\d+(?:\.\d+)?"$/i, '').trim();
   } else if (cat === 'ipad' || /\biPad\b/i.test(model)) {
     const isCell = /\bWi-Fi\s*\+\s*Cellular\b/i.test(model);
@@ -1024,7 +1031,7 @@ export function groupProducts(products) {
     const ck = colorKey(offer.cor, model, offer.linhaOriginal, category === 'seminovos' ? 'Seminovo' : condition);
     if (ck === 'cor nao informada') continue;
     const hasStorage = /\b\d+(?:\.\d+)?\s*(?:gb|tb)\b/i.test(capacity);
-    if ((category === 'mac' || category === 'imac') && (!/\bram\b/i.test(capacity) || !hasStorage)) continue;
+    if (['mac', 'imac', 'mac-mini', 'mac-studio'].includes(category) && (!/\bram\b/i.test(capacity) || !hasStorage)) continue;
     if (category === 'mac' && /\bmacbook\b/.test(model) && !/\b(13|14|15|16)"/.test(model)) continue;
     if ((category === 'iphone' || category === 'ipad' || ((category === 'cpo' || category === 'seminovos') && /\b(iphone|ipad)\b/.test(model) && !/\b(?:keyboard|teclado|pencil|capa|folio)\b/.test(model))) && !hasStorage) continue;
     if (category === 'seminovos') {

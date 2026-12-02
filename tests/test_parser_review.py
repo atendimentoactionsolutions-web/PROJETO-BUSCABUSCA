@@ -558,7 +558,7 @@ class ReviewTests(unittest.TestCase):
             allow_seminovo=True, log_anomalies=False,
         )[0])
 
-        # Consenso entre cores bloqueia preço muito abaixo na aba de Novos
+        # iPhone consensus must match the color, condition, and price threshold.
         peers = [
             {'data': '24/11/2026', 'modelo': 'IPHONE 15', 'capacidade': '128GB', 'cor': 'AZUL', 'condicao': 'Novo / Lacrado', 'fornecedor': 'A', 'preco': 4050},
             {'data': '24/11/2026', 'modelo': 'IPHONE 15', 'capacidade': '128GB', 'cor': 'PRETO', 'condicao': 'Novo / Lacrado', 'fornecedor': 'B', 'preco': 4100},
@@ -566,8 +566,8 @@ class ReviewTests(unittest.TestCase):
             {'data': '24/11/2026', 'modelo': 'IPHONE 15', 'capacidade': '128GB', 'cor': 'ROSA', 'condicao': 'Condição não informada', 'fornecedor': 'D', 'preco': 2450},
         ]
         vis, held = public_price_review(peers)
-        self.assertEqual(len(held), 1)
-        self.assertEqual(held[0][0]['fornecedor'], 'D')
+        self.assertFalse(held)
+        self.assertIn(peers[-1], vis)
 
     def test_ipad_wifi_and_cellular_canonical_separation(self):
         import apple_reference

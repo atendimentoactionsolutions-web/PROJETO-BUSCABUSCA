@@ -395,13 +395,13 @@ def public_price_review(rows):
         if consensus:
             held.append((row, consensus))
             continue
-        if len(peers) >= 3:
+        if len(peers) >= 3 and not str(row.get("modelo", "")).upper().startswith("IPHONE "):
             median = _median_of(peers)
             agreement = sum(abs(value - median) <= median * 0.08 for value in peers)
             if agreement >= max(3, len(peers) * 0.67) and abs(price - median) >= median * 0.17:
                 held.append((row, f"Desvio de pelo menos 17% da mediana de R$ {median:.2f}"))
                 continue
-        if bucket == "novo":
+        if bucket == "novo" and not str(row.get("modelo", "")).upper().startswith("IPHONE "):
             mc_peers = [value for sid, value in model_cap_groups.get(mc_key, {}).items() if sid != supplier]
             if len(mc_peers) >= 3:
                 mc_median = _median_of(mc_peers)

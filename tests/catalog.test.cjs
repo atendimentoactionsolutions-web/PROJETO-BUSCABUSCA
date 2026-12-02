@@ -22,10 +22,27 @@ test('invalid prices are excluded and capacity spacing does not create duplicate
   const groups=groupProducts([base,{...base,capacidade:'128 GB'},null,{...base,preco:NaN},{...base,preco:-1},{...base,preco:Infinity}]);
   assert.equal(groups.length,1);assert.equal(groups[0].offers.length,2);
 });
-test('Mac and iMac tabs separate models from the existing shared backend category',async()=>{
+test('MacBook, iMac, Mac Mini and Mac Studio map to separate categories',async()=>{
   const {categoryOf}=await import('../web/catalog.js');
   assert.equal(categoryOf({modelo:'IMAC M3',categoria:'MacBook & iMac'}),'imac');
   assert.equal(categoryOf({modelo:'MACBOOK AIR M3',categoria:'MacBook & iMac'}),'mac');
+  assert.equal(categoryOf({modelo:'MAC MINI M4',categoria:'MacBook & iMac'}),'mac-mini');
+  assert.equal(categoryOf({modelo:'MAC STUDIO M5 MAX',categoria:'MacBook & iMac'}),'mac-studio');
+});
+test('Mac family cards and supplier eye stay isolated by product family', async () => {
+  const { groupProducts, supplierOffers } = await import('../web/catalog.js');
+  const offers = [
+    { ...base, categoria: 'MacBook & iMac', modelo: 'MACBOOK AIR M5 13"', capacidade: '16/512GB', cor: 'PRATA' },
+    { ...base, categoria: 'MacBook & iMac', modelo: 'IMAC M4 24"', capacidade: '16/256GB', cor: 'PRATA' },
+    { ...base, categoria: 'MacBook & iMac', modelo: 'MAC MINI M4', capacidade: '16/256GB', cor: 'PRATA', fornecedor: 'Mini A', preco: 5950, data: '02/12/2026', hora: '12:00:00' },
+    { ...base, categoria: 'MacBook & iMac', modelo: 'MAC MINI M4', capacidade: '16/256GB', cor: 'PRATA', fornecedor: 'Mini B', preco: 6100, data: '02/12/2026', hora: '12:01:00' },
+    { ...base, categoria: 'MacBook & iMac', modelo: 'MAC STUDIO M5 MAX', capacidade: '64/1TB', cor: 'PRATA' },
+  ];
+  const groups = groupProducts(offers);
+  assert.deepEqual(groups.map(group => group.category).sort(), ['imac', 'mac', 'mac-mini', 'mac-studio']);
+  const mini = groups.find(group => group.category === 'mac-mini');
+  assert.equal(mini.capacity, '16GB RAM · 256GB');
+  assert.deepEqual(supplierOffers(mini.offers, 'silver').map(offer => offer.fornecedor), ['Mini A', 'Mini B']);
 });
 test('model aliases and regions share a card, preserving original supplier specifications',async()=>{
   const {groupProducts,supplierOffers}=await import('../web/catalog.js');
@@ -518,7 +535,7 @@ test('DFU is enabled with Duo at 200 and other new iPhones at 100', async () => 
 
 test('category tabs keep CPO at the end after Acessórios', async () => {
   const { CATEGORIES, CATEGORY_TABS } = await import('../web/catalog.js');
-  const expected = ['iphone', 'seminovos', 'mac', 'imac', 'ipad', 'watch', 'airpods', 'accessories', 'cpo'];
+  const expected = ['iphone', 'seminovos', 'mac', 'imac', 'mac-mini', 'mac-studio', 'ipad', 'watch', 'airpods', 'accessories', 'cpo'];
   assert.deepEqual(CATEGORY_TABS.map(([id]) => id), expected);
   assert.deepEqual(CATEGORIES.map(([id]) => id), expected);
 });

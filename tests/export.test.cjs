@@ -24,6 +24,24 @@ test('export scopes: all, one category and hand-picked values',async()=>{
   assert.deepEqual(rows.map(r=>[r.model,r.color,r.price]),[['iPhone 17',iphone17.variants[1].color,5250]]);
   assert.equal(exportRows(groups,{type:'selected',ids:new Set()}).length,0);
 });
+test('MacBook, iMac, Mac Mini and Mac Studio stay in distinct export sections', async () => {
+  const { groupProducts } = await import('../web/catalog.js');
+  const { exportRows, exportText, exportCsv } = await import('../web/export.js');
+  const groups = groupProducts([
+    { ...b, modelo: 'MACBOOK AIR M5 13"', categoria: 'MacBook & iMac', capacidade: '16/512GB', cor: 'PRATA', preco: 8000 },
+    { ...b, modelo: 'IMAC M4 24"', categoria: 'MacBook & iMac', capacidade: '16/256GB', cor: 'PRATA', preco: 9500 },
+    { ...b, modelo: 'MAC MINI M4', categoria: 'MacBook & iMac', capacidade: '16/256GB', cor: 'PRATA', preco: 5950 },
+    { ...b, modelo: 'MAC STUDIO M5 MAX', categoria: 'MacBook & iMac', capacidade: '64/1TB', cor: 'PRATA', preco: 18000 },
+  ]);
+  const miniRows = exportRows(groups, { type: 'category', category: 'mac-mini' });
+  assert.equal(miniRows.length, 1);
+  assert.equal(miniRows[0].categoryLabel, 'Mac Mini');
+  assert.equal(miniRows[0].model, 'Mac Mini M4');
+  assert.match(exportText(miniRows), /MAC MINI/);
+  assert.match(exportCsv(miniRows), /Mac Mini;Mac Mini M4;16GB RAM · 256GB/);
+  const allRows = exportRows(groups, { type: 'all' });
+  assert.deepEqual(allRows.map(row => row.category), ['mac', 'imac', 'mac-mini', 'mac-studio']);
+});
 test('store prices and installments flow into text and spreadsheet without suppliers',async()=>{
   const {groupProducts}=await import('../web/catalog.js');
   const {showcaseGroups,bestInstallment}=await import('../web/store-pricing.js');

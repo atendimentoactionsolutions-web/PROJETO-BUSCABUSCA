@@ -655,7 +655,7 @@ def apply_user_pricing(products, dfu_enabled, compute_dfu_fn):
 # MARGENS DO LOJISTA E VITRINE (preço de custo -> preço da loja)
 # ==============================================================================
 # As regras são validadas aqui com os mesmos limites de web/store-pricing.js.
-STORE_CATEGORY_IDS = ("iphone", "seminovos", "mac", "ipad", "watch", "airpods", "accessories", "imac", "cpo")
+STORE_CATEGORY_IDS = ("iphone", "seminovos", "mac", "ipad", "watch", "airpods", "accessories", "imac", "mac-mini", "mac-studio", "cpo")
 STORE_MAX_PERCENT = 1000
 STORE_MAX_FIXED = 1000000
 STORE_MAX_MODEL_RULES = 500

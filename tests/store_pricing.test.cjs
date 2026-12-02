@@ -8,6 +8,13 @@ test('most specific margin wins: model > category > default',async()=>{
   assert.equal(ruleFor({category:'iphone',model:'iPhone 17'},rules).source,'category');
   assert.equal(ruleFor({category:'mac',model:'MacBook Air M5'},rules).source,'default');
 });
+test('new Mac family margins inherit legacy Mac margin until explicitly configured', async () => {
+  const { ruleFor, sanitizeRules } = await import('../web/store-pricing.js');
+  const fixed = value => ({ type: 'fixed', value });
+  const legacy = sanitizeRules({ categories: { mac: fixed(1300), 'mac-mini': { type: 'fixed', value: 700 } } });
+  assert.deepEqual(ruleFor({ category: 'mac-mini', model: 'Mac Mini M4' }, legacy), { type: 'fixed', value: 700, source: 'category' });
+  assert.deepEqual(ruleFor({ category: 'mac-studio', model: 'Mac Studio M5' }, legacy), { type: 'fixed', value: 1300, source: 'category' });
+});
 test('percent and fixed margins without commercial rounding',async()=>{
   const {applyMargin}=await import('../web/store-pricing.js');
   assert.equal(applyMargin(4999,{type:'percent',value:12.5}),5623.88);

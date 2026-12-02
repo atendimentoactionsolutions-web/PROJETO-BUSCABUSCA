@@ -171,6 +171,13 @@ class SupplierCorrectionTests(unittest.TestCase):
             _, held = price_guardian.public_price_review(rows + [self.iphone('suspect', 7400)])
             self.assertFalse(held)
 
+    def test_iphone_under_800_difference_is_not_held_by_generic_percentage_rule(self):
+        peers = [self.iphone(str(i), 2000) for i in range(3)]
+        suspect = self.iphone('suspect', 1600)
+        visible, held = price_guardian.public_price_review(peers + [suspect])
+        self.assertIn(suspect, visible)
+        self.assertFalse(held)
+
     def test_same_supplier_cannot_manufacture_consensus(self):
         rows = [self.iphone('same', 8200) for _ in range(5)] + [self.iphone('suspect', 7400)]
         self.assertFalse(price_guardian.public_price_review(rows)[1])

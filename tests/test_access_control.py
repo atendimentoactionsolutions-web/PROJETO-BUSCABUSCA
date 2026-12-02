@@ -29,6 +29,17 @@ class AccessControlTests(unittest.TestCase):
         for p in self.patches:
             p.start()
 
+    def test_store_margin_sanitizer_accepts_separate_mac_family_categories(self):
+        clean = access_control.sanitize_store_rules({
+            "categories": {
+                "mac": {"type": "fixed", "value": 1300},
+                "mac-mini": {"type": "fixed", "value": 700},
+                "mac-studio": {"type": "fixed", "value": 1800},
+            }
+        })
+        self.assertEqual(clean["categories"]["mac-mini"], {"type": "fixed", "value": 700.0})
+        self.assertEqual(clean["categories"]["mac-studio"], {"type": "fixed", "value": 1800.0})
+
     def test_sqlite_persistence_survives_restart_and_never_overwrites_passwords(self):
         access_control.init_db()
         access_control.create_account("cliente1", "abc123", name="Cliente Um", expires_at="2099-05-01")

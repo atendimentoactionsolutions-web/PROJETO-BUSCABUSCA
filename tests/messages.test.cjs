@@ -57,7 +57,7 @@ test('card and price lists use the agreed format; cost list has no commercial fo
   assert.ok(!/garantia|nota fiscal|à vista/i.test(cost));
 });
 
-test('priceListMessage exports all 9 categories in exact catalog order from iPhones Novos through CPO',async()=>{
+test('priceListMessage exports all 11 categories in exact catalog order from iPhones Novos through CPO',async()=>{
   const {priceListMessage}=await import('../web/messages.js');
   const shuffled=[
     {category:'cpo',model:'iPhone 14',capacity:'128 GB',color:'Preto',price:3200},
@@ -68,6 +68,8 @@ test('priceListMessage exports all 9 categories in exact catalog order from iPho
     {category:'ipad',model:'iPad Mini A20 Pro 8.5" Wi-Fi',capacity:'128 GB',color:'Estelar',price:5600},
     {category:'imac',model:'iMac M4 24"',capacity:'16GB RAM · 256GB',color:'Prata',price:9500},
     {category:'mac',model:'MacBook Air M5 13"',capacity:'16GB RAM · 512GB',color:'Prata',price:7850},
+    {category:'mac-mini',model:'Mac Mini M4',capacity:'16GB RAM · 256GB',color:'Prata',price:5950},
+    {category:'mac-studio',model:'Mac Studio M5 Max',capacity:'64GB RAM · 1TB',color:'Prata',price:18000},
     {category:'iphone',model:'iPhone 18 Pro Max',capacity:'256 GB',color:'Glacier',price:8600},
   ];
   const list=priceListMessage(shuffled);
@@ -77,6 +79,8 @@ test('priceListMessage exports all 9 categories in exact catalog order from iPho
     'IPHONES SEMINOVOS',
     'MACBOOK',
     'IMAC',
+    'MAC MINI',
+    'MAC STUDIO',
     'IPAD',
     'APPLE WATCH',
     'AIRPODS',

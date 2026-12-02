@@ -3,7 +3,7 @@
 import { CATEGORIES } from './catalog.js';
 import { activeFees, MAX_INSTALLMENTS } from './store-pricing.js';
 
-const CATEGORY_LABELS = { ...Object.fromEntries(CATEGORIES), mac: 'MacBook' };
+const CATEGORY_LABELS = Object.fromEntries(CATEGORIES);
 const CATEGORY_ORDER = Object.fromEntries(CATEGORIES.map(([id], i) => [id, i]));
 
 // Sempre duas casas: R$ 8.850,00
