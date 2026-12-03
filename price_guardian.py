@@ -154,7 +154,7 @@ SEMINOVO_SANITY_BOUNDS = [
     (re.compile(r"IPHONE\s+15(?:\s+PLUS)?\b", re.I), 2000, 4800),
     (re.compile(r"IPHONE\s+16\s+PRO\s+MAX", re.I), 4400, 8500),
     (re.compile(r"IPHONE\s+16\s+PRO\b", re.I), 3600, 7200),
-    (re.compile(r"IPHONE\s+16(?:\s+PLUS|\s+16E)?\b", re.I), 2800, 5500),
+    (re.compile(r"IPHONE\s+16(?:\s+PLUS|\s+16E)?\b", re.I), 2800, 5800),
     (re.compile(r"IPHONE\s+17\s+PRO\s+MAX", re.I), 5500, 11500),
     (re.compile(r"IPHONE\s+17\s+PRO\b", re.I), 4800, 9500),
     (re.compile(r"IPHONE\s+17\s+AIR\b", re.I), 4000, 8500),
@@ -550,6 +550,8 @@ _COMMON_COLOR_MAP = {
     "glarceir": "GLACIER",
     "glacie": "GLACIER",
     "night sky": "NIGHT SKY",
+    "nighty sky": "NIGHT SKY",
+    "sky night": "NIGHT SKY",
     "sky blue": "AZUL",
     "skyblue": "AZUL",
     "mist blue": "AZUL",
@@ -604,6 +606,7 @@ _COMMON_COLOR_MAP = {
     "bluch": "ROSA",
     "citrus": "VERDE",
     "indigo": "AZUL",
+    "indico": "AZUL",
 }
 
 MODEL_COLOR_RULES = [

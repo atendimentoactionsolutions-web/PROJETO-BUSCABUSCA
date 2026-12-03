@@ -35,6 +35,8 @@ COLOR_ALIASES = {
     "MEIA-NOITE": "MEIA-NOITE",
     "NIGHT SKY": "NIGHT SKY",
     "NIGHT SHY": "NIGHT SKY",
+    "NIGHTY SKY": "NIGHT SKY",
+    "SKY NIGHT": "NIGHT SKY",
     "SPACE GRAY": "CINZA ESPACIAL",
     "SPACE GREY": "CINZA ESPACIAL",
     "SPACEGRAY": "CINZA ESPACIAL",
@@ -119,6 +121,8 @@ COLOR_ALIASES = {
     "AZUL": "AZUL",
     "INDIGO": "AZUL",
     "ÍNDIGO": "AZUL",
+    "INDICO": "AZUL",
+    "ÍNDICO": "AZUL",
     "ULTRAMARINE": "AZUL ULTRAMARINO",
     "ULTRAMINE": "AZUL ULTRAMARINO",
     "PACIFIC BLUE": "AZUL PACÍFICO",
@@ -673,6 +677,7 @@ def strip_warranty_activation_disclaimer(text):
     u = re.sub(r"V[ÊE]M\s+ATIVAD[OA]S?\s+PELO\s+SISTEMA(?:\s+DA\s+APPLE)?", "", u)
     u = re.sub(r"AP[ÓO]S\s+A\s+ATIVA[ÇC][ÃA]O(?:\s+DO\s+APARELHO)?", "", u)
     u = re.sub(r"CONTAR\s+(?:DO|A\s+PARTIR\s+DO)\s+MOMENTO\s+EM\s+QUE\s+SAI\s+DA\s+F[ÁA]BRICA", "", u)
+    u = re.sub(r"(?:PODEM?|PODE)\s+VIR\s+COM\s+(?:A\s+)?GARANTIA\s+(?:J[ÁA]\s+)?ATIVAD[OA]S?", "", u)
     return u
 
 
@@ -898,9 +903,9 @@ def canonicalize_apple_model(model_name, full_line=""):
 
     # 2. iPhones (inclusive IPHONE DUO — NUNCA IPHONE 18 DUO)
     if "IPHONE" in u or re.search(r"\b(?:(?:1[1-9]|2\d)(?:E)?|DUO|DOU)\b", u) and "IPAD" not in u and "WATCH" not in u and "MAC" not in u and "AIRPODS" not in u:
-        u_ip = u
+        u_ip = re.sub(r"\bE\s*[-/]?\s*SIM\b|\bESIM\b", " ", u)
         u_ip = re.sub(r"\bIPHONE\s*/\s*(1[1-9]|2\d)\b", r"IPHONE \1", u_ip)
-        u_ip = re.sub(r"\bIPHONE\s*(1[6-9]|2\d)\s+E\b", r"IPHONE \1E", u_ip)
+        u_ip = re.sub(r"\bIPHONE\s*(1[6-9]|2\d)\s+E(?!\s*[-/]?\s*SIM\b)\b", r"IPHONE \1E", u_ip)
         u_ip = re.sub(r"\b(\d{2})\s*PROMAX\b", r"\1 PRO MAX", u_ip)
         u_ip = re.sub(r"\b(\d{2})PRO\b", r"\1 PRO", u_ip)
         u_ip = re.sub(r"\b(\d{2})PM\b", r"\1 PRO MAX", u_ip)
@@ -1100,13 +1105,13 @@ def normalize_model_name(raw_text):
     upper = re.sub(r"(?:[\-\:\=])\s*\d{3,5}(?:,\d{2})?\s*$", " ", upper)
     upper = re.sub(r"\s+\d{3,5}\s*$", " ", upper)
 
-    if re.match(r"^(1[6-9]|2\d)\s+E\b", upper):
-        upper = re.sub(r"^(1[6-9]|2\d)\s+E\b", r"IPHONE \1E", upper)
+    if re.match(r"^(1[6-9]|2\d)\s+E(?!\s*[-/]?\s*SIM\b)\b", upper):
+        upper = re.sub(r"^(1[6-9]|2\d)\s+E(?!\s*[-/]?\s*SIM\b)\b", r"IPHONE \1E", upper)
     elif re.match(r"^(1[1-8](?:E)?)\b", upper):
         upper = "IPHONE " + upper
 
     upper = re.sub(r"\b(?:IPH|IP)\s*(1[1-8](?:E)?|[78]|X[RS]?|SE)\b", r"IPHONE \1", upper)
-    upper = re.sub(r"\bIPHONE\s*(1[6-9]|2\d)\s+E\b", r"IPHONE \1E", upper)
+    upper = re.sub(r"\bIPHONE\s*(1[6-9]|2\d)\s+E(?!\s*[-/]?\s*SIM\b)\b", r"IPHONE \1E", upper)
     upper = re.sub(r"\b(IPHONE\s+1[1-8])\s+PM\b", r"\1 PRO MAX", upper)
 
     for key in sorted(COLOR_ALIASES.keys(), key=len, reverse=True):
@@ -1255,6 +1260,12 @@ def fold_multiline_device_blocks(lines):
         r'\d+\s*(?:GB|TB)|\d+\s*/\s*\d+\s*(?:GB|TB)|'
         r'\d+[- ]CORE CPU\s+\d+[- ]CORE GPU|A\d{4}|'
         r'WI[ -]?FI(?:\s*\+?\s*CELLULAR)?|CELLULAR|GPS)', re.I)
+    item_cond_re = re.compile(
+        r"^[\s*(\-•]*(?:ATIVAD[OA]|DESLACRAD[OA]|LACRAD[OA]|NOVO|SEMI[\s-]?NOVO|AS[\s-]?IS|HSO|CPO|OPEN\s*BOX|SWAP|VITRINE)[\s*)\-•!.]*$",
+        re.I,
+    )
+    strict_currency_re = re.compile(r"^R?\$\s*" + MONEY_NUMBER + r"$", re.I)
+    price_only_re = re.compile(r"^(?:R?\$\s*)?" + MONEY_NUMBER + r"$", re.I)
     while i < len(lines):
         header = lines[i]
         if (not re.match(r"^(?:MACBOOK|MAC MINI|MAC STUDIO|IMAC|IPHONE|IPAD)\b", header, re.I)
@@ -1262,36 +1273,49 @@ def fold_multiline_device_blocks(lines):
             result.append(header)
             i += 1
             continue
-        specs, colors, original = [], [], [header]
+        specs, colors, base_orig, group_orig = [], [], [header], []
         generated = []
+        last_emitted_j = i + 1
         j = i + 1
         while j < len(lines):
             line = lines[j]
-            if header.upper().startswith("IPAD") and re.fullmatch(r"(?:Modelo A\d{4}|Ano 20\d{2})", line, re.I):
-                original.append(line)
+            if not generated and not colors and item_cond_re.fullmatch(line):
                 specs.append(line)
-            elif detail.fullmatch(line):
+                base_orig.append(line)
+            elif not generated and header.upper().startswith("IPAD") and re.fullmatch(r"(?:Modelo A\d{4}|Ano 20\d{2})", line, re.I):
+                base_orig.append(line)
+                specs.append(line)
+            elif not generated and not colors and detail.fullmatch(line):
                 # Não escolher entre duas capacidades/tamanhos conflitantes.
                 capacity = extract_capacity(line)
                 if capacity != "-" and any(extract_capacity(previous) not in ("-", capacity) for previous in specs):
                     break
                 specs.append(line)
-                original.append(line)
+                base_orig.append(line)
             elif line.upper() in COLOR_ALIASES:
                 colors.append(line)
-                original.append(line)
+                group_orig.append(line)
             else:
                 color_price = CURRENCY_PRICE.search(line)
                 label = line[:color_price.start()].strip().removesuffix("R").strip() if color_price else ""
                 if specs and not colors and color_price and label.upper() in COLOR_ALIASES:
                     joined = " ".join([header, *specs, line])
-                    generated.append((joined, [*original, line]))
-                elif (specs or (colors and extract_capacity(header) != "-")) and re.fullmatch(r"R?\$\s*" + MONEY_NUMBER, line, re.I):
+                    generated.append((joined, [*base_orig, line]))
+                    last_emitted_j = j + 1
+                elif (
+                    (specs and strict_currency_re.fullmatch(line))
+                    or (colors and (specs or extract_capacity(header) != "-") and price_only_re.fullmatch(line))
+                ):
+                    block_orig = [*base_orig, *group_orig, line]
+                    had_colors = bool(colors)
                     for color in colors or [""]:
                         joined = " ".join([header, *specs, color, line]).strip()
-                        generated.append((joined, [*original, line]))
-                    j += 1
-                    break
+                        generated.append((joined, block_orig))
+                    colors = []
+                    group_orig = []
+                    last_emitted_j = j + 1
+                    if not had_colors:
+                        break
                 else:
                     break
             j += 1
@@ -1299,7 +1323,7 @@ def fold_multiline_device_blocks(lines):
             for joined, block in generated:
                 result.append(joined)
                 evidence[joined] = block
-            i = j
+            i = last_emitted_j
         else:
             result.append(header)
             i += 1
@@ -1393,6 +1417,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
     pending_placeholder_lines = []
     section_condition = "Novo / Lacrado" if (has_explicit_novo and not has_explicit_seminovo) else "Condição não informada"
     header_condition = None
+    header_has_emitted = False
     evidence_lines = []
 
     for line in lines:
@@ -1438,7 +1463,16 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 or (cap_spec != "-" and re.search(r"\b\d{2,3}\s*%|\bAS\s*IS\b|\bATIVAD[OA]|\bGARANTIA\b", u))
             )
             item_level_note = bool(
-                re.search(r"\b(?:SEM\s+CAIXA|S/\s*CAIXA|CAIXA\s+RASGADA|CAIXA\s+ABERTA|NOVO\s*/\s*SEM\s+CAIXA)\b", u)
+                (
+                    re.search(r"\b(?:SEM\s+CAIXA|S/\s*CAIXA|CAIXA\s+RASGADA|CAIXA\s+ABERTA|NOVO\s*/\s*SEM\s+CAIXA)\b", u)
+                    or (
+                        not header_has_emitted
+                        and re.fullmatch(
+                            r"[\s*(\-•]*(?:ATIVAD[OA]|DESLACRAD[OA]|LACRAD[OA]|NOVO|SEMI[\s-]?NOVO|AS[\s-]?IS|HSO|CPO|OPEN\s*BOX|SWAP|VITRINE)[\s*)\-•!.]*",
+                            u,
+                        )
+                    )
+                )
                 and not re.search(r"\b(?:LISTA|TABELA|LINHA|SEMINOVOS|ATIVADOS|DESLACRADOS|LACRADOS|APARELHOS|IPHONES?)\b", u)
             )
             if current_header_model and (re.match(r"^\(", line) or battery_detail or item_level_note):
@@ -1513,6 +1547,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 section_condition = "Novo / Lacrado" if has_explicit_novo else "Condição não informada"
                 section_seminovo = False
             header_condition = explicit_condition
+            header_has_emitted = False
             evidence_lines = [line]
             current_header_capacity = mac_mini_capacity(line) if _is_mac_model(cand_model) else extract_capacity(line)
             current_header_color = extract_color(line)
@@ -1661,6 +1696,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 continue
 
             header_condition = cond_val if cond_val != "Condição não informada" else explicit_condition
+            header_has_emitted = True
             evidence_lines = [line]
             current_header_model = model
             current_header_capacity = cap
@@ -1750,6 +1786,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                         continue
                     header_placeholder_idx = len(parsed_products)
                     header_placeholder_indices.append(len(parsed_products))
+                header_has_emitted = True
                 parsed_products.append({
                     "modelo": variant_model,
                     "capacidade": cap,

@@ -788,3 +788,85 @@ class ReviewTests(unittest.TestCase):
             ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
             self.assertTrue(ok, reason)
             self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, maher.splitlines()))
+
+    def test_ny_cell_esim_warranty_disclaimer_and_multi_price_vertical_blocks(self):
+        from collections import defaultdict
+        import daily_review
+        from price_guardian import review_quoted_price, validate_product
+
+        ny = (
+            "BOM DIA À TODOS 🙌🏻\n"
+            "Informamos que *algumas linhas de iPhone (15,16,17) podem vir com a garantia já ativada!*\n"
+            " NY CELL \n"
+            " IPHONE \n"
+            "IPHONE 15 128GB *(E-SIM+CHIP)*\n"
+            "*ATIVADO*\n"
+            " BLUE 🇮🇳\n"
+            "✅R$: 3.700,00\n\n"
+            "IPHONE 16 128GB *(E-SIM+CHIP)*\n"
+            " TEAL 🇮🇳\n"
+            " ULTRAMARINE 🇮🇳\n"
+            "✅ R$: 4.350,00\n\n"
+            " BLACK 🇮🇳\n"
+            "✅ R$ : 4.450,00\n\n"
+            "IPHONE 16 PLUS 128GB *(E-SIM+CHIP)*\n"
+            " WHITE 🇮🇳\n"
+            " PINK🇮🇳\n"
+            "✅R$ : 5.600,00\n\n"
+            " BLACK🇮🇳\n"
+            " ULTRAMARINE 🇮🇳\n"
+            "✅ R$: 5.500,00\n\n"
+            "IPHONE 17 PRO MAX 256GB *(E-SIM)*\n"
+            " COSMIC ORANGE \n"
+            "✅ R$ : 7.500,00\n\n"
+            "IPHONE 18 PRO MAX 256GB *(E-SIM)*\n"
+            " BURGUNDY 🇺🇸\n"
+            "✅ R$: 8.900,00\n\n"
+            " GLACIER 🇺🇸\n"
+            "✅ 8.750,00\n\n"
+            " BLACK🇺🇸\n"
+            "✅ R$: 8.450,00\n\n"
+            "IPHONE DUO 256GB *(E-SIM)*\n"
+            " SKY NIGHT🇺🇸\n"
+            "✅R$ : 14.400,00\n\n"
+            "IPHONE DUO 2TB *(E-SIM)*\n"
+            " STAR WHITE🇺🇸\n"
+            " NIGHTY SKY🇺🇸\n"
+            "✅R$: 24.000,00\n\n"
+            "MACBOOK NEO 13” 8GB 512GB\n"
+            " SILVER \n"
+            " CÍTRUS \n"
+            "✅R$: 5.800,00\n\n"
+            " INDICO \n"
+            "✅R$:6.150,00\n"
+        )
+        dt = parser.time.struct_time((2026, 12, 3, 8, 33, 0, 3, 337, 0))
+        with patch.object(parser.time, "localtime", return_value=dt):
+            rows = parser.parse_supplier_message(ny, "NY CELL 8722", "5511968268722", include_non_new=True)
+
+        summary = {(r["modelo"], r["capacidade"], r["cor"], r["preco"], r["condicao"]) for r in rows}
+        self.assertIn(("IPHONE 15", "128GB", "AZUL", 3700.0, "Ativado"), summary)
+        self.assertIn(("IPHONE 16", "128GB", "VERDE ACINZENTADO", 4350.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE 16", "128GB", "PRETO", 4450.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE 16 PLUS", "128GB", "BRANCO", 5600.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE 16 PLUS", "128GB", "PRETO", 5500.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE 17 PRO MAX", "256GB", "LARANJA", 7500.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE 18 PRO MAX", "256GB", "BURGUNDY", 8900.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE 18 PRO MAX", "256GB", "GLACIER", 8750.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE 18 PRO MAX", "256GB", "PRETO", 8450.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE DUO", "256GB", "NIGHT SKY", 14400.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE DUO", "2TB", "BRANCO", 24000.0, "Condição não informada"), summary)
+        self.assertIn(("IPHONE DUO", "2TB", "NIGHT SKY", 24000.0, "Condição não informada"), summary)
+        self.assertIn(('MACBOOK NEO 13"', "8/512GB", "AZUL", 6150.0, "Condição não informada"), summary)
+        # Nunca transformar IPHONE 16 (E-SIM) em IPHONE 16E
+        self.assertFalse(any(r["modelo"] == "IPHONE 16E" for r in rows))
+
+        lines = [parser.clean_line(l) for l in ny.splitlines()]
+        pos = defaultdict(list)
+        for idx, l in enumerate(lines):
+            pos[l].append(idx)
+        for row in rows:
+            self.assertFalse(review_quoted_price(row), row)
+            ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+            self.assertTrue(ok, f"{row['modelo']} {row['cor']} {row['preco']}: {reason}")
+            self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, ny.splitlines()), row)
