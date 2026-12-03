@@ -916,3 +916,96 @@ class ReviewTests(unittest.TestCase):
             ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
             self.assertTrue(ok, f"{row['modelo']} {row['cor']} {row['preco']}: {reason}")
             self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, text.splitlines()), row)
+
+    def test_item_defect_note_does_not_truncate_watch_airpods_and_no_ativado_bleed(self):
+        from price_guardian import validate_product
+
+        # 1) HAKO: item-level "⚠️ *Com Detalhes*" bloqueia só aquele iPhone 13 e preserva Watch + AirPods abaixo,
+        # mantendo "Primeira Linha" bloqueado no final.
+        hako = (
+            "📱 *_Tabela de iPhone Lacrado_*\n"
+            "⚜️ *iPhone 13 128GB (Grade A+)*\n"
+            "*`Bateria: +84%`*\n"
+            "⚠️ *Com Detalhes*\n"
+            "[Preto] `R$ 1.650`\n\n"
+            "——————————————————\n\n"
+            "⌚️ *_Lista de Apple Watch_*\n"
+            "⚜️ *S11 42mm GPS*\n"
+            "[Rose Gold] `R$ 2.350`\n\n"
+            "⚜️ *Airpods Max Type-C*\n"
+            "[Midnights] `R$ 2.950`\n\n"
+            "⚜️ *Airpods*\n"
+            "[Airpods 5 (ANC) WireLess] `R$ 1.100`\n"
+            "[Airpods Pro 3] `R$ 1.580`\n"
+            "[Airpods 4] `R$ 880`\n\n"
+            "⚜️ *Airpods pro 2 Primeira Linha*\n"
+            "a Unidade por `R$ 70`\n"
+        )
+        # 2) PRO PHONE: MacBook (ATIVADO) não vaza Seminovo para Watch S11 42MM nem AirPod Max / AirPods abaixo.
+        pro_phone = (
+            "💻 MACBOOK AIR M1 8RAM/256GB 13\" (ATIVADO)\n"
+            "💰R$\n"
+            "🩶SPACE GRAY 4850\n\n"
+            "⌚ APPLE WATCH S11 42MM\n"
+            "💰R$\n"
+            "💛 ROSE GOLD 2650\n"
+            "🖤SPACE GRAY 2650\n\n"
+            "🎧 AIRPOD MAX 2G\n"
+            "💰R$\n"
+            "💜PURPLE 3200\n\n"
+            "🎧 AIRPODS PRO 3\n"
+            "💰R$ 1550\n"
+        )
+        # 3) PETRA CELL: títulos decorativos espaçados ("I P H O N E S  L A C R A D O S" / "A P P L E  W A T C H")
+        # e "Sem Lacre" não contaminam Watch nem AirPods como Deslacrado.
+        petra = (
+            "🍏  I P H O N E S    L A C R A D O S\n"
+            "📱 iPhone 18 Pro 256GB (LL/A)\n"
+            "〔 ◈ Preto 〕 ⇢ R$ 8.450\n"
+            "❕ *Sem Lacre* ❕\n\n"
+            "🍏⌚  A P P L E    W A T C H\n"
+            "⌚ S11 42mm GPS\n"
+            "〔 Rose Gold 〕 ⇢ R$ 2.400\n\n"
+            "♦️ Airpods\n"
+            "〔 Airpods Pro 3 〕 ⇢ R$ 1.600\n"
+        )
+        # 4) FIRE CELL bullet + HM COMPANY aviso de troca genuína
+        fire_hm = (
+            "ALGUNS VEM COM MENSAGEM DE TROCA GENUÍNA APPLE!\n"
+            "⌚ APPLE WATCH\n"
+            "⌚ S11 • 42MM\n"
+            "🖤 Jet Black — 💰 R$2.600\n"
+        )
+        dt = parser.time.struct_time((2026, 12, 3, 10, 0, 0, 3, 337, 0))
+        with patch.object(parser.time, "localtime", return_value=dt):
+            hako_rows = parser.parse_supplier_message(hako, "HAKO IPHONES", "5511999990001", include_non_new=True)
+            pro_rows = parser.parse_supplier_message(pro_phone, "PRO PHONE", "5511999990002", include_non_new=True)
+            petra_rows = parser.parse_supplier_message(petra, "PETRA CELL", "5511999990003", include_non_new=True)
+            fh_rows = parser.parse_supplier_message(fire_hm, "FIRE CELL", "5511999990004", include_non_new=True)
+
+        hako_models = {r["modelo"] for r in hako_rows}
+        self.assertNotIn("IPHONE 13", hako_models)
+        self.assertNotIn("AIRPODS PRO 2", hako_models)
+        self.assertIn("APPLE WATCH S11 42MM GPS", hako_models)
+        self.assertIn("AIRPODS MAX 2 USB-C", hako_models)
+        self.assertIn("AIRPODS 5 ANC", hako_models)
+        self.assertIn("AIRPODS PRO 3", hako_models)
+        self.assertIn("AIRPODS 4", hako_models)
+
+        pro_by_model = {(r["modelo"], r["cor"]): r["condicao"] for r in pro_rows}
+        self.assertEqual(pro_by_model[("APPLE WATCH S11 42MM GPS", "ROSA")], "Condição não informada")
+        self.assertEqual(pro_by_model[("APPLE WATCH S11 42MM GPS", "CINZA ESPACIAL")], "Condição não informada")
+        self.assertEqual(pro_by_model[("AIRPODS MAX 2 USB-C", "ROXO")], "Condição não informada")
+        self.assertEqual(pro_by_model[("AIRPODS PRO 3", "-")], "Condição não informada")
+
+        petra_by_model = {r["modelo"]: r["condicao"] for r in petra_rows}
+        self.assertEqual(petra_by_model["APPLE WATCH S11 42MM GPS"], "Novo / Lacrado")
+        self.assertEqual(petra_by_model["AIRPODS PRO 3"], "Novo / Lacrado")
+
+        self.assertEqual([(r["modelo"], r["cor"], r["preco"]) for r in fh_rows], [("APPLE WATCH S11 42MM GPS", "PRETO", 2600.0)])
+
+        for row in hako_rows + pro_rows + petra_rows + fh_rows:
+            if row["modelo"].startswith("MACBOOK AIR M1"):
+                continue
+            ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+            self.assertTrue(ok, f"{row['modelo']} {row['cor']} {row['preco']} ({row['condicao']}): {reason}")

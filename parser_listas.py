@@ -29,6 +29,7 @@ COLOR_ALIASES = {
     "BLACK TITANIUM": "PRETO TITÂNIO",
     "TITANIO PRETO": "PRETO TITÂNIO",
     "MIDNIGHT": "MEIA-NOITE",
+    "MIDNIGHTS": "MEIA-NOITE",
     "MINDNIGHT": "MEIA-NOITE",
     "MIDNGHT": "MEIA-NOITE",
     "MEIA NOITE": "MEIA-NOITE",
@@ -38,6 +39,7 @@ COLOR_ALIASES = {
     "NIGHTY SKY": "NIGHT SKY",
     "SKY NIGHT": "NIGHT SKY",
     "SPACE GRAY": "CINZA ESPACIAL",
+    "SAPCE GRAY": "CINZA ESPACIAL",
     "SPACE GREY": "CINZA ESPACIAL",
     "SPACEGRAY": "CINZA ESPACIAL",
     "SPACEGREY": "CINZA ESPACIAL",
@@ -200,7 +202,7 @@ NOVO_LACRADO_KEYWORDS = [
 PRODUCT_KEYWORDS = [
     "IPHONE", "IPH ", "IP ", "MACBOOK", "MAC BOOK", "MAC AIR", "MAC PRO", "MAC NEO", "MAC MINI", "IMAC", "MAC STUDIO",
     "APPLE TV", "IPAD", "APPLE WATCH", "WATCH S", "WATCH SE", "WATCH ULTRA", "APPLE SE", "APPLE S1", "APPLE ULTRA", "ULTRA 2", "ULTRA 3", "ULTRA 4", "SERIE 9", "SERIE 10", "SERIES 9", "SERIES 10", "S10 ", "S11 ", "S12 ", "T-REX", "AMAZFIT",
-    "AIRPODS", "EARPODS", "AIRTAG", "AIR TAG", "APPLE PENCIL", "PENCIL", "APPLE MOUSE", "MAGIC MOUSE", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC TRACKPAD", "TRACKPAD", "FONTE ORIGINAL", "CABO ORIGINAL",
+    "AIRPODS", "AIRPOD ", "EARPODS", "AIRTAG", "AIR TAG", "APPLE PENCIL", "PENCIL", "APPLE MOUSE", "MAGIC MOUSE", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC TRACKPAD", "TRACKPAD", "FONTE ORIGINAL", "CABO ORIGINAL",
     "REDMI", "POCO", "XIAOMI", "REALME", "GALAXY", "SAMSUNG", "MOTO ", "MOTOROLA", "INFINIX", "HONOR", "TECNO", "HOTWAV", "ITEL ", "OUKITEL",
     "PS5", "PLAYSTATION", "XBOX", "NINTENDO", "SWITCH", "JBL", "STARLINK", "GARMIN", "GOPRO", "DJI",
     "RAY-BAN", "RAYBAN", "SMART BRACELET", "BRACELET", "DYSON", "ALEXA", "ECHO"
@@ -246,21 +248,52 @@ NON_ORIGINAL = re.compile(
     r"n[aã]o\s+genu[ií]n[ao]s?|pe[cç]as?\s+desconhecid[ao]s?|"
     r"face\s*id\s+(?:indispon[ií]vel|off|inoperante|n[aã]o\s+funciona)|sem\s+face\s*id|"
     r"true\s*tone\s+(?:off|indispon[ií]vel)|tela\s+trocad[ao]|com\s+defeitos?|defeituos[oa]s?|"
-    r"avarias?|com\s+mensage(?:m|ns)(?!\s+genu[ií]n[ao])|"
+    r"avarias?|com\s+mensage(?:m|ns)(?!(?:\s+de\s+(?:troca|pe[cç]a))?\s+genu[ií]n[ao])|"
     r"mensage(?:m|ns)\s+(?:de\s+)?(?:tela|bateria|pe[cç]a|c[aâ]mera|display)|"
     r"com\s+detalhes?|detalhes?\s+de\s+uso|trincad[oa]s?|quebrad[oa]s?|grade\s*[bc])\b",
     re.I,
 )
 SECTION_BREAK = "FIM DE SECAO EXCLUIDA"
 
+_SECTION_NON_ORIGINAL_RE = re.compile(
+    r"\b(?:1[ªa°]?\s*linha|primeira\s+linha|segunda\s+linha|2[ªa°]?\s*linha|"
+    r"linha\s+premium|s[eé]rie\s+premium|premium\s+1|"
+    r"n[aã]o\s+genu[ií]n[ao]s?|pe[cç]as?\s+desconhecid[ao]s?|"
+    r"r[eé]plicas?|paralel[oa]s?|similares?|oem|gen[eé]ric[oa]s?|foxconn|"
+    r"original\s+china|china\s+original|clones?|fakes?|avarias?|"
+    r"aparelhos\s+com\s+(?:pe[cç]a|defeito|avaria|mensage)|"
+    r"iphones?\s+com\s+(?:pe[cç]a|defeito|avaria|mensage)|"
+    r"(?:acess[oó]rios|produtos)\s+(?:1[ªa°]?\s*linha|primeira\s+linha|r[eé]plica|original\s+china|paralelo))\b",
+    re.I,
+)
+_CLEAN_SECTION_RESUME_RE = re.compile(
+    r"^(?:(?:lista|tabela|linha|categoria)\s+(?:de\s+)?)?"
+    r"(?:acess[oó]rios?\s+(?:apple\s+)?originais|produtos\s+(?:apple\s+)?originais|originais(?:\s+apple)?|"
+    r"lacrados?|iphones?\s+(?:novos?|lacrados?|seminovos?|cpo)|"
+    r"macbooks?(?:\s+semi\s*novos?)?|imacs?|mac\s*mini|mac\s*studio|ipads?|"
+    r"apple\s+watch(?:es)?|airpods(?:\s+max)?|apple\s+pencil)\s*$",
+    re.I,
+)
+
+
+def _collapse_spaced_letters(text):
+    """Compacta títulos decorativos espaçados (ex.: 'A P P L E   W A T C H' -> 'APPLE WATCH')."""
+    if not text:
+        return text
+    def _join_word(match):
+        return match.group(0).replace(" ", "")
+    collapsed = re.sub(r"(?<![A-ZÀ-Ú])(?:[A-ZÀ-Ú] ){2,}[A-ZÀ-Ú](?![A-ZÀ-Ú])", _join_word, text)
+    return re.sub(r"\s+", " ", collapsed).strip()
+
 
 def exclude_non_original_sections(text):
-    """Descarta blocos declarados não originais antes da extração local ou por IA."""
+    """Descarta blocos declarados não originais e itens com defeito sem truncar seções válidas abaixo."""
     kept = []
-    blocked = False
+    block_mode = None  # None | "item" | "section"
     raw_lines = text.splitlines()
     for idx, line in enumerate(raw_lines):
         title = clean_line(line)
+        collapsed_title = _collapse_spaced_letters(title.upper())
         if NON_ORIGINAL.search(title):
             if re.fullmatch(r"(?:linha|s[eé]rie)\s+premium", title, re.I):
                 # "🏆 LINHA PREMIUM" acima de iPhones (ex: 17 Pro Max R$ 7.250) é categoria flagship, não réplica.
@@ -269,20 +302,36 @@ def exclude_non_original_sections(text):
                 has_phone = any(re.search(r"\bIPHONE\b|\bMACBOOK\b|\bIPAD\b", nt) for nt in next_titles)
                 has_cheap = any((extract_price_from_line(nt) or 9999) < 350 for nt in next_titles)
                 if has_phone and not has_cheap and not any(w in next_blob for w in ("AIRPODS", "FONE", "CABO", "FONTE", "CAPA")):
-                    blocked = False
+                    block_mode = None
                     kept.append(line)
                     continue
             has_price = bool(re.search(r"(?:R\$|\$)\s*\d|\b\d{2,5}(?:[.,]\d{2})?\s*$", title))
-            if not has_price or (
-                re.match(r"^(?:acess[oó]rios|produtos)\s+", title, re.I)
-                and NON_ORIGINAL.fullmatch(re.sub(r"^\S+\s+", "", title).strip(" -:"))
+            is_section_block = bool(_SECTION_NON_ORIGINAL_RE.search(title))
+            if is_section_block and (
+                not has_price
+                or (
+                    re.match(r"^(?:acess[oó]rios|produtos)\s+", title, re.I)
+                    and NON_ORIGINAL.fullmatch(re.sub(r"^\S+\s+", "", title).strip(" -:"))
+                )
             ):
-                blocked = True
+                block_mode = "section"
+            elif not has_price:
+                # Nota de defeito/detalhe de 1 produto (ex.: "⚠️ *Com Detalhes*", "📌 Com detalhes") bloqueia só este bloco.
+                if block_mode != "section":
+                    block_mode = "item"
             kept.append(SECTION_BREAK)
             continue
-        if blocked and re.fullmatch(r"(?:acess[oó]rios?\s+(?:apple\s+)?originais|produtos\s+(?:apple\s+)?originais|originais(?:\s+apple)?|lacrados?)", title, re.I):
-            blocked = False
-        if not blocked:
+        if block_mode == "item":
+            is_divider = bool(line.strip()) and bool(re.fullmatch(r"[\s\-_=—–━⫘~*•·]+", line.strip())) and len(line.strip()) >= 4
+            if is_divider or _CLEAN_SECTION_RESUME_RE.match(collapsed_title) or (title and looks_like_product_header(title)):
+                block_mode = None
+                if is_divider:
+                    kept.append(SECTION_BREAK)
+                    continue
+        elif block_mode == "section":
+            if _CLEAN_SECTION_RESUME_RE.match(collapsed_title):
+                block_mode = None
+        if block_mode is None:
             kept.append(line)
     return "\n".join(kept)
 
@@ -470,6 +519,7 @@ def clean_line(line):
     # Ex.: "Silver= 8550rs". Apenas o valor explicitamente marcado como reais.
     norm = re.sub(r"=\s*(" + MONEY_NUMBER + r")\s*RS\s*$", r" R$ \1", norm, flags=re.I)
     cleaned = re.sub(r'[^\w\s\$\.,/\-\+\(\)%"]', " ", norm, flags=re.UNICODE)
+    cleaned = re.sub(r"(?<![A-ZÀ-Úa-zà-ú])(?:[A-ZÀ-Ú] ){2,}[A-ZÀ-Ú](?![A-ZÀ-Úa-zà-ú])", lambda m: m.group(0).replace(" ", ""), cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     cleaned = re.sub(r"\bAIR\s+PODS\b", "AirPods", cleaned, flags=re.I)
     if "❌" in (line or "") and "✅" not in line and cleaned:
@@ -1087,10 +1137,11 @@ def normalize_model_name(raw_text):
     upper = re.sub(r"^\bLINHA\s+", "", upper)
     upper = re.sub(r"\bMAC\s+BOOK\b", "MACBOOK", upper)
     upper = re.sub(r"\bAIR\s+TAG\b", "AIRTAG", upper)
+    upper = re.sub(r"\bAIRPOD\b", "AIRPODS", upper)
     upper = re.sub(r"\bPROMAX\b", "PRO MAX", upper)
     upper = re.sub(r"\bMAC\s+(AIR|PRO|NEO)\b", r"MACBOOK \1", upper)
     upper = re.sub(r"\bAPPLE\s+(SE\s*[23]?|S1[012]|ULTRA\s*[234]?)\b", r"APPLE WATCH \1", upper)
-    upper = re.sub(r"^(S1[012]|ULTRA\s*[234])\b", r"APPLE WATCH \1", upper)
+    upper = re.sub(r"^(S1[012]|SE\s*[23]?|ULTRA\s*[234])(?:\s*[•·\-]\s*|\b)", r"APPLE WATCH \1 ", upper)
     upper = re.sub(r"\b(ULTRA\s*[234])\s+(49\s*MM)\b", r"APPLE WATCH \1 \2", upper)
     if re.search(r"\bAPPLE\s+WATCH\s+ULTRA\s*[234]?\b", upper) and "49MM" not in upper.replace(" ", ""):
         upper = re.sub(r"\b(APPLE\s+WATCH\s+ULTRA(?:\s*[234])?)\b", r"\1 49MM", upper, count=1)
@@ -1211,7 +1262,7 @@ def is_allowed_apple_product(model_name, category, is_semi, allow_seminovo=True,
     return True
 
 
-WATCH_SHORT_HEADER = re.compile(r"^(SE\s*[1-9]|S\d{1,2}|ULTRA\s*[1-9])\s*[º°ª]?\s+(?=\d{2}\s*MM\b)", re.I)
+WATCH_SHORT_HEADER = re.compile(r"^(SE\s*[1-9]|S\d{1,2}|ULTRA\s*[1-9])\s*[º°ª]?\s*(?:[•·\-]\s*|\s+)(?=\d{2}\s*MM\b)", re.I)
 
 
 def expand_watch_price_blocks(lines, original_blocks=None):
@@ -1415,8 +1466,9 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
     upper_all = strip_warranty_activation_disclaimer(clean_full_text)
 
     # Analisar condição global da mensagem + foto
+    upper_all_collapsed = _collapse_spaced_letters(upper_all)
     has_explicit_seminovo = _has_seminovo_keyword(upper_all) or (img_info.get("image_condition") in ("Seminovo", "Deslacrado", "Ativado"))
-    has_explicit_novo = any(k in upper_all for k in NOVO_LACRADO_KEYWORDS) or (img_info.get("image_condition") == "Novo / Lacrado")
+    has_explicit_novo = any(k in upper_all_collapsed for k in NOVO_LACRADO_KEYWORDS) or (img_info.get("image_condition") == "Novo / Lacrado")
 
     def is_cpo_eligible_model(mod_name):
         mu = (mod_name or "").upper()
@@ -1538,7 +1590,9 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 section_seminovo = explicit_condition not in ("Novo / Lacrado", "Novo — lacre não informado", "CPO")
             continue
 
-        section_heading = re.sub(r"^[\s\-_—–•|*#.:/]+|[\s\-_—–•|*#.:/]+$", "", strip_warranty_activation_disclaimer(u)).strip()
+        section_heading = _collapse_spaced_letters(
+            re.sub(r"^[\s\-_—–•|*#.:/]+|[\s\-_—–•|*#.:/]+$", "", strip_warranty_activation_disclaimer(u)).strip()
+        )
         if re.match(
             r"^(?:LINHA\s+IPHONE\s+\d+|"
             r"(?:(?:LISTA|TABELA|LINHA|CATEGORIA)\s+(?:DE\s+)?)?"
@@ -1551,7 +1605,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 current_header_model = normalize_model_name(section_heading)
             else:
                 current_header_model = ""
-                if section_condition == "CPO" or (section_seminovo and has_explicit_novo):
+                if section_condition == "CPO" or section_seminovo:
                     section_condition = "Novo / Lacrado" if has_explicit_novo else "Condição não informada"
                     section_seminovo = False
             current_header_capacity = "-"
@@ -1596,8 +1650,6 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             pending_placeholder_lines = []
             if explicit_condition == "CPO":
                 section_seminovo = False
-            elif _has_seminovo_keyword(u):
-                section_seminovo = True
             elif any(k in u for k in NOVO_LACRADO_KEYWORDS):
                 section_seminovo = False
             continue
