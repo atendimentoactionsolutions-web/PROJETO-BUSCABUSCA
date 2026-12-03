@@ -469,7 +469,8 @@ def evidence_block(row, positions, lines, raw_lines=None):
                 )
                 skipped_variant = (
                     _is_color_line(skipped.removeprefix("INDISPONIVEL ")) or priced_variant(skipped) or
-                    extract_price_from_line(skipped) is not None
+                    extract_price_from_line(skipped) is not None or
+                    bool(re.search(r"R?\$\s*0+(?:[.,]0+)?\b", skipped, re.I))
                 )
                 sibling = target_variant and skipped_variant
                 if skipped and (not sibling or looks_like_product_header(skipped)):

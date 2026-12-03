@@ -872,6 +872,8 @@ class ReviewTests(unittest.TestCase):
             self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, ny.splitlines()), row)
 
     def test_hs_cell_zero_price_line_air_tag_space_roza_and_16e_seminovo(self):
+        from collections import defaultdict
+        import daily_review
         from price_guardian import review_quoted_price, validate_product
 
         text = (
@@ -880,6 +882,10 @@ class ReviewTests(unittest.TestCase):
             "100% R$ 0\n"
             "Acima de 85% R$ 2.350\n"
             "Preto Branco Dourado Azul\n"
+            "IPHONE 14 PRO 128GB\n"
+            "Acima de 85% R$ 2.650\n"
+            "100% R$ 2.750\n"
+            "Preto Branco Roxo Dourado\n"
             "IPHONE 16 128GB\n"
             "roza $R$3.600\n"
             "IPHONE 16E 128GB\n"
@@ -895,10 +901,17 @@ class ReviewTests(unittest.TestCase):
         summary = {(r["modelo"], r["capacidade"], r["cor"], r["preco"]) for r in rows}
         self.assertIn(("IPHONE 13 PRO", "128GB", "PRETO", 2350.0), summary)
         self.assertIn(("IPHONE 13 PRO", "128GB", "BRANCO", 2350.0), summary)
+        self.assertIn(("IPHONE 14 PRO", "128GB", "PRETO", 2650.0), summary)
+        self.assertIn(("IPHONE 14 PRO", "128GB", "PRETO", 2750.0), summary)
         self.assertIn(("IPHONE 16", "128GB", "ROSA", 3600.0), summary)
         self.assertIn(("IPHONE 16E", "128GB", "PRETO", 2700.0), summary)
         self.assertIn(("AIRTAG 2", "-", "-", 220.0), summary)
+        lines = [parser.clean_line(l) for l in text.splitlines()]
+        pos = defaultdict(list)
+        for idx, l in enumerate(lines):
+            pos[l].append(idx)
         for row in rows:
             self.assertFalse(review_quoted_price(row), row)
             ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
             self.assertTrue(ok, f"{row['modelo']} {row['cor']} {row['preco']}: {reason}")
+            self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, text.splitlines()), row)

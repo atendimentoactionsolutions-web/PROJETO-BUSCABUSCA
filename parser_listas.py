@@ -1607,19 +1607,21 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             colors_to_apply = multi_colors if len(multi_colors) >= 2 else ([standalone_color] if standalone_color != "-" else [])
             if colors_to_apply:
                 if header_placeholder_indices:
-                    ctx_with_color = "\n".join([section_condition] + evidence_lines + pending_placeholder_lines + [line])
+                    shared_ctx = "\n".join([section_condition] + evidence_lines + pending_placeholder_lines + [line])
+                    multi_tier = len(header_placeholder_indices) > 1
                     for p_idx in header_placeholder_indices:
                         if 0 <= p_idx < len(parsed_products):
                             base = dict(parsed_products[p_idx])
+                            item_ctx = f"{base['contextoOriginal']}\n{line}" if (multi_tier and base.get("contextoOriginal")) else shared_ctx
                             first_c = colors_to_apply[0]
                             parsed_products[p_idx]["cor"] = first_c
                             parsed_products[p_idx]["linhaOriginal"] = f"{base['linhaOriginal']} ({first_c})"
-                            parsed_products[p_idx]["contextoOriginal"] = ctx_with_color
+                            parsed_products[p_idx]["contextoOriginal"] = item_ctx
                             for extra_c in colors_to_apply[1:]:
                                 extra_row = dict(base)
                                 extra_row["cor"] = extra_c
                                 extra_row["linhaOriginal"] = f"{base['linhaOriginal']} ({extra_c})"
-                                extra_row["contextoOriginal"] = ctx_with_color
+                                extra_row["contextoOriginal"] = item_ctx
                                 parsed_products.append(extra_row)
                     evidence_lines = evidence_lines + pending_placeholder_lines
                     header_placeholder_indices = []
