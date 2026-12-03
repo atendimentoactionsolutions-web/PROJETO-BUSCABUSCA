@@ -1261,6 +1261,7 @@ def run_guardian_sweep(rows, offer_key_fn=None, log_anomalies=True):
             "modelo": mod_up,
             "capacidade": it.get("capacidade", "-"),
             "cor": it.get("cor", "-"),
+            "condicao": it.get("condicao", ""),
             "preco": round(price, 2),
         })
         if log_anomalies:

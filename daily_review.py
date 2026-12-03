@@ -456,19 +456,30 @@ def _is_color_line(text):
         return False
     if u in COLOR_ALIASES:
         return True
+    if extract_colors_list(u):
+        return True
     parts = [p for p in re.split(r"[\s/,|]+", u) if p]
     return bool(parts) and extract_color(u) != "-" and all(
-        p in COLOR_ALIASES or p in {"TITÂNIO", "TITANIO", "TITANIUM", "PROFUNDO"}
+        p in COLOR_ALIASES or p in {"TITÂNIO", "TITANIO", "TITANIUM", "PROFUNDO", "ESPACIAL", "ACINZENTADO", "ALPINO", "MENTA", "ULTRAMARINO", "SIERRA", "PACÍFICO", "PACIFICO"}
         for p in parts)
 
 
 def priced_variant(line):
     amount = CURRENCY_PRICE.search(line)
     if not amount:
-        bare = re.fullmatch(r"(.+?)\s+(" + MONEY_NUMBER + r")\s*(?:R?\$)?", line)
+        bare = re.fullmatch(r"(.+?)\s*\(?\s*(?:R?\$)?\s*(" + MONEY_NUMBER + r")\s*\)?\s*(?:R?\$)?", line)
         return bool(bare and _is_color_line(bare[1]) and extract_price_from_line(line))
     label = line[:amount.start()].removesuffix("R").strip(" .-$").upper()
     return _is_color_line(label) or bool(re.fullmatch(r"\d+\s*(?:GB|TB)(?:\s+\d+\s*GB)?", label))
+
+
+_SKIPPABLE_META_LINE_RE = re.compile(
+    r"^(?:(?:BAT(?:ERIA|TERY)?[. :]*)?[+>]?\s*\d{1,3}\s*%[+ ]*(?:OU\s+SUPERIOR|A\s+CIMA|ACIMA)?|"
+    r"\d+\s*(?:CICLOS?|CYCLES?)|"
+    r"\(?\s*(?:COM\s+|C/\s*)?GARANTIA(?:\s+(?:DA\s+)?APPLE)?(?:\s+AT[EÉ]\s+[\d/]+)?\s*\)?|"
+    r"(?:[\$R\s.:]|VALOR|PRE[CÇ]O|POR)+)$",
+    re.I,
+)
 
 
 def evidence_block(row, positions, lines, raw_lines=None):
@@ -492,7 +503,7 @@ def evidence_block(row, positions, lines, raw_lines=None):
                     _is_color_line(skipped.removeprefix("INDISPONIVEL ")) or priced_variant(skipped) or
                     extract_price_from_line(skipped) is not None or
                     bool(re.search(r"R?\$\s*0+(?:[.,]0+)?\b", skipped, re.I)) or
-                    bool(re.fullmatch(r"(?:[\$R\s.:]|VALOR|PRE[CÇ]O|POR)+", skipped, re.I))
+                    bool(_SKIPPABLE_META_LINE_RE.fullmatch(skipped.strip()))
                 )
                 prior_config = (len(matched) == 1 and context[0].upper().startswith("MACBOOK")
                                 and MAC_CONFIG_LINE.fullmatch(target)
@@ -530,7 +541,8 @@ def _evidence_color_matches(row, matched, lines, raw_lines=None):
     model = row.get("modelo", "")
     observed_colors = []
     for index in reversed(matched):
-        multi = extract_colors_list(CURRENCY_PRICE.sub("", lines[index]).strip())
+        color_probe = CURRENCY_PRICE.sub("", re.sub(r"(?:R\$|\$)\s*\d[\d.,]*", "", lines[index], flags=re.I)).strip()
+        multi = extract_colors_list(color_probe)
         if len(multi) >= 2:
             observed_colors.extend(COLOR_ALIASES.get(c.upper(), c).upper() for c in multi)
             continue

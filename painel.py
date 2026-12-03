@@ -212,7 +212,11 @@ def _compute_app_version():
     root = Path(BASE_DIR)
     tracked = sorted((root / "web").glob("*")) + [
         root / "painel.py",
+        root / "parser_listas.py",
+        root / "daily_review.py",
         root / "price_guardian.py",
+        root / "color_guardian.py",
+        root / "category_guardians.py",
         root / "access_control.py",
         root / "scripts" / "showcase.mjs",
     ]
@@ -1114,6 +1118,14 @@ class PanelHandler(BaseHTTPRequestHandler):
                     "lastCoverageAudit": last_coverage_audit,
                 }, cors=True)
                 return
+
+        if parsed.path == "/api/admin/supplier-xray":
+            user = self._current_user()
+            if not (user and user.get("role") == "master") and not self._is_direct_local_request():
+                self._send_json({"ok": False, "error": "Acesso restrito ao usuário master."}, status=403)
+                return
+            self._send_json(build_admin_supplier_xray())
+            return
 
         if parsed.path == "/api/admin/mac-review":
             user = self._current_user()
@@ -2118,6 +2130,43 @@ def build_api_v1_feed(query_params=None):
     }
 
 
+def build_admin_supplier_xray():
+    """Raio-X rápido por fornecedor Apple: cruza ofertas ativas vs retenções/pendências do dia."""
+    from collections import Counter
+    today_key = time.strftime("%Y-%m-%d")
+    live_rows = load_produtos(only_today=True)
+    live_by_sup = Counter(str(p.get("fornecedor") or "").strip() for p in live_rows if p.get("fornecedor"))
+    outcomes = daily_review.load_capture_outcomes(BASE_DIR, today_key)
+    held_by_sup = {}
+    for entry in outcomes:
+        if entry.get("status") != "held":
+            continue
+        item = entry.get("item") or {}
+        sup = str(item.get("fornecedor") or "").strip() or "Fornecedor não informado"
+        reason = str(entry.get("reason") or "retido").split(":", 1)[0].strip()
+        bucket = held_by_sup.setdefault(sup, {"supplier": sup, "live": live_by_sup.get(sup, 0), "held": 0, "reasons": Counter()})
+        bucket["held"] += 1
+        bucket["reasons"][reason] += 1
+    ranked = sorted(held_by_sup.values(), key=lambda x: (-x["held"], x["supplier"]))[:30]
+    suppliers = [
+        {
+            "supplier": row["supplier"],
+            "liveOffers": row["live"],
+            "heldOffers": row["held"],
+            "topReasons": row["reasons"].most_common(5),
+        }
+        for row in ranked
+    ]
+    return {
+        "ok": True,
+        "date": get_today_str(),
+        "appVersion": APP_VERSION,
+        "totalLiveOffers": len(live_rows),
+        "totalLiveSuppliers": len(live_by_sup),
+        "suppliersWithHeld": suppliers,
+    }
+
+
 def build_api_v1_suppliers():
     produtos, _ = public_price_review(load_produtos())
     registered = load_fornecedores()
@@ -2165,13 +2214,18 @@ def _guardian_offer_sig(item):
         str(item.get("modelo", "")).strip().upper(),
         str(item.get("capacidade", "-")).strip().upper(),
         str(item.get("cor", "-")).strip().upper(),
+        str(item.get("condicao", "")).strip().upper(),
         str(price_val),
     ])
 
 
 def _load_guardian_quarantine():
     hoje = get_today_str()
-    if _guardian_quarantine["date"] == hoje:
+    if (
+        _guardian_quarantine["date"] == hoje
+        and _guardian_quarantine.get("appVersion") == APP_VERSION
+        and _guardian_quarantine.get("baseDir") == BASE_DIR
+    ):
         return _guardian_quarantine["sigs"]
     qfile = os.path.join(BASE_DIR, "quarentena_guardiao.json")
     sigs = set()
@@ -2179,11 +2233,18 @@ def _load_guardian_quarantine():
         try:
             with open(qfile, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            if isinstance(data, dict) and data.get("date") == hoje and isinstance(data.get("sigs"), list):
+            if (
+                isinstance(data, dict)
+                and data.get("date") == hoje
+                and data.get("appVersion") == APP_VERSION
+                and isinstance(data.get("sigs"), list)
+            ):
                 sigs = set(data["sigs"])
         except Exception:
             pass
     _guardian_quarantine["date"] = hoje
+    _guardian_quarantine["appVersion"] = APP_VERSION
+    _guardian_quarantine["baseDir"] = BASE_DIR
     _guardian_quarantine["sigs"] = sigs
     return sigs
 
@@ -2203,7 +2264,7 @@ def _record_guardian_quarantine(removed_items):
         try:
             atomic_json_write(
                 os.path.join(BASE_DIR, "quarentena_guardiao.json"),
-                {"date": hoje, "sigs": sorted(sigs)},
+                {"date": hoje, "appVersion": APP_VERSION, "sigs": sorted(sigs)},
             )
         except OSError:
             pass

@@ -1,5 +1,7 @@
 import http.client
 import json
+import os
+import tempfile
 import threading
 import time
 import unittest
@@ -141,3 +143,33 @@ class AdminMonitoringTests(unittest.TestCase):
         }, clear=True):
             robot = painel.robot_dashboard_state()["colors"]
         self.assertEqual(robot["status"], "ATRASADO")
+
+    def test_supplier_xray_endpoint_is_master_or_local_only(self):
+        with patch.object(painel, "build_admin_supplier_xray", return_value={"ok": True, "totalLiveOffers": 10, "suppliersWithHeld": []}):
+            status, body = self.request("GET", "/api/admin/supplier-xray")
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["ok"])
+
+    def test_quarantine_expires_automatically_when_app_version_changes(self):
+        today = painel.get_today_str()
+        sample = {
+            "data": today,
+            "fornecedor": "TESTE",
+            "modelo": "IPHONE 17 PRO",
+            "capacidade": "256GB",
+            "cor": "AZUL",
+            "condicao": "Novo / Lacrado",
+            "preco": 7500,
+        }
+        sig = painel._guardian_offer_sig(sample)
+        with tempfile.TemporaryDirectory() as tmp:
+            qfile = os.path.join(tmp, "quarentena_guardiao.json")
+            with open(qfile, "w", encoding="utf-8") as f:
+                json.dump({"date": today, "appVersion": "old_version", "sigs": [sig]}, f)
+            with patch.object(painel, "BASE_DIR", tmp):
+                self.assertFalse(painel.is_guardian_quarantined(sample))
+            with open(qfile, "w", encoding="utf-8") as f:
+                json.dump({"date": today, "appVersion": painel.APP_VERSION, "sigs": [sig]}, f)
+            with patch.object(painel, "BASE_DIR", tmp), \
+                    patch.dict(painel._guardian_quarantine, {"date": "", "appVersion": "", "baseDir": "", "sigs": set()}):
+                self.assertTrue(painel.is_guardian_quarantined(sample))

@@ -1022,3 +1022,50 @@ class ReviewTests(unittest.TestCase):
                 continue
             ok, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
             self.assertTrue(ok, f"{row['modelo']} {row['cor']} {row['preco']} ({row['condicao']}): {reason}")
+
+    def test_ultra_phone_elite_shop_trend_evidence_and_neo_duo_color_aliases(self):
+        from collections import defaultdict
+        import daily_review
+        from price_guardian import validate_product
+
+        ultra = (
+            "LISTA IPHONES SEMINOVOS\n"
+            "*📱14 PRO MAX 128 GB R$2,999*\n"
+            "⚫️PRETO ESPACIAL\n"
+            "🟣ROXO PROFUNDO\n"
+            "🟠GOLD *(3,050)*\n"
+            "🔘SILVER *(3,050)*\n"
+        )
+        elite = (
+            "LISTA IPHONES SEMINOVOS\n"
+            "📱 IPHONE 16 – 128GB 🇺🇸\n"
+            "🔋+90%\n"
+            "🤍BRANCO — 💸R$ 3600,00\n"
+            "🩷PINK— 💸R$ 3550,00\n"
+        )
+        trend = (
+            "LACRADOS\n"
+            "💻*MacBook Pro M5 Pro 14\" (15CPU/16GPU/24 RAM/1TB SSD)*\n"
+            "🔘*Silver | SpaceBlack* *R$17350*\n"
+            "💻MACBOOK NEO 13\" 8GB 256GB\n"
+            "AMARELO R$ 5.200\n"
+            "IPHONE DUO 256GB\n"
+            "AZUL R$ 14.500\n"
+        )
+        dt = parser.time.struct_time((2026, 12, 3, 11, 0, 0, 3, 337, 0))
+        for raw_txt, expected_min in ((ultra, 4), (elite, 2), (trend, 4)):
+            with patch.object(parser.time, "localtime", return_value=dt):
+                rows = parser.parse_supplier_message(raw_txt, "TESTE", "5511999998888", include_non_new=True)
+            self.assertGreaterEqual(len(rows), expected_min, raw_txt)
+            lines = [parser.clean_line(l) for l in raw_txt.splitlines()]
+            pos = defaultdict(list)
+            for idx, l in enumerate(lines):
+                pos[l].append(idx)
+            for row in rows:
+                ok, reason, san = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+                self.assertTrue(ok, f"{row['modelo']} {row['cor']} {row['preco']}: {reason}")
+                self.assertIsNotNone(daily_review.evidence_block(row, pos, lines, raw_txt.splitlines()), row)
+                if san["modelo"].startswith("MACBOOK NEO"):
+                    self.assertEqual(san["cor"], "VERDE")
+                if san["modelo"] == "IPHONE DUO":
+                    self.assertEqual(san["cor"], "NIGHT SKY")

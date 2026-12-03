@@ -43,10 +43,30 @@ COLOR_ALIASES = {
     "SPACE GREY": "CINZA ESPACIAL",
     "SPACEGRAY": "CINZA ESPACIAL",
     "SPACEGREY": "CINZA ESPACIAL",
+    "CINZA ESPACIAL": "CINZA ESPACIAL",
     "GRAY": "CINZA ESPACIAL",
     "GREY": "CINZA ESPACIAL",
     "SPACE BLACK": "PRETO ESPACIAL",
     "SPACEBLACK": "PRETO ESPACIAL",
+    "PRETO ESPACIAL": "PRETO ESPACIAL",
+    "PRETO TITANIO": "PRETO TITÂNIO",
+    "PRETO TITÂNIO": "PRETO TITÂNIO",
+    "BRANCO TITANIO": "BRANCO TITÂNIO",
+    "BRANCO TITÂNIO": "BRANCO TITÂNIO",
+    "NATURAL TITANIO": "NATURAL TITÂNIO",
+    "NATURAL TITÂNIO": "NATURAL TITÂNIO",
+    "DESERT TITANIO": "DESERT TITÂNIO",
+    "DESERT TITÂNIO": "DESERT TITÂNIO",
+    "AZUL TITANIO": "AZUL TITÂNIO",
+    "AZUL TITÂNIO": "AZUL TITÂNIO",
+    "AZUL ULTRAMARINO": "AZUL ULTRAMARINO",
+    "AZUL SIERRA": "AZUL SIERRA",
+    "AZUL PACIFICO": "AZUL PACÍFICO",
+    "AZUL PACÍFICO": "AZUL PACÍFICO",
+    "VERDE ACINZENTADO": "VERDE ACINZENTADO",
+    "VERDE ALPINO": "VERDE ALPINO",
+    "VERDE MENTA": "VERDE MENTA",
+    "ARDOSIA": "ARDÓSIA",
     "CINZA": "CINZA",
     "GRAPHITE": "GRAFITE",
     "GRAFITE": "GRAFITE",
@@ -1548,7 +1568,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 continue
             cap_spec = (mac_mini_capacity(line) if _is_mac_model(current_header_model) else extract_capacity(line)) if current_header_model else "-"
             battery_detail = bool(
-                re.match(r"^(?:BAT(?:ERIA|TERY)?[. :]*(?:\d{2,3}\s+)?)?(?:\d{1,3}\s*%|\d+\s*(?:CICLOS?|CYCLES?|CYCLUS)\b)", u)
+                re.match(r"^(?:BAT(?:ERIA|TERY)?[. :]*(?:\d{2,3}\s+)?)?(?:[+>]?\s*\d{1,3}\s*%|\d+\s*(?:CICLOS?|CYCLES?|CYCLUS)\b)", u)
                 or (cap_spec != "-" and re.search(r"\b\d{2,3}\s*%|\bAS\s*IS\b|\bATIVAD[OA]|\bGARANTIA\b", u))
             )
             item_level_note = bool(

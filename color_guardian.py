@@ -260,7 +260,7 @@ OFFICIAL_MODEL_COLOR_RULES = [
 
     # iPhones
     (re.compile(r"\bIPHONE\s+DUO\b", re.I),
-     {"preto": "NIGHT SKY", "meia-noite": "NIGHT SKY", "night sky": "NIGHT SKY",
+     {"preto": "NIGHT SKY", "meia-noite": "NIGHT SKY", "night sky": "NIGHT SKY", "azul": "NIGHT SKY",
       "branco": "BRANCO", "prata": "BRANCO", "estelar": "BRANCO", "star white": "BRANCO"},
      {"NIGHT SKY", "BRANCO"}),
     (re.compile(r"\bIPHONE\s+18\s+PRO(?:\s+MAX)?\b", re.I),
@@ -323,7 +323,7 @@ OFFICIAL_MODEL_COLOR_RULES = [
     (re.compile(r"\bMACBOOK\s+AIR\b", re.I),
      {"preto": "MEIA-NOITE", "branco": "ESTELAR"},
      {"MEIA-NOITE", "ESTELAR", "PRATA", "AZUL"}),
-    (re.compile(r"\bMACBOOK\s+NEO\b", re.I), {}, {"ROSA", "VERDE", "AZUL", "PRATA"}),
+    (re.compile(r"\bMACBOOK\s+NEO\b", re.I), {"amarelo": "VERDE"}, {"ROSA", "VERDE", "AZUL", "PRATA"}),
     (re.compile(r"\bIMAC\b", re.I), {}, {"AZUL", "PRATA", "ROSA", "VERDE", "AMARELO", "LARANJA", "ROXO"}),
     (re.compile(r"\bMAC\s+(?:MINI|STUDIO)\b", re.I), {}, {"PRATA"}),
 
