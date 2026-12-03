@@ -1,6 +1,8 @@
 import _runtime_isolation  # noqa: F401  (deve vir antes de painel/price_guardian)
 from collections import Counter
 import json
+import os
+from pathlib import Path
 import tempfile
 import time
 import unittest
@@ -83,6 +85,42 @@ class SupplierCorrectionTests(unittest.TestCase):
         with patch.object(daily_review, 'parse_supplier_message', return_value=[]):
             _, pending = review()
         self.assertEqual([p[1] for p in pending if p[3] == 'variante_mac_a_conferir'], [2, 4])
+
+    def test_mac_subtables_reconcile_each_color_and_configuration(self):
+        msg = self.message('MACBOOK AIR M5 13.6”\n16GB+512GB\n10C CPU | 8C GPU (A3449)\n'
+                           'SkyBlue | Starlight $8.200\n24GB+1TB\n10C CPU | 10C GPU (A3449)\n'
+                           'Silver $12.950')
+        checks = []
+        offers = daily_review.review_message(None, '', 'original', msg, painel.offer_key,
+                                              Counter(), [], (set(), set()), checks)
+        self.assertEqual([(r['capacity'], r['color'], r['price'], r['reason']) for r in checks],
+                         [('16/512GB', 'AZUL', 8200, ''), ('16/512GB', 'ESTELAR', 8200, ''),
+                          ('24/1TB', 'PRATA', 12950, '')])
+        self.assertEqual(len([item for item in offers.values() if item]), 3)
+        parsed = parser_listas.parse_supplier_message(msg['text'], 'Loja', '123', msg_timestamp=self.ts)
+        with patch.object(daily_review, 'parse_supplier_message', return_value=[
+                row for row in parsed if row['cor'] != 'ESTELAR']):
+            checks = []
+            daily_review.review_message(None, '', 'original', msg, painel.offer_key, Counter(),
+                                        [], (set(), set()), checks)
+        self.assertEqual([r['color'] for r in checks if r['reason']], ['ESTELAR'])
+
+    def test_mac_ai_returns_only_lines_from_current_original(self):
+        msg = self.message('MAC MINI M4\nWITH\nR$6500')
+        with tempfile.TemporaryDirectory() as root, patch.object(painel, 'BASE_DIR', root):
+            day, key = daily_review.save_message(root, msg)
+            report = dict(dia=day, macChecks=[dict(message=key, line=3, start=1, reason='pendente')])
+            (Path(root) / 'revisao_listas' / 'ultima_revisao.json').write_text(json.dumps(report))
+            with patch.dict(os.environ, GEMINI_API_KEY='test'), patch.object(
+                    parser_listas, 'call_gemini_api', return_value='[1,3]') as model:
+                self.assertEqual(painel.mac_evidence(key, 3)['lines'], ['L1 · MAC MINI M4', 'L3 · R$6500'])
+                self.assertNotIn('Loja', model.call_args.args[0])
+                model.return_value = '[4]'
+                with self.assertRaises(RuntimeError):
+                    painel.mac_evidence(key, 3)
+                daily_review.save_message(root, dict(msg, editKey='edit', timestamp=self.ts+1))
+                with self.assertRaises(ValueError):
+                    painel.mac_evidence(key, 3)
 
     def test_physical_sim_and_esim_are_not_price_peers(self):
         rows = [self.iphone(str(i), 8200, contextoOriginal='Com chip físico') for i in range(3)]

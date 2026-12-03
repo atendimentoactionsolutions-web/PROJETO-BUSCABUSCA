@@ -386,3 +386,90 @@ $('logoutButton').addEventListener('click', async () => {
 });
 refreshPanel();
 setInterval(refreshPanel, 15000);
+
+let macReport = { rows: [] };
+let macLimit = 50;
+
+function renderMacReview() {
+  const search = $('macReviewSearch').value.trim().toLocaleLowerCase('pt-BR');
+  const status = $('macReviewStatus').value;
+  const rows = macReport.rows.filter(row => (status === 'Todos' || row.status === status)
+    && (row.supplier + ' ' + row.model).toLocaleLowerCase('pt-BR').includes(search));
+  const counts = new Map();
+  for (const row of macReport.rows) counts.set(row.status, (counts.get(row.status) || 0) + 1);
+  $('macReviewSummary').textContent = macReport.checked
+    ? 'Releitura das ' + macReport.checked + ' (Brasília) · ' +
+      Array.from(counts, ([label, count]) => label + ' ' + count).join(' · ') +
+      ' · ' + rows.length + ' no filtro'
+    : 'Aguardando a primeira releitura completa de hoje.';
+  $('macReviewRows').replaceChildren(...rows.slice(0, macLimit).map(row => {
+    const tr = document.createElement('tr');
+    const time = new Date(row.timestamp * 1000).toLocaleTimeString('pt-BR', {timeZone: 'America/Sao_Paulo'});
+    const reason = row.reason === 'variante_mac_a_conferir'
+      ? 'variante sem correspondência na leitura' : row.reason.replaceAll('_', ' ');
+    for (const value of [row.supplier + ' · ' + time,
+      [row.model, row.capacity === '-' ? '' : row.capacity, row.color].filter(Boolean).join(' · '),
+      'L' + row.line + ' · ' + row.quote, [row.status, reason].filter(Boolean).join(' · ')]) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      tr.append(cell);
+    }
+    if (row.context?.length) {
+      const source = document.createElement('details');
+      const title = document.createElement('summary');
+      title.textContent = 'Ver trecho original';
+      source.append(title);
+      for (const text of row.context) {
+        const part = document.createElement('div');
+        part.textContent = text;
+        source.append(part);
+      }
+      tr.children[2].append(source);
+    }
+    if (row.reason === 'variante_mac_a_conferir' && row.message) {
+      const button = document.createElement('button');
+      button.textContent = 'Localizar evidência com IA';
+      const evidence = document.createElement('p');
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const result = await requestJson('/api/admin/mac-evidence', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: row.message, line: row.line }),
+          });
+          evidence.textContent = result.lines.join(' · ') || 'Evidência inconclusiva.';
+        } catch (error) {
+          evidence.textContent = error.message;
+          button.disabled = false;
+        }
+      });
+      tr.lastElementChild.append(document.createElement('br'), button, evidence);
+    }
+    return tr;
+  }));
+  $('macReviewMore').hidden = macLimit >= rows.length;
+}
+
+async function loadMacReview() {
+  const button = $('macReviewReload');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    macReport = await requestJson('/api/admin/mac-review');
+    macLimit = 50;
+    renderMacReview();
+  } catch (error) {
+    $('macReviewSummary').textContent = error.message;
+    $('macReviewRows').replaceChildren();
+    macReport = { rows: [] };
+    $('macReviewMore').hidden = true;
+  } finally {
+    button.disabled = false;
+  }
+}
+$('macReview').addEventListener('toggle', () => { if ($('macReview').open) loadMacReview(); });
+$('macReviewReload').addEventListener('click', loadMacReview);
+$('macReviewMore').addEventListener('click', () => { macLimit += 50; renderMacReview(); });
+for (const id of ['macReviewSearch', 'macReviewStatus']) {
+  $(id).addEventListener('input', () => { macLimit = 50; renderMacReview(); });
+}

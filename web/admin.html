@@ -86,6 +86,21 @@
       </div>
     </section>
 
+    <details class="card" id="macReview">
+      <summary>Conferência das listas de Mac</summary>
+      <p id="macReviewSummary" role="status"></p>
+      <label>Fornecedor ou modelo <input type="search" id="macReviewSearch"></label>
+      <label>Resultado <select id="macReviewStatus">
+        <option>Conferir</option><option>Retida</option><option>Publicada</option><option>Substituída</option><option>Todos</option>
+      </select></label>
+      <button type="button" id="macReviewReload">Atualizar conferência</button>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Fornecedor e horário</th><th>Configuração e cor</th><th>Linha original</th><th>Resultado</th></tr></thead>
+        <tbody id="macReviewRows"></tbody>
+      </table></div>
+      <button type="button" id="macReviewMore" hidden>Mostrar mais</button>
+    </details>
+
     <section class="card" id="daily-review">
       <div class="section-heading">
         <div>

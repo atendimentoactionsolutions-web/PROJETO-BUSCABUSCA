@@ -1257,6 +1257,11 @@ def looks_like_product_header(line):
     return False
 
 
+MAC_CONFIG_LINE = re.compile(r"(?:8|16|18|24|32|36|48|64|96|128)\s*GB\s*\+\s*(?:256GB|512GB|[1248]TB)", re.I)
+MAC_INLINE_SPEC = re.compile(r'\d+C CPU/\d+C GPU/(?:8|16|18|24|32|36|48|64|96|128)GB/(?:256GB|512GB|[1248]TB)(?:[ /]+(?:13|14|15|16)(?:\.\d)?")?', re.I)
+MAC_CPU_LINE = re.compile(r"\d+C CPU\s*/?\s*\d+C GPU\s*\(A\d{4}\)", re.I)
+
+
 def fold_multiline_device_blocks(lines):
     """Une somente especificações explícitas; conserva o bloco original como prova."""
     result, evidence = [], {}
@@ -1274,7 +1279,8 @@ def fold_multiline_device_blocks(lines):
     price_only_re = re.compile(r"^(?:R?\$\s*)?" + MONEY_NUMBER + r"$", re.I)
     while i < len(lines):
         header = lines[i]
-        if (not re.match(r"^(?:MACBOOK|MAC MINI|MAC STUDIO|IMAC|IPHONE|IPAD)\b", header, re.I)
+        mac_header = re.match(r"^(?:MAC\s?BOOK|MAC (?:AIR|PRO|NEO|MINI|STUDIO)|IMAC)\b", header, re.I)
+        if (not mac_header and not re.match(r"^(?:IPHONE|IPAD)\b", header, re.I)
                 or extract_price_from_line(header) is not None):
             result.append(header)
             i += 1
@@ -1288,11 +1294,21 @@ def fold_multiline_device_blocks(lines):
             if not generated and not colors and item_cond_re.fullmatch(line):
                 specs.append(line)
                 base_orig.append(line)
+            elif (mac_header and not colors and
+                  MAC_CONFIG_LINE.fullmatch(line) and mac_mini_capacity(header) == "-"):
+                if specs and not (generated and last_emitted_j == j):
+                    break
+                specs = [line]
+                base_orig = [header, line]
+            elif (mac_header and not colors and (not generated or len(specs) == 1 and MAC_CONFIG_LINE.fullmatch(specs[0])) and
+                  (MAC_INLINE_SPEC.fullmatch(line) or MAC_CPU_LINE.fullmatch(line))):
+                specs.append(line)
+                base_orig.append(line)
             elif (not generated and not colors and _is_mac_model(header.upper())
                   and re.fullmatch(r"\d+C\s*CPU\s*/\s*\d+C\s*GPU(?:\s*\(A\d{4}\)\s*\(\d+ saídas\)|/\d+GB/\d+(?:GB|TB))", line, re.I)):
                 specs.append(line)
                 base_orig.append(line)
-            elif not generated and header.upper().startswith(("IPAD", "MAC MINI")) and re.fullmatch(r"(?:Modelo A\d{4}|Ano 20\d{2})", line, re.I):
+            elif not generated and (mac_header or header.upper().startswith("IPAD")) and re.fullmatch(r"(?:Modelo\s*A\d{4}|Ano 20\d{2})", line, re.I):
                 base_orig.append(line)
                 specs.append(line)
             elif not generated and not colors and detail.fullmatch(line):
@@ -1308,10 +1324,12 @@ def fold_multiline_device_blocks(lines):
             else:
                 color_price = CURRENCY_PRICE.search(line)
                 label = line[:color_price.start()].strip().removesuffix("R").strip() if color_price else ""
-                mac_colors = extract_colors_list(label) if _is_mac_model(header.upper()) and color_price else []
+                mac_colors = extract_colors_list(label) if mac_header and color_price else []
                 if mac_colors and not colors:
                     for color in mac_colors:
-                        joined = " ".join([header, *specs, color, line[color_price.start():]])
+                        spelling = next((alias for alias, canonical in COLOR_ALIASES.items()
+                                         if canonical == color and re.search(r"\b" + re.escape(alias) + r"\b", label, re.I)), color)
+                        joined = " ".join([header, *specs, spelling, line[color_price.start():]])
                         generated.append((joined, [*base_orig, line]))
                     last_emitted_j = j + 1
                 elif specs and not colors and color_price and label.upper() in COLOR_ALIASES:
@@ -1832,6 +1850,17 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
         raw = item.get("linhaOriginal", "")
         if raw in original_blocks:
             item["linhaOriginal"] = "\n".join(original_blocks[raw])
+
+    # Variantes de CPU podem ter o mesmo identificador comercial (RAM/SSD/cor).
+    # Se o bloco anunciar dois valores, a releitura sinaliza ambas as linhas.
+    mac_prices = defaultdict(set)
+    def mac_key(row):
+        return (row["modelo"], row["capacidade"], row["cor"], row["condicao"])
+    for row in parsed_products:
+        if _is_mac_model(row["modelo"]):
+            mac_prices[mac_key(row)].add(row["preco"])
+    parsed_products = [row for row in parsed_products
+                       if len(mac_prices.get(mac_key(row), ())) <= 1]
 
     # Texto gerado por IA não pode virar evidência do fornecedor. Ofertas que
     # o parser não consegue vincular ao original ficam fora do catálogo.

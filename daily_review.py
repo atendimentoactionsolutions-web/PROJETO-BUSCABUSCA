@@ -15,7 +15,8 @@ from pathlib import Path
 
 from parser_listas import (clean_line, extract_price_from_line, looks_like_product_header,
                            parse_supplier_message, CURRENCY_PRICE, MONEY_NUMBER, COLOR_ALIASES,
-                           excluded_power_accessory, extract_color, extract_colors_list,
+                           excluded_power_accessory, extract_color, extract_colors_list, mac_mini_capacity,
+                           MAC_CONFIG_LINE, MAC_CPU_LINE, MAC_INLINE_SPEC, normalize_model_name,
                            IMAGE_OCR_ENABLED, _is_clear_ocr_text)
 from price_guardian import validate_product, review_quoted_price
 import color_guardian
@@ -492,7 +493,11 @@ def evidence_block(row, positions, lines, raw_lines=None):
                     extract_price_from_line(skipped) is not None or
                     bool(re.search(r"R?\$\s*0+(?:[.,]0+)?\b", skipped, re.I))
                 )
-                sibling = target_variant and skipped_variant
+                prior_config = (len(matched) == 1 and context[0].upper().startswith("MACBOOK")
+                                and MAC_CONFIG_LINE.fullmatch(target)
+                                and (MAC_CONFIG_LINE.fullmatch(skipped) or MAC_CPU_LINE.fullmatch(skipped)
+                                     or priced_variant(skipped)))
+                sibling = (target_variant and skipped_variant) or prior_config
                 if skipped and (not sibling or looks_like_product_header(skipped)):
                     break
                 cursor += 1
@@ -536,7 +541,7 @@ def _evidence_color_matches(row, matched, lines, raw_lines=None):
     return expected in observed_colors
 
 
-def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_suppliers=None):
+def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_suppliers=None, mac_checks=None):
     if blocked_suppliers is None:
         blocked_suppliers = load_blocked_suppliers(db)
     if supplier_is_blocked(msg.get("supplierName"), msg.get("supplierPhone"), blocked_suppliers):
@@ -565,7 +570,7 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
         for i, line in enumerate(lines):
             positions[line].append(i)
         covered = set()
-        mac_colors_by_line = defaultdict(set)
+        mac_by_line = defaultdict(list)
         for row in attach_message_source(rows, msg):
             index = evidence_block(row, positions, lines, raw_lines)
             ok, reason, item = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
@@ -577,7 +582,7 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
             else:
                 covered.add(index)
                 if re.match(r"^(?:MACBOOK|IMAC|MAC MINI|MAC STUDIO)\b", row["modelo"], re.I):
-                    mac_colors_by_line[index].add(row["cor"])
+                    mac_by_line[index].append((row, item, issue))
             key = offer_key(item or row)
             if item:
                 item["fonteCaptura"] = source
@@ -594,15 +599,50 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
                     issue = True
             offers[key] = None if issue else item
         mac_header = ""
+        model_specs = ""
+        capacity = "-"
+        color_lines = []
         excluded_block = False
         for i, line in enumerate(lines):
-            if re.match(r"^(?:MAC\s?BOOK|IMAC|MAC MINI|MAC STUDIO)\b", line, re.I):
+            if re.match(r"^(?:MAC\s?BOOK|MAC (?:AIR|PRO|NEO)|IMAC|MAC MINI|MAC STUDIO)\b", line, re.I):
+                header_index = i
                 mac_header = line
-            elif looks_like_product_header(line) or re.fullmatch(r"[-━─=]{3,}", line):
+                model_specs = ""
+                capacity = mac_mini_capacity(line)
+                color_lines = []
+            elif looks_like_product_header(line) or re.fullmatch(r"[-━─=]{3,}", raw_lines[i].strip()):
                 mac_header = ""
-            if mac_header and CURRENCY_PRICE.search(line):
-                colors = extract_colors_list(CURRENCY_PRICE.sub("", line).strip())
-                if i not in covered or set(colors).difference(mac_colors_by_line[i]):
+            elif mac_header and (MAC_CONFIG_LINE.fullmatch(line) or MAC_INLINE_SPEC.fullmatch(line)):
+                model_specs = line
+                capacity = mac_mini_capacity(line)
+                color_lines = []
+            price = extract_price_from_line(line) if mac_header else None
+            if mac_header and extract_colors_list(line):
+                color_lines.extend(extract_colors_list(line))
+            if mac_header and price and (CURRENCY_PRICE.search(line) or priced_variant(line)
+                    or re.fullmatch(MONEY_NUMBER, line)):
+                label = re.sub(r"(?:R?\$\s*)?" + MONEY_NUMBER + r"\s*$", "", line).strip()
+                colors = extract_colors_list(label) or color_lines or [None]
+                color_lines = []
+                expected_model = normalize_model_name(mac_header + " " + model_specs + (" MAXCHIP" if re.search(r"\bMAXCHIP\b", line, re.I) else ""))
+                unmatched = False
+                for color in dict.fromkeys(colors):
+                    matches = [(row, item, issue) for row, item, issue in mac_by_line[i]
+                               if row["preco"] == price and (not color or row["cor"] == color)
+                               and (not expected_model or row["modelo"] == expected_model)
+                               and ("/" not in capacity or row["capacidade"] == capacity)]
+                    unmatched |= not matches
+                    if mac_checks is not None:
+                        match = next((m for m in matches if not m[2]), matches[0] if matches else None)
+                        mac_checks.append(dict(message=message_id, start=header_index+1, supplier=msg["supplierName"], timestamp=msg["timestamp"],
+                            origin=message_origin(msg), model=mac_header[:120], capacity=capacity,
+                            color=color, price=price, line=i+1, quote=raw_lines[i].strip()[:160],
+                            context=[f"L{j+1} · {raw_lines[j].strip()[:120]}"
+                                     for j in range(max(header_index, i-4), i)
+                                     if raw_lines[j].strip()] if not match or match[2] else [],
+                            reason=match[2] if match else "variante_mac_a_conferir",
+                            key=json.dumps(offer_key(match[1] or match[0]), ensure_ascii=False) if match else None))
+                if unmatched:
                     pending.append([message_id, i, mac_header, "variante_mac_a_conferir", source])
                     stats["variantes_mac_a_conferir"] += 1
             if excluded_power_accessory(line):
@@ -626,6 +666,7 @@ def run(root, offer_key, apply, *, live=False, pace=0):
     stats = Counter()
     latest = {}
     pending = []
+    mac_checks = []
     with closing(database(root)) as db:
         blocked_suppliers = load_blocked_suppliers(db)
         if live:
@@ -653,7 +694,7 @@ def run(root, offer_key, apply, *, live=False, pace=0):
                 continue
             stats["mensagens_relidas"] += 1
             offers = review_message(db, day, message_id, msg, offer_key, stats, pending,
-                                    blocked_suppliers)
+                                    blocked_suppliers, mac_checks)
             ts = msg["timestamp"]
             for key, item in offers.items():
                 if key not in latest or ts > latest[key][0]:
@@ -671,4 +712,4 @@ def run(root, offer_key, apply, *, live=False, pace=0):
         with closing(database(root)) as db, db:
             db.executemany("UPDATE revisoes_ao_vivo SET concluida=? WHERE dia=? AND chave=?",
                            [(time.strftime("%H:%M:%S"), day, key) for key, in keys])
-    return {"dia": day, "concluida": time.strftime("%H:%M:%S"), **stats, "pendencias": pending}
+    return {"dia": day, "concluida": time.strftime("%H:%M:%S"), **stats, "pendencias": pending, "macChecks": mac_checks}

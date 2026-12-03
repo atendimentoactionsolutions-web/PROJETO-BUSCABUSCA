@@ -1115,6 +1115,17 @@ class PanelHandler(BaseHTTPRequestHandler):
                 }, cors=True)
                 return
 
+        if parsed.path == "/api/admin/mac-review":
+            user = self._current_user()
+            if not user or user.get("role") != "master":
+                self._send_json({"error": "Acesso restrito ao master."}, status=403)
+                return
+            try:
+                self._send_json(mac_review_details())
+            except (OSError, ValueError, sqlite3.Error):
+                self._send_json({"error": "Não foi possível consultar a conferência de Macs."}, status=503)
+            return
+
         if parsed.path == "/api/panel-state":
             user = self._current_user()
             if not (user and user.get("role") == "master") and not self._is_direct_local_request():
@@ -1162,6 +1173,18 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "Envie application/json"}, status=415)
             return
         parsed = urlparse(self.path)
+
+        if parsed.path == "/api/admin/mac-evidence":
+            user = self._current_user()
+            if not user or user.get("role") != "master":
+                self._send_json({"error": "Acesso restrito ao master."}, status=403)
+                return
+            body = self._read_body_json()
+            try:
+                self._send_json(mac_evidence(body.get("message"), body.get("line")))
+            except (OSError, sqlite3.Error, RuntimeError) as exc:
+                self._send_json({"error": str(exc)}, status=503)
+            return
 
         # Rotas de autenticação (abertas)
         if parsed.path == "/api/auth/login":
@@ -1652,6 +1675,91 @@ def weekly_observation_worker():
         except (OSError, ValueError, TimeoutError, sqlite3.Error, TypeError, KeyError) as exc:
             add_panel_log(f"[OBSERVAÇÃO SEMANAL] Falha ao registrar amostra: {type(exc).__name__}: {exc}")
         time.sleep(ROBOT_INTERVAL_SECONDS["coverage"])
+
+
+def mac_evidence(message, line):
+    from parser_listas import call_gemini_api
+    if not isinstance(message, str) or not re.fullmatch(r"[0-9a-f]{64}", message) or type(line) is not int:
+        raise ValueError("Referência inválida")
+    today = time.strftime("%Y-%m-%d")
+    path = Path(BASE_DIR) / "revisao_listas" / "ultima_revisao.json"
+    report = json.loads(path.read_text())
+    check = next((r for r in report.get("macChecks", []) if r["message"] == message
+                  and r["line"] == line and r["reason"]), None)
+    if report.get("dia") != today or not check:
+        raise ValueError("Pendência expirada")
+    with closing(daily_review.database(BASE_DIR)) as db:
+        record = db.execute("SELECT dados FROM mensagens WHERE dia=? AND chave=?", (today, message)).fetchone()
+        if not record:
+            raise ValueError("Origem expirada")
+        msg = json.loads(record[0])
+        origin = daily_review.message_origin(msg)
+        if origin and daily_review.latest_message_keys(db, today, origin).get(origin) != message:
+            raise ValueError("Mensagem substituída")
+    if not os.environ.get("GEMINI_API_KEY"):
+        raise RuntimeError("Consulta de IA indisponível.")
+    lines = msg["text"].splitlines()
+    indices = sorted({check["start"], *range(max(check["start"], line-10), line+1)})
+    original = {n: lines[n-1].strip()[:160] for n in indices if 0 < n <= len(lines) and lines[n-1].strip()}
+    # Enviar só vocabulário de produtos, configurações e cores. A resposta só seleciona índices.
+    from parser_listas import COLOR_ALIASES
+    vocabulary = set("mac macbook imac mini studio air pro max ultra chip neo ram ssd cpu gpu modelo ano with".split())
+    vocabulary.update(word.lower() for alias in COLOR_ALIASES for word in alias.split())
+    tokens = {}
+    for n, text in original.items():
+        words = re.findall(r'[\w]+|[+/$"]', text.lower())
+        tokens[n] = [w for w in words if w in vocabulary or re.fullmatch(
+            r'(?:m[1-9]|a\d{4}|\d{1,5}(?:gb|tb|ram|c)?|[+/$"])', w)]
+    reply = call_gemini_api("Selecione os índices que sustentam modelo, RAM, SSD, cor e preço "
+                            "da última linha desta lista Mac. Responda apenas com um array JSON de "
+                            "índices existentes. Se inconclusivo, retorne []. " + json.dumps(tokens))
+    try:
+        selected = json.loads(reply.strip().removeprefix("```json").removesuffix("```").strip())
+        if not isinstance(selected, list) or any(type(n) is not int or n not in original for n in selected):
+            raise ValueError()
+    except ValueError:
+        raise RuntimeError("A IA não retornou referências verificáveis.")
+    return {"lines": [f"L{n} · {original[n]}" for n in sorted(set(selected))]}
+
+
+def mac_review_details():
+    path = Path(BASE_DIR) / "revisao_listas" / "ultima_revisao.json"
+    today = time.strftime("%Y-%m-%d")
+    review = json.loads(path.read_text()) if path.exists() else {}
+    if review.get("dia") != today or "macChecks" not in review:
+        return {"checked": None, "rows": []}
+    visible, held = public_price_review(load_produtos())
+    def key_of(row):
+        return json.dumps(offer_key(row), ensure_ascii=False)
+    current = {key_of(row): row for row in visible}
+    held_prices = {key_of(row): reason for row, reason in held}
+    outcomes = {(entry["origin"], entry["offerKey"]): entry
+                for entry in daily_review.load_capture_outcomes(BASE_DIR, today)}
+    result = []
+    for check in review["macChecks"]:
+        key = check["key"]
+        outcome = outcomes.get((check["origin"], key), {})
+        active = current.get(key, {})
+        reason = check["reason"]
+        if reason == "variante_mac_a_conferir":
+            status = "Conferir"
+        elif reason or outcome.get("status") == "held":
+            status = "Retida"
+            reason = reason or outcome["reason"]
+        elif outcome.get("status") == "superseded" or active.get("mensagemTimestamp", 0) > check["timestamp"]:
+            status = "Substituída"
+        elif key in held_prices:
+            status = "Retida"
+            reason = held_prices[key]
+        elif (active.get("mensagemOrigem") == check["origin"] and
+              active.get("mensagemTimestamp") == check["timestamp"] and active.get("preco") == check["price"]):
+            status = "Publicada"
+        else:
+            status = "Conferir"
+            reason = "oferta_ausente_ou_divergente"
+        result.append({k: v for k, v in check.items() if k not in ("key", "origin")})
+        result[-1].update(status=status, reason=reason)
+    return {"checked": review["concluida"], "rows": result}
 
 
 def audit_capture_completeness():
