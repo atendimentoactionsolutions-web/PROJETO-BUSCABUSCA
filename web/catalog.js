@@ -995,12 +995,14 @@ export function currentCatalogOffers(offers) {
 export function supplierOffers(offers, colorKey = null) {
   const unique = new Map();
   for (const offer of currentCatalogOffers(offers)) {
-    if (colorKey !== null && colorKeyOf(offer.cor, offer.modelo, offer.linhaOriginal) !== colorKeyOf(colorKey, offer.modelo)) continue;
-    const identity = String(offer.telefone || '').replace(/\D/g,'') || normalize(offer.fornecedor) || String(offer.id || 'sem-fornecedor');
     const category = categoryOf(offer);
     const {model, capacity, condition} = identityOf(offer);
+    const condForColor = category === 'seminovos' ? 'Seminovo' : condition;
+    const offerColorKey = colorKeyOf(offer.cor, model, offer.linhaOriginal, condForColor);
+    if (colorKey !== null && offerColorKey !== colorKey && offerColorKey !== colorKeyOf(colorKey, model, '', condForColor)) continue;
+    const identity = String(offer.telefone || '').replace(/\D/g,'') || normalize(offer.fornecedor) || String(offer.id || 'sem-fornecedor');
     const condKey = category === 'seminovos' ? 'seminovo' : (normalize(offer.condicao) || condition);
-    const key = [identity, normalize(offer.modelo), capacity, condKey, colorKeyOf(offer.cor, model, offer.linhaOriginal)].join('|');
+    const key = [identity, normalize(offer.modelo), capacity, condKey, offerColorKey].join('|');
     if (!unique.has(key) || comparePrice(offer,unique.get(key)) < 0) unique.set(key,offer);
   }
   return [...unique.values()].sort(comparePrice);

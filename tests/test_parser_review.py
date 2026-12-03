@@ -373,8 +373,9 @@ class ReviewTests(unittest.TestCase):
         used = dict(low, condicao="Seminovo")
         unknown = dict(low, condicao="Condição não informada")
         visible, held = public_price_review(peers + [low, high, used, unknown])
-        self.assertEqual(visible, peers + [used])
-        self.assertEqual([r for r,_ in held], [low, high, unknown])
+        # Fornecedores mais caros (dentro da faixa válida do modelo) permanecem visíveis no olho; apenas valores muito abaixo são retidos.
+        self.assertEqual(visible, peers + [high, used])
+        self.assertEqual([r for r,_ in held], [low, unknown])
         self.assertFalse(public_price_review([low, peers[0], peers[0], peers[1]])[1])
 
     def test_variant_consensus_requires_independent_matching_suppliers(self):

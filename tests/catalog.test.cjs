@@ -633,3 +633,22 @@ test('MacBook Pro PROLED models stay distinct from standard Liquid Retina XDR mo
   assert.equal(modelFamilyLabel(groups[2]), 'MacBook Pro M5 Pro PROLED');
   assert.equal(modelFamilyLabel(groups[4]), 'MacBook Pro M5 Pro');
 });
+
+test('eye modal lists every supplier with the product from cheapest to most expensive across all categories', async () => {
+  const { groupProducts, supplierOffers } = await import('../web/catalog.js');
+  const offers = [
+    { ...base, fornecedor: 'Barato', telefone: '5511900000001', preco: 4300, data: '03/12/2026', hora: '09:00:00' },
+    { ...base, fornecedor: 'Medio', telefone: '5511900000002', preco: 4900, data: '03/12/2026', hora: '09:05:00' },
+    { ...base, fornecedor: 'Caro', telefone: '5511900000003', preco: 6200, data: '03/12/2026', hora: '09:10:00' },
+    { ...base, fornecedor: 'MaisCaro', telefone: '5511900000004', preco: 6700, data: '03/12/2026', hora: '09:15:00' },
+  ];
+  const groups = groupProducts(offers);
+  assert.equal(groups.length, 1);
+  const all = supplierOffers(groups[0].offers, groups[0].variants[0].key);
+  assert.deepEqual(all.map(o => [o.fornecedor, o.preco]), [
+    ['Barato', 4300],
+    ['Medio', 4900],
+    ['Caro', 6200],
+    ['MaisCaro', 6700],
+  ]);
+});

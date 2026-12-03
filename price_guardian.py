@@ -145,14 +145,14 @@ SEMINOVO_SANITY_BOUNDS = [
     (re.compile(r"IPHONE\s+12(?:\s+MINI)?\b", re.I), 800, 2500),
     (re.compile(r"IPHONE\s+13\s+PRO\s+MAX", re.I), 2100, 4200),
     (re.compile(r"IPHONE\s+13\s+PRO\b", re.I), 1800, 3800),
-    (re.compile(r"IPHONE\s+13(?:\s+MINI)?\b", re.I), 1200, 3200),
+    (re.compile(r"IPHONE\s+13(?:\s+MINI)?\b", re.I), 1200, 3800),
     (re.compile(r"IPHONE\s+14\s+PRO\s+MAX", re.I), 2400, 4800),
     (re.compile(r"IPHONE\s+14\s+PRO\b", re.I), 2000, 4200),
     (re.compile(r"IPHONE\s+14(?:\s+PLUS)?\b", re.I), 1500, 3500),
     (re.compile(r"IPHONE\s+15\s+PRO\s+MAX", re.I), 3400, 6200),
     (re.compile(r"IPHONE\s+15\s+PRO\b", re.I), 3000, 5400),
     (re.compile(r"IPHONE\s+15(?:\s+PLUS)?\b", re.I), 2000, 4800),
-    (re.compile(r"IPHONE\s+16\s+PRO\s+MAX", re.I), 4400, 8500),
+    (re.compile(r"IPHONE\s+16\s+PRO\s+MAX", re.I), 4100, 8500),
     (re.compile(r"IPHONE\s+16\s+PRO\b", re.I), 3600, 7200),
     (re.compile(r"IPHONE\s+16E\b", re.I), 2200, 4800),
     (re.compile(r"IPHONE\s+16(?:\s+PLUS)?\b", re.I), 2800, 5800),
@@ -345,13 +345,14 @@ def sim_variant(row):
 
 
 def iphone_consensus_issue(row, peer_values):
-    """Retém discrepâncias; nunca converte mediana em preço de venda."""
+    """Retém discrepâncias muito abaixo do consenso; mantém fornecedores mais caros visíveis."""
     if not str(row.get("modelo", "")).upper().startswith("IPHONE ") or len(peer_values) < 3:
         return ""
     median = _median_of(peer_values)
+    price = float(row["preco"])
     agreement = sum(abs(value - median) <= median * 0.04 for value in peer_values)
-    if agreement >= max(3, len(peer_values) * 0.75) and abs(float(row["preco"]) - median) >= max(800, median * 0.08):
-        return f"PRECO_DIVERGENTE_CONSENSO: diferença de R$ {abs(float(row['preco']) - median):.2f}; referência R$ {median:.2f}"
+    if agreement >= max(3, len(peer_values) * 0.75) and (median - price) >= max(800, median * 0.08):
+        return f"PRECO_DIVERGENTE_CONSENSO: diferença de R$ {median - price:.2f} abaixo; referência R$ {median:.2f}"
     return ""
 
 
@@ -399,8 +400,8 @@ def public_price_review(rows):
         if len(peers) >= 3 and not str(row.get("modelo", "")).upper().startswith("IPHONE "):
             median = _median_of(peers)
             agreement = sum(abs(value - median) <= median * 0.08 for value in peers)
-            if agreement >= max(3, len(peers) * 0.67) and abs(price - median) >= median * 0.17:
-                held.append((row, f"Desvio de pelo menos 17% da mediana de R$ {median:.2f}"))
+            if agreement >= max(3, len(peers) * 0.67) and (median - price) >= median * 0.17:
+                held.append((row, f"Desvio de pelo menos 17% abaixo da mediana de R$ {median:.2f}"))
                 continue
         if bucket == "novo" and not str(row.get("modelo", "")).upper().startswith("IPHONE "):
             mc_peers = [value for sid, value in model_cap_groups.get(mc_key, {}).items() if sid != supplier]
@@ -1204,10 +1205,6 @@ def run_guardian_sweep(rows, offer_key_fn=None, log_anomalies=True):
             if price <= med * low_threshold:
                 pct = round((1 - price / med) * 100)
                 held_ids[id(it)] = f"Valor {pct}% abaixo da mediana do modelo (R$ {med:.0f}) — provável seminovo ou erro"
-                continue
-            if price >= med * 1.45:
-                pct = round((price / med - 1) * 100)
-                held_ids[id(it)] = f"Valor {pct}% acima da mediana do modelo (R$ {med:.0f}) — erro de digitação"
                 continue
 
         # Checagem 2B: inversão de capacidade em iPhones Novos (ex: 512GB mais barato que 256GB)

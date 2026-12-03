@@ -216,20 +216,42 @@ class SupplierCorrectionTests(unittest.TestCase):
                     preco=price, condicao='Novo / Lacrado', categoria='iPhones',
                     fornecedor=supplier, data=painel.get_today_str(), hora='09:00:00', **kwargs)
 
-    def test_800_and_1000_difference_held_both_directions_without_changing_price(self):
+    def test_800_and_1000_below_consensus_held_while_higher_suppliers_stay_visible(self):
         peers = [self.iphone(str(i), 8200) for i in range(3)]
-        for price in (7200, 7400, 9000, 9200):
-            with self.subTest(price=price):
-                suspect = self.iphone('suspect', price)
+        for low_price in (7200, 7400):
+            with self.subTest(low_price=low_price):
+                suspect = self.iphone('suspect', low_price)
                 visible, held = price_guardian.public_price_review(peers + [suspect])
                 self.assertEqual(len(visible), 3)
-                self.assertEqual(held[0][0]['preco'], price)
-                swept, report = price_guardian.run_guardian_sweep(peers + [suspect], log_anomalies=False)
+                self.assertEqual(held[0][0]['preco'], low_price)
+                swept, _report = price_guardian.run_guardian_sweep(peers + [suspect], log_anomalies=False)
                 self.assertEqual(len(swept), 3)
+        for high_price in (9000, 9200):
+            with self.subTest(high_price=high_price):
+                expensive = self.iphone('expensive', high_price)
+                visible, held = price_guardian.public_price_review(peers + [expensive])
+                self.assertEqual(len(visible), 4)
+                self.assertFalse(held)
+                swept, _report = price_guardian.run_guardian_sweep(peers + [expensive], log_anomalies=False)
+                self.assertEqual(len(swept), 4)
+
+    def test_higher_priced_non_iphone_suppliers_stay_visible_in_all_categories(self):
+        mac_peers = [
+            dict(modelo='MACBOOK PRO M5 PRO 14"', capacidade='24/2TB', cor='PRATA',
+                 preco=18800, condicao='Novo / Lacrado', categoria='MacBook & iMac',
+                 fornecedor=f'Mac{i}', data=painel.get_today_str(), hora='09:00:00')
+            for i in range(3)
+        ]
+        expensive_mac = dict(mac_peers[0], fornecedor='Bakour', preco=22200)
+        visible, held = price_guardian.public_price_review(mac_peers + [expensive_mac])
+        self.assertEqual(len(visible), 4)
+        self.assertFalse(held)
+        swept, _ = price_guardian.run_guardian_sweep(mac_peers + [expensive_mac], log_anomalies=False)
+        self.assertEqual(len(swept), 4)
 
     def test_consensus_never_invents_seminovo_for_unknown_condition(self):
         peers = [dict(self.iphone(str(i), 8200), condicao='Condição não informada') for i in range(3)]
-        suspect = dict(self.iphone('suspect', 9200), condicao='Condição não informada')
+        suspect = dict(self.iphone('suspect', 7200), condicao='Condição não informada')
         rows, report = price_guardian.run_guardian_sweep(peers + [suspect], log_anomalies=False)
         self.assertEqual(len(rows), 3)
         self.assertEqual(report['reclassified'], 0)
