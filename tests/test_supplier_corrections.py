@@ -1,4 +1,5 @@
 import _runtime_isolation  # noqa: F401  (deve vir antes de painel/price_guardian)
+import json
 import tempfile
 import time
 import unittest
@@ -44,6 +45,24 @@ class SupplierCorrectionTests(unittest.TestCase):
             painel.save_produtos([first, other])
             painel.apply_supplier_message([], dict(msg, timestamp=self.ts + 60, editKey='edit'))
             self.assertEqual([r['fornecedor'] for r in painel.load_produtos()], ['other'])
+
+    def test_full_replay_supersedes_only_replaced_condition(self):
+        with tempfile.TemporaryDirectory() as root:
+            item = self.iphone('supplier', 7500)
+            daily_review.attach_message_source([item], self.message('lista'))
+            def result(condition):
+                row = dict(item, condicao=condition)
+                return dict(item=row, offerKey=json.dumps(painel.offer_key(row)), status='present')
+            old, new = result('Ativado'), result('Novo')
+            daily_review.record_capture_outcomes(root, [old, new], full_source=True)
+            daily_review.record_capture_outcomes(root, [new])
+            day = time.strftime('%Y-%m-%d', time.localtime(self.ts))
+            def statuses():
+                return {r['item']['condicao']: r['status']
+                        for r in daily_review.load_capture_outcomes(root, day)}
+            self.assertEqual(statuses(), {'Ativado': 'present', 'Novo': 'present'})
+            daily_review.record_capture_outcomes(root, [new], full_source=True)
+            self.assertEqual(statuses(), {'Ativado': 'superseded', 'Novo': 'present'})
 
     def test_physical_sim_and_esim_are_not_price_peers(self):
         rows = [self.iphone(str(i), 8200, contextoOriginal='Com chip físico') for i in range(3)]

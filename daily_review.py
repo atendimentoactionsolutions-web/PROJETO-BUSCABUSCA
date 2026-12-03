@@ -356,7 +356,7 @@ def attach_message_source(items, msg):
     return items
 
 
-def record_capture_outcomes(root, outcomes):
+def record_capture_outcomes(root, outcomes, *, full_source=False):
     rows = []
     for outcome in outcomes:
         item = outcome.get("item") or {}
@@ -381,6 +381,26 @@ def record_capture_outcomes(root, outcomes):
     if not rows:
         return
     with closing(database(root)) as db, db:
+        if full_source:
+            # Uma releitura integral pode corrigir a condição da mesma variante.
+            # Leituras parciais dos robôs nunca invalidam os outros resultados.
+            def variant(key, price):
+                parts = json.loads(key)
+                return (*parts[:5], *parts[6:], price)
+
+            keys = {row[2] for row in rows}
+            confirmed = {variant(row[2], json.loads(row[5])["preco"])
+                         for row in rows if row[6] == "present"}
+            day, origin, _, timestamp = rows[0][:4]
+            old = db.execute("""SELECT oferta,dados FROM resultados_captura
+                WHERE dia=? AND origem=? AND timestamp=? AND status IN ('present','missing')""",
+                (day, origin, timestamp)).fetchall()
+            for key, data in old:
+                if key not in keys and variant(key, json.loads(data)["preco"]) in confirmed:
+                    db.execute("""UPDATE resultados_captura SET status='superseded',
+                        motivo='condicao_corrigida_na_releitura'
+                        WHERE dia=? AND origem=? AND timestamp=? AND oferta=?""",
+                        (day, origin, timestamp, key))
         db.executemany("""INSERT OR REPLACE INTO resultados_captura
             (dia, origem, oferta, timestamp, editada, dados, status, motivo)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", rows)

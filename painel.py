@@ -421,7 +421,7 @@ def refresh_model_reference():
         reference_wakeup.wait(ROBOT_INTERVAL_SECONDS["apple_launches"])
 
 
-def upsert_parsed_products(new_items):
+def upsert_parsed_products(new_items, *, full_source=False):
     with products_lock:
         if not new_items:
             return 0
@@ -532,7 +532,7 @@ def upsert_parsed_products(new_items):
             else:
                 outcome["status"] = "missing"
                 outcome["reason"] = "nao_persistida_no_catalogo"
-        daily_review.record_capture_outcomes(BASE_DIR, capture_outcomes)
+        daily_review.record_capture_outcomes(BASE_DIR, capture_outcomes, full_source=full_source)
         return count
 
 
@@ -551,7 +551,7 @@ def apply_supplier_message(items, message):
                 row.get("mensagemTimestamp", 0) <= message["timestamp"])]
             if retained != current:
                 save_produtos(retained)
-        return upsert_parsed_products(items) if items else 0
+        return upsert_parsed_products(items, full_source=True) if items else 0
 
 
 def midnight_reset_worker():
