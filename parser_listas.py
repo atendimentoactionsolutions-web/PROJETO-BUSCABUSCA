@@ -1605,7 +1605,7 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
                 current_header_model = normalize_model_name(section_heading)
             else:
                 current_header_model = ""
-                if section_condition == "CPO" or section_seminovo:
+                if section_condition not in ("Novo / Lacrado", "Novo — lacre não informado", "Condição não informada") or section_seminovo:
                     section_condition = "Novo / Lacrado" if has_explicit_novo else "Condição não informada"
                     section_seminovo = False
             current_header_capacity = "-"

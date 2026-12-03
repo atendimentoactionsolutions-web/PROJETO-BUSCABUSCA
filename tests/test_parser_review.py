@@ -963,6 +963,8 @@ class ReviewTests(unittest.TestCase):
             "📱 iPhone 18 Pro 256GB (LL/A)\n"
             "〔 ◈ Preto 〕 ⇢ R$ 8.450\n"
             "❕ *Sem Lacre* ❕\n\n"
+            "📱 iPhone 13 128GB (CPO)\n"
+            "〔 ◈ Preto 〕 ⇢ R$ 3.150\n\n"
             "🍏⌚  A P P L E    W A T C H\n"
             "⌚ S11 42mm GPS\n"
             "〔 Rose Gold 〕 ⇢ R$ 2.400\n\n"
