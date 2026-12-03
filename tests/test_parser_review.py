@@ -997,6 +997,17 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(pro_by_model[("APPLE WATCH S11 42MM GPS", "CINZA ESPACIAL")], "Condição não informada")
         self.assertEqual(pro_by_model[("AIRPODS MAX 2 USB-C", "ROXO")], "Condição não informada")
         self.assertEqual(pro_by_model[("AIRPODS PRO 3", "-")], "Condição não informada")
+        # Evidência também precisa aceitar a linha decorativa "💰R$" entre modelo e cor/preço (PRO PHONE).
+        from collections import defaultdict
+        import daily_review
+        pro_lines = [parser.clean_line(l) for l in pro_phone.splitlines()]
+        pro_pos = defaultdict(list)
+        for idx, l in enumerate(pro_lines):
+            pro_pos[l].append(idx)
+        for row in pro_rows:
+            if row["modelo"].startswith("MACBOOK AIR M1"):
+                continue
+            self.assertIsNotNone(daily_review.evidence_block(row, pro_pos, pro_lines, pro_phone.splitlines()), row)
 
         petra_by_model = {r["modelo"]: r["condicao"] for r in petra_rows}
         self.assertEqual(petra_by_model["APPLE WATCH S11 42MM GPS"], "Novo / Lacrado")

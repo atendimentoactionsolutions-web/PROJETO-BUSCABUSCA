@@ -491,7 +491,8 @@ def evidence_block(row, positions, lines, raw_lines=None):
                 skipped_variant = (
                     _is_color_line(skipped.removeprefix("INDISPONIVEL ")) or priced_variant(skipped) or
                     extract_price_from_line(skipped) is not None or
-                    bool(re.search(r"R?\$\s*0+(?:[.,]0+)?\b", skipped, re.I))
+                    bool(re.search(r"R?\$\s*0+(?:[.,]0+)?\b", skipped, re.I)) or
+                    bool(re.fullmatch(r"(?:[\$R\s.:]|VALOR|PRE[CÇ]O|POR)+", skipped, re.I))
                 )
                 prior_config = (len(matched) == 1 and context[0].upper().startswith("MACBOOK")
                                 and MAC_CONFIG_LINE.fullmatch(target)
