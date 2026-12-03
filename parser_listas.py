@@ -98,6 +98,7 @@ COLOR_ALIASES = {
     "ROSE GOLD": "ROSA",
     "PINK": "ROSA",
     "ROSA": "ROSA",
+    "ROZA": "ROSA",
     "BLUSH": "ROSA",
     "LAVANDA": "LAVANDA",
     "LAVANDER": "LAVANDA",
@@ -199,7 +200,7 @@ NOVO_LACRADO_KEYWORDS = [
 PRODUCT_KEYWORDS = [
     "IPHONE", "IPH ", "IP ", "MACBOOK", "MAC BOOK", "MAC AIR", "MAC PRO", "MAC NEO", "MAC MINI", "IMAC", "MAC STUDIO",
     "APPLE TV", "IPAD", "APPLE WATCH", "WATCH S", "WATCH SE", "WATCH ULTRA", "APPLE SE", "APPLE S1", "APPLE ULTRA", "ULTRA 2", "ULTRA 3", "ULTRA 4", "SERIE 9", "SERIE 10", "SERIES 9", "SERIES 10", "S10 ", "S11 ", "S12 ", "T-REX", "AMAZFIT",
-    "AIRPODS", "EARPODS", "AIRTAG", "APPLE PENCIL", "PENCIL", "APPLE MOUSE", "MAGIC MOUSE", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC TRACKPAD", "TRACKPAD", "FONTE ORIGINAL", "CABO ORIGINAL",
+    "AIRPODS", "EARPODS", "AIRTAG", "AIR TAG", "APPLE PENCIL", "PENCIL", "APPLE MOUSE", "MAGIC MOUSE", "MAGIC KEYBOARD", "SMART KEYBOARD", "TECLADO", "MAGIC TRACKPAD", "TRACKPAD", "FONTE ORIGINAL", "CABO ORIGINAL",
     "REDMI", "POCO", "XIAOMI", "REALME", "GALAXY", "SAMSUNG", "MOTO ", "MOTOROLA", "INFINIX", "HONOR", "TECNO", "HOTWAV", "ITEL ", "OUKITEL",
     "PS5", "PLAYSTATION", "XBOX", "NINTENDO", "SWITCH", "JBL", "STARLINK", "GARMIN", "GOPRO", "DJI",
     "RAY-BAN", "RAYBAN", "SMART BRACELET", "BRACELET", "DYSON", "ALEXA", "ECHO"
@@ -890,8 +891,9 @@ def canonicalize_apple_model(model_name, full_line=""):
             if re.search(r"\b1\b|ADAPTADOR", acc):
                 return "APPLE PENCIL 1"
         if "AIRTAG" in acc:
-            is_gen2 = bool(re.search(r"\b(?:2\s*G(?:ERACAO|ER)?|GEN\s*2)\b|^AIRTAG\s+2\b", acc))
-            is_4p = bool(re.search(r"\b4\s*PACK\b|\b4PACK\b|\bCOM\s*4\b|\bPACK\s*COM\s*4\b|\bAIRTAG\s+D(?:E)?\s*4\b", acc))
+            airtag_src = f"{acc} {full_line.upper()}"
+            is_gen2 = bool(re.search(r"\b(?:2\s*G(?:ERA[ÇC][ÃA]O|ER)?|GEN\s*2)\b|^AIRTAG\s+2\b", airtag_src))
+            is_4p = bool(re.search(r"\b4\s*PACK\b|\b4PACK\b|\bCOM\s*4\b|\bPACK\s*COM\s*4\b|\bAIRTAG\s+D(?:E)?\s*4\b", airtag_src))
             if is_gen2 and is_4p:
                 return "AIRTAG 2 GERACAO 4 PACK"
             if is_4p:
@@ -1081,6 +1083,7 @@ def normalize_model_name(raw_text):
     upper = raw_text.upper().strip()
     upper = re.sub(r"^\bLINHA\s+", "", upper)
     upper = re.sub(r"\bMAC\s+BOOK\b", "MACBOOK", upper)
+    upper = re.sub(r"\bAIR\s+TAG\b", "AIRTAG", upper)
     upper = re.sub(r"\bPROMAX\b", "PRO MAX", upper)
     upper = re.sub(r"\bMAC\s+(AIR|PRO|NEO)\b", r"MACBOOK \1", upper)
     upper = re.sub(r"\bAPPLE\s+(SE\s*[23]?|S1[012]|ULTRA\s*[234]?)\b", r"APPLE WATCH \1", upper)
@@ -1438,6 +1441,9 @@ def parse_supplier_message(text, supplier_name, supplier_phone, group_name="", d
             continue
         explicit_condition = condition_from_text(line)
         line_price_probe = extract_price_from_line(line, has_emoji_color=has_emoji_color)
+        # Linhas zeradas (ex.: "100% R$ 0" na HS CELL) indicam faixa sem estoque e não podem poluir a evidência da oferta seguinte.
+        if line_price_probe is None and re.search(r"R?\$\s*0+(?:[.,]0+)?\b", u):
+            continue
         is_specific_model_line = False
         if explicit_condition and line_price_probe is None and looks_like_product_header(line):
             cand_m = normalize_model_name(line)

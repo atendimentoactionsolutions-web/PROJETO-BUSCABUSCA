@@ -65,6 +65,7 @@ CANONICAL_COLOR_MAP = {
     "radiant gold": "DOURADO",
     "pink": "ROSA",
     "rosa": "ROSA",
+    "roza": "ROSA",
     "rose": "ROSA",
     "soft pink": "ROSA",
     "rosa claro": "ROSA",
