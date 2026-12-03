@@ -1,4 +1,5 @@
 import _runtime_isolation  # noqa: F401  (deve vir antes de painel/price_guardian)
+from collections import Counter
 import json
 import tempfile
 import time
@@ -63,6 +64,25 @@ class SupplierCorrectionTests(unittest.TestCase):
             self.assertEqual(statuses(), {'Ativado': 'present', 'Novo': 'present'})
             daily_review.record_capture_outcomes(root, [new], full_source=True)
             self.assertEqual(statuses(), {'Ativado': 'superseded', 'Novo': 'present'})
+
+    def test_desktop_mac_replay_and_unparsed_price_alert(self):
+        msg = self.message('iMac / M4 / 24" (24GB + 512GB)\n'
+                           '10C CPU / 10C GPU (A3137) (04 saídas)\n'
+                           'Silver | Azul | Verde $18.300\n'
+                           'Mac mini m6 256 16RAM\nR$6650')
+        def review():
+            pending = []
+            offers = daily_review.review_message(None, '', 'original', msg, painel.offer_key,
+                                                 Counter(), pending, (set(), set()))
+            return [item for item in offers.values() if item], pending
+        rows, pending = review()
+        self.assertEqual({(r['cor'], r['capacidade'], r['preco']) for r in rows},
+                         {(c, '24/512GB', 18300) for c in ('PRATA', 'AZUL', 'VERDE')}
+                         | {('PRATA', '16/256GB', 6650)})
+        self.assertFalse(pending)
+        with patch.object(daily_review, 'parse_supplier_message', return_value=[]):
+            _, pending = review()
+        self.assertEqual([p[1] for p in pending if p[3] == 'variante_mac_a_conferir'], [2, 4])
 
     def test_physical_sim_and_esim_are_not_price_peers(self):
         rows = [self.iphone(str(i), 8200, contextoOriginal='Com chip físico') for i in range(3)]

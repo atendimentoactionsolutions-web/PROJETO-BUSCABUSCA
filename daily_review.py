@@ -524,7 +524,7 @@ def _evidence_color_matches(row, matched, lines, raw_lines=None):
     model = row.get("modelo", "")
     observed_colors = []
     for index in reversed(matched):
-        multi = extract_colors_list(lines[index])
+        multi = extract_colors_list(CURRENCY_PRICE.sub("", lines[index]).strip())
         if len(multi) >= 2:
             observed_colors.extend(COLOR_ALIASES.get(c.upper(), c).upper() for c in multi)
             continue
@@ -565,6 +565,7 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
         for i, line in enumerate(lines):
             positions[line].append(i)
         covered = set()
+        mac_colors_by_line = defaultdict(set)
         for row in attach_message_source(rows, msg):
             index = evidence_block(row, positions, lines, raw_lines)
             ok, reason, item = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
@@ -575,6 +576,8 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
                 issue = issue or "vinculo_com_a_mensagem_inconclusivo"
             else:
                 covered.add(index)
+                if re.match(r"^(?:MACBOOK|IMAC|MAC MINI|MAC STUDIO)\b", row["modelo"], re.I):
+                    mac_colors_by_line[index].add(row["cor"])
             key = offer_key(item or row)
             if item:
                 item["fonteCaptura"] = source
@@ -590,8 +593,18 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
                     pending.append([message_id, index, row["modelo"], "precos_divergentes_na_mensagem", source])
                     issue = True
             offers[key] = None if issue else item
+        mac_header = ""
         excluded_block = False
         for i, line in enumerate(lines):
+            if re.match(r"^(?:MAC\s?BOOK|IMAC|MAC MINI|MAC STUDIO)\b", line, re.I):
+                mac_header = line
+            elif looks_like_product_header(line) or re.fullmatch(r"[-━─=]{3,}", line):
+                mac_header = ""
+            if mac_header and CURRENCY_PRICE.search(line):
+                colors = extract_colors_list(CURRENCY_PRICE.sub("", line).strip())
+                if i not in covered or set(colors).difference(mac_colors_by_line[i]):
+                    pending.append([message_id, i, mac_header, "variante_mac_a_conferir", source])
+                    stats["variantes_mac_a_conferir"] += 1
             if excluded_power_accessory(line):
                 excluded_block = True
             elif looks_like_product_header(line) or i in covered:

@@ -1756,6 +1756,7 @@ def audit_capture_completeness():
 
 
 PENDING_REASON_LABELS = {
+    "variante_mac_a_conferir": "Mac com preço ou cor sem correspondência na releitura",
     "linha_com_preco_a_conferir": "linha com preço não lida",
     "leitura_de_imagem_desativada": "imagem pendente (leitura desativada)",
     "imagem_sem_texto_legivel": "imagem sem texto",

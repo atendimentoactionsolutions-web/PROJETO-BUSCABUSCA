@@ -595,6 +595,9 @@ def mac_mini_capacity(line):
             return f"{reverse[3]}/{ssd}"
         ssd = f"{reverse[4]}GB" if reverse[4] else f"{reverse[5]}TB"
         return f"{reverse[6]}/{ssd}"
+    reverse_labeled = re.search(r"\b(256|512|1024)\s+(8|16|24|32|36|48|64|96|128)\s*RAM\b", text)
+    if reverse_labeled:
+        return f"{reverse_labeled[2]}/{reverse_labeled[1]}GB"
     ram_labeled = re.search(
         r"\b(8|16|18|24|32|36|48|64|96|128)\s*(?:GB\s*)?RAM\s*[/:-]?\s*"
         r"(?:(128|256|512|1024)(?:\s*GB)?|([1248])\s*TB?)\b",
@@ -1285,7 +1288,11 @@ def fold_multiline_device_blocks(lines):
             if not generated and not colors and item_cond_re.fullmatch(line):
                 specs.append(line)
                 base_orig.append(line)
-            elif not generated and header.upper().startswith("IPAD") and re.fullmatch(r"(?:Modelo A\d{4}|Ano 20\d{2})", line, re.I):
+            elif (not generated and not colors and _is_mac_model(header.upper())
+                  and re.fullmatch(r"\d+C\s*CPU\s*/\s*\d+C\s*GPU(?:\s*\(A\d{4}\)\s*\(\d+ saídas\)|/\d+GB/\d+(?:GB|TB))", line, re.I)):
+                specs.append(line)
+                base_orig.append(line)
+            elif not generated and header.upper().startswith(("IPAD", "MAC MINI")) and re.fullmatch(r"(?:Modelo A\d{4}|Ano 20\d{2})", line, re.I):
                 base_orig.append(line)
                 specs.append(line)
             elif not generated and not colors and detail.fullmatch(line):
@@ -1301,7 +1308,13 @@ def fold_multiline_device_blocks(lines):
             else:
                 color_price = CURRENCY_PRICE.search(line)
                 label = line[:color_price.start()].strip().removesuffix("R").strip() if color_price else ""
-                if specs and not colors and color_price and label.upper() in COLOR_ALIASES:
+                mac_colors = extract_colors_list(label) if _is_mac_model(header.upper()) and color_price else []
+                if mac_colors and not colors:
+                    for color in mac_colors:
+                        joined = " ".join([header, *specs, color, line[color_price.start():]])
+                        generated.append((joined, [*base_orig, line]))
+                    last_emitted_j = j + 1
+                elif specs and not colors and color_price and label.upper() in COLOR_ALIASES:
                     joined = " ".join([header, *specs, line])
                     generated.append((joined, [*base_orig, line]))
                     last_emitted_j = j + 1
