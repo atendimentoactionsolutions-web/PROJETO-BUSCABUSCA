@@ -678,3 +678,49 @@ test('authenticated catalog includes the initially hidden admin store switch', (
   assert.match(group[1], /data-mode="cost"/);
   assert.match(group[1], /id="storeModeBtn"[^>]*data-mode="showcase"/);
 });
+
+test('supplier consultation checks the screen and opens the original WhatsApp message', async () => {
+  const { consultSupplier } = await import('../web/supplier-contact.js');
+  const group = { model: 'iPhone Duo', capacity: '2 TB' };
+  const offer = { supplierRef: 'ref', cor: 'NIGHT SKY', preco: 23400 };
+  let url, request;
+  const popup = { opener: {}, location: { replace(value) { url = value; } }, close() { assert.fail('não deve fechar'); } };
+  const result = await consultSupplier(group, offer, { 'X-Catalog-Screen': 'screen' }, {
+    open: () => popup,
+    request: async (path, options) => {
+      request = { path, options };
+      return { status: 200, ok: true, json: async () => ({ fornecedor: 'Exemplo', telefone: '5511999999999' }) };
+    },
+  });
+  assert.equal(request.path, '/api/customer/contact');
+  assert.equal(request.options.headers['X-Catalog-Screen'], 'screen');
+  assert.deepEqual(JSON.parse(request.options.body), { ref: 'ref' });
+  assert.equal(popup.opener, null);
+  assert.equal(result.contact.fornecedor, 'Exemplo');
+  assert.equal(result.url, url);
+  assert.match(decodeURIComponent(url), /^https:\/\/wa\.me\/5511999999999\?text=.*iPhone Duo 2 TB/s);
+});
+
+test('supplier consultation reports blocked popups, expired screens and request failures', async () => {
+  const { consultSupplier } = await import('../web/supplier-contact.js');
+  const group = { model: 'iPhone 16', capacity: '128 GB' };
+  const offer = { supplierRef: 'ref', cor: 'PRETO', preco: 5000 };
+  const blocked = await consultSupplier(group, offer, {}, {
+    open: () => null,
+    request: async () => ({ status: 200, ok: true, json: async () => ({ telefone: '5511999999999' }) }),
+  });
+  assert.equal(blocked.popupBlocked, true);
+  assert.match(blocked.url, /^https:\/\/wa\.me\//);
+  let closed = 0;
+  const open = () => ({ close() { closed++; } });
+  const expired = await consultSupplier(group, offer, {}, { open, request: async () => ({ status: 401 }) });
+  assert.equal(expired.expired, true);
+  const missing = await consultSupplier(group, offer, {}, {
+    open, request: async () => ({ status: 200, ok: true, json: async () => ({ telefone: '' }) }),
+  });
+  assert.equal(missing.url, null);
+  await assert.rejects(consultSupplier(group, offer, {}, {
+    open, request: async () => ({ status: 503, ok: false, json: async () => ({ error: 'Indisponível' }) }),
+  }), /Indisponível/);
+  assert.equal(closed, 3);
+});

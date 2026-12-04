@@ -251,3 +251,7 @@ Sem teto de preço (04/12/2026, a pedido do usuário). Produto caro precisa entr
 Identidade visual (04/12/2026): usar preto e tons neutros no lugar dos elementos verdes da interface, mantendo o fundo claro. As cores que identificam os produtos e os avisos de erro continuam distintos.
 
 Segurança da ponte WhatsApp (04/12/2026): restringir a ponte ao loopback e rejeitar requisições com origem, referenciador ou metadados de navegador, bem como hosts externos; operações POST exigem JSON. Chamadas locais do painel e da auditoria devem continuar funcionando.
+
+Consulta de fornecedor no celular (04/12/2026): exibir “Consultar fornecedor” sem sobrepor preço ou informações. Para clientes, consultar o contato pela API protegida antes de abrir o WhatsApp, preservando a sessão e o registro de consultas.
+
+Navegação da Central (04/12/2026): a barra de seções não pode ficar atrás do cabeçalho durante a rolagem em celular ou computador; avisos e estados devem manter contraste legível.

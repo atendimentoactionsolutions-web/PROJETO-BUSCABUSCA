@@ -2,6 +2,14 @@ const $ = id => document.getElementById(id);
 let refreshing = false;
 let accounts = [];
 
+const adminTopbar = document.querySelector('.topbar');
+function updateAdminHeaderHeight() {
+  document.documentElement.style.setProperty('--admin-header-height', `${adminTopbar.getBoundingClientRect().height}px`);
+}
+updateAdminHeaderHeight();
+if (typeof ResizeObserver === 'function') new ResizeObserver(updateAdminHeaderHeight).observe(adminTopbar);
+else window.addEventListener('resize', updateAdminHeaderHeight);
+
 function safeText(value) {
   return String(value ?? '');
 }

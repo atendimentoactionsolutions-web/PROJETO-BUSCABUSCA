@@ -416,10 +416,32 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px
 .supplier-row:first-child .rank { color: #111111; background: #f9f9f9; }
 .supplier-name { font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
 .supplier-details { font-size: 11px; line-height: 1.6; color: #6b7280; margin-top: 3px; overflow-wrap: anywhere; }
-.supplier-cost { text-align: right; }
+.supplier-cost { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; text-align: right; }
 .supplier-cost strong { color: var(--accent); font-size: 19px; letter-spacing: -.4px; white-space: nowrap; }
-.supplier-cost a { display: block; color: #111111; font-size: 11px; font-weight: 600; margin-top: 6px; }
+.supplier-contact {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #111111;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: inherit;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+}
+.supplier-contact:active:not(:disabled) { transform: scale(0.97); }
+.supplier-contact:disabled { opacity: .6; cursor: wait; }
 .supplier-cost small { display: block; font-size: 10px; color: #6b7280; margin-top: 5px; }
+@media (max-width: 520px) {
+  #supplierDialog .modal-header { padding-left: 16px; padding-right: 16px; }
+  #supplierDialog .modal-body { padding-left: 16px; padding-right: 16px; }
+  .supplier-row { grid-template-columns: 26px minmax(0, 1fr); align-items: start; gap: 8px 10px; }
+  .supplier-cost { grid-column: 2; align-items: flex-start; text-align: left; }
+}
 .best-label {
   display: inline-block;
   font-size: 9px;

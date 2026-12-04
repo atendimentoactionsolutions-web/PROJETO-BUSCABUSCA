@@ -996,6 +996,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             "/export.js": "text/javascript; charset=utf-8",
             "/messages.js": "text/javascript; charset=utf-8",
             "/simulator.js": "text/javascript; charset=utf-8",
+            "/supplier-contact.js": "text/javascript; charset=utf-8",
             "/fonts/geist-latin-wght.woff2": "font/woff2",
         }
         if parsed.path in assets:

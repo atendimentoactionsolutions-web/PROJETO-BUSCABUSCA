@@ -1,9 +1,10 @@
-import { CATEGORIES, visibleCategoryTabs, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, colorLabel, effectivePrice, getDfuDelta } from './catalog.js';
+import { CATEGORIES, visibleCategoryTabs, groupProducts, sortCatalogForDisplay, catalogSections, supplierOffers, money, swatch, effectivePrice, getDfuDelta } from './catalog.js';
 import { showcaseGroups, sanitizeRules, sanitizeFees, activeFees, bestInstallment, modelRuleKey, ruleFor, CATEGORY_IDS, MAX_INSTALLMENTS } from './store-pricing.js';
 import { showcaseCard, selectBox, revealActiveTab } from './showcase-ui.js';
 import { exportRows, initialExportScope, variantId } from './export.js';
 import { priceListMessage } from './messages.js';
 import { createSimulator } from './simulator.js';
+import { consultSupplier, supplierUrl } from './supplier-contact.js';
 
 const $ = id => document.getElementById(id);
 const eyePaths = ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z','M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'];
@@ -140,32 +141,35 @@ function renderSupplierList(group,colorKey) {
     const dfuPrice = serverPriced ? Number(offer.preco) : effectivePrice(offer, group.category);
     const pricing=element('div','supplier-cost');
     pricing.append(element('strong','',money(dfuPrice)));
-    const phone=String(offer.telefone||'').replace(/\D/g,'');
     if (offer.supplierRef && !offer.fornecedor) {
-      const reveal = element('button', 'topbar-btn', 'Ver contato');
+      const reveal = element('button', 'supplier-contact', 'Consultar fornecedor ↗');
+      reveal.type = 'button';
+      const status = element('small', 'supplier-contact-status');
+      status.setAttribute('role', 'status');
       reveal.addEventListener('click', async () => {
         reveal.disabled = true;
+        status.textContent = '';
         try {
-          const response = await fetch('/api/customer/contact', {method: 'POST',
-            headers: {...screenHeaders, 'Content-Type': 'application/json'}, body: JSON.stringify({ref: offer.supplierRef})});
-          if (response.status === 401) { endScreen(); return; }
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error);
-          offer.fornecedor = data.fornecedor || 'Fornecedor não identificado';
-          offer.telefone = data.telefone;
-          if (selection?.key === group.key && selection.colorKey === colorKey) renderSupplierList(group,colorKey);
+          const result = await consultSupplier(group, offer, screenHeaders);
+          if (result.expired) { endScreen(); return; }
+          Object.assign(offer, result.contact);
+          if (selection?.key === group.key && selection.colorKey === colorKey) {
+            renderSupplierList(group,colorKey);
+            if (result.popupBlocked && result.url) {
+              const currentRow = $('supplierList').children[index];
+              currentRow?.querySelector('.supplier-cost')?.append(element('small', '', 'Toque novamente para abrir o WhatsApp.'));
+            }
+          }
         } catch (error) {
-          reveal.textContent = error.message || 'Falha na consulta';
+          status.textContent = error.message || 'Falha na consulta';
           reveal.disabled = false;
         }
       });
-      pricing.append(reveal);
-    } else if (!demo && phone.length>=10 && phone.length<=15) {
-      const link=element('a','','Consultar fornecedor ↗');
+      pricing.append(reveal, status);
+    } else if (!demo && supplierUrl(group, offer)) {
+      const link=element('a','supplier-contact','Consultar fornecedor ↗');
       link.target='_blank'; link.rel='noopener noreferrer';
-      const product = [group.model, group.capacity].filter(Boolean).join(' ');
-      const message = `Olá, tudo bem?\nO ${product}, na cor ${colorLabel(offer.cor)}, por ${money(offer.preco)}, está disponível?`;
-      link.href = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      link.href = supplierUrl(group, offer);
       pricing.append(link);
     } else pricing.append(element('small','',demo ? 'Contato indisponível na prévia' : 'Telefone não informado'));
     row.append(element('span','rank',index+1),info,pricing);return row;

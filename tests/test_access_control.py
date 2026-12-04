@@ -341,6 +341,8 @@ class AccessControlTests(unittest.TestCase):
                 self.assertEqual(hdrs_js.get("ETag"), f'"{painel.APP_VERSION}"')
                 st_js304, _, _ = req("GET", "/catalog-ui.js", headers={**ext_headers, "If-None-Match": hdrs_js.get("ETag")})
                 self.assertEqual(st_js304, 304)
+                st_contact_js, _, _ = req("GET", "/supplier-contact.js", headers=ext_headers)
+                self.assertEqual(st_contact_js, 200)
         finally:
             server.shutdown()
             server.server_close()
