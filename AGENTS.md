@@ -137,6 +137,8 @@ No catálogo logado, o seletor Custo / Loja física fica imediatamente ao lado d
 
 Na exportação do catálogo, a única ação de saída é Copiar texto. A prévia e os filtros continuam disponíveis.
 
+34. **Loja física exclusiva da conta `admin` (04/12/2026):** somente `admin` pode ver ou usar Loja física, margens, taxas da maquininha, calculadora, link público e configurações da loja. O usuário `cledson` continua exclusivo do painel master e não recebe Loja física. Outros clientes veem apenas **Custo** no catálogo e não recebem opções de margem, taxa, parcela ou preço final. `/api/store/settings` e `/api/store/logo` devolvem `403` fora de `admin`; `find_public_store()` só aceita a conta `admin`. Dados antigos de margens/taxas do `admin` são preservados e nunca removidos por deploy.
+
 37. A captura persiste a mensagem antes de resolver a origem. Grupos sem nome confirmado aguardam em disco; conferir nome e JID antes da ingestão. A consulta de origem pendente pode ser repetida uma vez por minuto por grupo. O painel mostra envio, entrada e confirmação das listas com ofertas aceitas, e sinaliza espera a partir de 60 segundos. A exceção histórica de descontinuados na faixa 13–17 prevalece sobre o item 35; preço baixo isolado continua insuficiente para outros modelos. Linhas de bateria como “Battery 95—100%” pertencem apenas ao aparelho no bloco vigente.
 38. **Seminovos unificados no menor valor, iPad Mini A20 Pro e 6 robôs especialistas por categoria (01/12/2026):**
     - Em `web/catalog.js` (`groupProducts` e `supplierOffers`), todas as ofertas da aba **Seminovos** (`Seminovo`, `Ativado`, `Deslacrado`, `Vitrine`, `Swap`, `ASIS`, `HSO`) são unificadas em **um único card por modelo + capacidade** (`condition = 'Seminovo'`), sempre puxando o **menor valor** por cor (tanto no Custo quanto na Loja física / `scripts/configurar_admin_loja.py` com `seminovoReference: "min"`).
@@ -220,3 +222,5 @@ Na pendência de Mac, a ação de IA do master seleciona somente números de lin
     - `supplier_watch.py` grava o histórico diário por fornecedor (`historico_fornecedores.json`, 14 dias) e o Monitor de Inclusão alerta `queda_no_dia` (< 80% do pico do dia), `abaixo_do_habitual` (< 60% da mediana dos dias anteriores, após 11h) e `sumiu` (após 12h). Só avisa, nunca altera o catálogo. `GET /api/admin/supplier-xray` expõe `supplierDrops` e `aiLineReader`.
 
 Segurança do domínio (04/12/2026). O Nginx limita o login por IP, sobrescreve o IP encaminhado e aplica CSP com bloqueio de frames. Ao modificar o script embutido de web/login.html, atualizar seu hash SHA-256 na CSP de deploy/buscabusca.conf e verificar a página servida.
+
+HM Company (04/12/2026): reconhecer “WATCH SE 2G 44MM S/L (GPS)” como Apple Watch SE 2 44MM GPS. Manter as validações de faixa de preço e cor após normalizar o modelo.

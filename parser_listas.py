@@ -1057,6 +1057,7 @@ def canonicalize_apple_model(model_name, full_line=""):
         w = re.sub(r"\b(?:SERIES?|S)\s*(\d{1,2})(?:\s*[ªº°A])?\b", r"S\1", w)
         w = re.sub(r"\b(ULTRA)\s*([2-9])(?:\s*[ªº°A])?\b", r"\1 \2", w)
         w = re.sub(r"\b(SE)\s*(\d)(?:\s*[ªº°A]|\s*G(?:ERACAO|ER)?)\b", r"\1 \2", w)
+        w = re.sub(r"^WATCH\s+(?=SE\s+[23]\s+(?:40|44)\s*MM\b)", "APPLE WATCH ", w)
         mm_m = re.search(r"\b(38|40|41|42|44|45|46|49)\s*(?:MM|M\b)?", w)
         mm = f"{mm_m.group(1)}MM" if mm_m else ("49MM" if "ULTRA" in w else "")
         base_m = re.search(r"\bAPPLE\s+WATCH\s+(ULTRA\s*[2-9]|S(?:1[0-9]|9)|SE(?:\s*[2-9])?)\b", w)
