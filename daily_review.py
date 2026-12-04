@@ -21,6 +21,7 @@ from parser_listas import (clean_line, extract_price_from_line, looks_like_produ
 from price_guardian import validate_product, review_quoted_price
 import color_guardian
 import apple_reference
+import ai_line_reader
 
 
 live_wakeup = threading.Event()
@@ -554,6 +555,41 @@ def _evidence_color_matches(row, matched, lines, raw_lines=None):
     return expected in observed_colors
 
 
+def unread_priced_lines(lines, covered):
+    """Índices de linhas com preço que nenhuma oferta cobriu (mesma regra da pendência)."""
+    excluded = False
+    unread = []
+    for i, line in enumerate(lines):
+        if excluded_power_accessory(line):
+            excluded = True
+        elif looks_like_product_header(line) or i in covered:
+            excluded = False
+        if not excluded and i not in covered and CURRENCY_PRICE.search(line):
+            unread.append(i)
+    return unread
+
+
+_AI_HINT_RE = re.compile(
+    r"\b(?:IPHONE|IPH|IP|IPAD|MACBOOK|IMAC|MAC|WATCH|AIRPODS?|AIRTAG|PENCIL|APPLE|PRO|MAX|PLUS|ULTRA)\b|"
+    r"\d\s*(?:GB|G|TB|T)\b", re.I)
+
+
+def ai_candidate_lines(lines, covered, unread):
+    """Linhas que a IA deve olhar: as pendentes e as com preço sem R$ que parecem Apple."""
+    found = set(unread)
+    excluded = False
+    for i, line in enumerate(lines):
+        if excluded_power_accessory(line):
+            excluded = True
+        elif looks_like_product_header(line) or i in covered:
+            excluded = False
+        if (not excluded and i not in covered and i not in found
+                and (_AI_HINT_RE.search(line) or re.search(r"\bIP\s?\d", line, re.I) or extract_color(line) != "-")
+                and extract_price_from_line(line) is not None):
+            found.add(i)
+    return sorted(found)
+
+
 def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_suppliers=None, mac_checks=None):
     if blocked_suppliers is None:
         blocked_suppliers = load_blocked_suppliers(db)
@@ -584,7 +620,7 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
             positions[line].append(i)
         covered = set()
         mac_by_line = defaultdict(list)
-        for row in attach_message_source(rows, msg):
+        def handle_row(row):
             index = evidence_block(row, positions, lines, raw_lines)
             ok, reason, item = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
             issue = review_quoted_price(row) or (reason if not ok else "")
@@ -605,12 +641,28 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
             if key in offers:
                 previous = offers[key]
                 if previous is None:
-                    continue
+                    return
                 if previous["preco"] != row["preco"]:
                     stats["conflitos_de_preco"] += 1
                     pending.append([message_id, index, row["modelo"], "precos_divergentes_na_mensagem", source])
                     issue = True
             offers[key] = None if issue else item
+
+        for row in attach_message_source(rows, msg):
+            handle_row(row)
+        ai_ignored = set()
+        unread = unread_priced_lines(lines, covered)
+        candidates = ai_candidate_lines(lines, covered, unread)
+        if candidates:
+            extras, ai_ignored = ai_line_reader.read_lines(
+                msg["supplierName"], msg["supplierPhone"], msg.get("groupName") or msg.get("pushName", ""),
+                lines, raw_lines, candidates, msg["timestamp"])
+            ai_ignored &= set(unread)
+            attach_message_source([r for r, _ in extras], msg)
+            for row, _line_index in extras:
+                handle_row(row)
+                stats["ia_linhas_lidas"] += 1
+            stats["ia_linhas_ignoradas_nao_apple"] += len(ai_ignored)
         mac_header = ""
         model_specs = ""
         capacity = "-"
@@ -662,7 +714,7 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
                 excluded_block = True
             elif looks_like_product_header(line) or i in covered:
                 excluded_block = False
-            if not excluded_block and i not in covered and CURRENCY_PRICE.search(line):
+            if not excluded_block and i not in covered and i not in ai_ignored and CURRENCY_PRICE.search(line):
                 stats["linhas_com_preco_a_conferir"] += 1
                 pending.append([message_id, i, "", "linha_com_preco_a_conferir", source])
     return offers
@@ -675,6 +727,7 @@ def media_offers(root, identity, msg, offer_key):
 
 
 def run(root, offer_key, apply, *, live=False, pace=0):
+    ai_line_reader.begin_run()
     day = time.strftime("%Y-%m-%d")
     stats = Counter()
     latest = {}

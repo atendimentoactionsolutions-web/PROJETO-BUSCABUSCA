@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import threading
 import tempfile
+import statistics
 from contextlib import closing
 from pathlib import Path
 import time
@@ -25,6 +26,8 @@ if hasattr(time, "tzset"):
     time.tzset()
 
 import daily_review
+import ai_line_reader
+import supplier_watch
 import apple_reference
 import apple_launch_guardian
 import category_guardians
@@ -217,6 +220,7 @@ def _compute_app_version():
         root / "price_guardian.py",
         root / "color_guardian.py",
         root / "category_guardians.py",
+        root / "ai_line_reader.py",
         root / "access_control.py",
         root / "scripts" / "showcase.mjs",
     ]
@@ -1853,11 +1857,25 @@ def audit_capture_completeness():
             review_pending = len({str(pending[0]) for pending in pending_rows})
             review_reasons = pending_reason_counts(pending_rows)
 
+    supplier_drops = []
+    try:
+        counts = {}
+        for row in active_rows:
+            name = str(row.get("fornecedor") or "").strip()
+            if name:
+                counts[name] = counts.get(name, 0) + 1
+        supplier_drops = supplier_watch.check(BASE_DIR, today_key, counts)
+    except (OSError, ValueError, TypeError, KeyError, statistics.StatisticsError):
+        supplier_drops = []
+
     issues = []
     if missing:
         issues.append(f"{missing} ofertas confirmadas não aparecem no catálogo")
     if queued:
         issues.append(f"{queued} mensagens aguardam revisão ao vivo")
+    if supplier_drops:
+        names = ", ".join(f"{d['supplier']} ({d['type'].replace('_', ' ')})" for d in supplier_drops[:5])
+        issues.append(f"{len(supplier_drops)} fornecedor(es) com queda de ofertas: {names}")
     status = "ALERTA" if issues else ("REVISAR" if review_pending else "OK")
     return {
         "checked": time.strftime("%d/%m/%Y %H:%M:%S"),
@@ -1870,6 +1888,7 @@ def audit_capture_completeness():
         "queuedMessages": queued,
         "reviewPendingMessages": review_pending,
         "reviewPendingReasons": review_reasons,
+        "supplierDrops": supplier_drops,
         "issues": issues,
         "examples": examples,
     }
@@ -2164,6 +2183,8 @@ def build_admin_supplier_xray():
         "totalLiveOffers": len(live_rows),
         "totalLiveSuppliers": len(live_by_sup),
         "suppliersWithHeld": suppliers,
+        "supplierDrops": (capture_monitor or {}).get("supplierDrops", []) if isinstance(capture_monitor, dict) else [],
+        "aiLineReader": ai_line_reader.status(),
     }
 
 

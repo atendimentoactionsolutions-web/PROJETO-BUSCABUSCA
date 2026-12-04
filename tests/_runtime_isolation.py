@@ -12,3 +12,5 @@ os.environ.setdefault("BUSCABUSCA_CATEGORY_LEARNING_FILE", os.path.join(_folder,
 os.environ.setdefault("BUSCABUSCA_APPLE_LAUNCHES_FILE", os.path.join(_folder, "lancamentos_apple.json"))
 os.environ.setdefault("BUSCABUSCA_APPLE_LAUNCH_AUDIT_FILE", os.path.join(_folder, "ultima_auditoria_lancamentos.json"))
 os.environ.setdefault("BUSCABUSCA_COLOR_CACHE_FILE", os.path.join(_folder, "apple_colors_cache.json"))
+os.environ.setdefault("BUSCABUSCA_AI_DIR", _folder)
+os.environ["BUSCABUSCA_AI_LINE_READER"] = "0"
