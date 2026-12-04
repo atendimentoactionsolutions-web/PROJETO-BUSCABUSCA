@@ -822,7 +822,8 @@ def save_store_settings(username, data):
     """Grava margens/vitrine do lojista. Nunca toca na tabela de contas."""
     u = normalize_username(username)
     data = data if isinstance(data, dict) else {}
-    store_name = re.sub(r"\s+", " ", str(data.get("storeName") or "")).strip()[:80]
+    store_name_given = "storeName" in data
+    store_name = re.sub(r"\s+", " ", str(data.get("storeName") or "")).strip()[:80] if store_name_given else None
     slug_raw = str(data.get("slug") or "").strip()
     slug = normalize_store_slug(slug_raw) if slug_raw else ""
     public_enabled = bool(data.get("publicEnabled"))
@@ -830,8 +831,6 @@ def save_store_settings(username, data):
         raise ValueError("O link da loja precisa ter de 3 a 40 letras, números ou hífens.")
     if public_enabled and not slug:
         raise ValueError("Defina o link da loja antes de ativar a vitrine pública.")
-    if public_enabled and not store_name:
-        raise ValueError("Informe o nome da loja para a vitrine pública.")
     for field in ("rules", "fees"):
         if field in data and not isinstance(data[field], dict):
             raise ValueError("Formato inválido de margens ou taxas.")
@@ -845,6 +844,11 @@ def save_store_settings(username, data):
         try:
             if not conn.execute("SELECT 1 FROM accounts WHERE username = ?", (u,)).fetchone():
                 raise ValueError("Conta não encontrada.")
+            if not store_name_given:
+                existing = conn.execute(
+                    "SELECT store_name FROM store_settings WHERE username = ?", (u,)
+                ).fetchone()
+                store_name = existing["store_name"] if existing else ""
             if slug:
                 other = conn.execute(
                     "SELECT username FROM store_settings WHERE slug = ? AND username <> ?", (slug, u)

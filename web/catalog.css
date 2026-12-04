@@ -505,29 +505,16 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px
 .toggle input:focus-visible + .toggle-track { outline: 2px solid var(--green); outline-offset: 2px; }
 #feePreview { margin-top: 8px; color: #374151; }
 @media (max-width: 640px) {
-  .topbar-actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .topbar-actions { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
   .rule-row { grid-template-columns: 1fr auto; }
   .rule-row .rule-remove { grid-column: 2; }
   .rule-input input { width: 76px; }
 }
 
-/* Loja física: logo do lojista no lugar da marca */
+/* Simulação de pagamento na Loja física */
 .icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: #374151; }
 @media (hover: hover) and (pointer: fine) { .icon-btn:hover { background: #f3f4f6; } }
 .icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.store-logo { display: block; max-height: 36px; max-width: 220px; width: auto; height: auto; object-fit: contain; }
-.store-logo[hidden], .store-brand-name[hidden] { display: none; }
-body.store-brand .brand > svg, body.store-brand .brand > .brand-name:not(.store-brand-name) { display: none; }
-.public-store .store-logo { max-height: 44px; max-width: 260px; }
-.logo-editor { display: flex; gap: 14px; align-items: center; font-weight: 400; }
-.logo-preview { width: 180px; height: 80px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px;
-  background-color: #fff; background-image: linear-gradient(45deg,#eef0f3 25%,transparent 25%),linear-gradient(-45deg,#eef0f3 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#eef0f3 75%),linear-gradient(-45deg,transparent 75%,#eef0f3 75%);
-  background-size: 14px 14px; background-position: 0 0,0 7px,7px -7px,-7px 0; }
-.logo-preview img { max-width: 164px; max-height: 66px; object-fit: contain; }
-.logo-preview span { font-size: 12px; color: var(--muted); background: #fff; padding: 2px 6px; border-radius: 6px; }
-.logo-actions { display: grid; gap: 6px; justify-items: start; }
-.logo-upload { cursor: pointer; }
-@media (max-width: 640px) { .logo-editor { flex-direction: column; align-items: flex-start; } }
 
 /* Simulação de pagamento no cartão */
 .card-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -542,11 +529,12 @@ body.store-brand .brand > svg, body.store-brand .brand > .brand-name:not(.store-
 .payment-value { display: grid; justify-items: end; gap: 1px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .payment-row.cash .payment-value strong { color: #047857; font-size: 16px; }
 
-/* Celular: topo em duas linhas (marca + ações), sem quebrar o nome */
+/* Celular: marca à esquerda e ações juntas no canto direito */
 @media (max-width: 640px) {
-  .topbar { height: auto; min-height: 54px; flex-wrap: wrap; gap: 8px; padding: 10px 16px; }
+  .topbar { height: 54px; min-height: 54px; flex-wrap: nowrap; gap: 8px; padding: 0 14px; }
+  .brand { flex: 1 1 auto; min-width: 0; }
   .brand-name { white-space: nowrap; }
-  .topbar-actions { width: 100%; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
+  .topbar-actions { width: auto; margin-left: auto; flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-end; overflow: visible; }
   .topbar-actions .user-pill { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar-actions .topbar-logout { margin-left: auto; }
   .margins-dialog .modal-body, .payment-dialog .modal-body { padding-left: 16px; padding-right: 16px; }
@@ -577,6 +565,7 @@ body.selecting .catalog { padding-bottom: 90px; }
 .export-actions #exportStatus { margin-right: auto; font-size: 12.5px; color: #374151; }
 @media (max-width: 640px) { .export-actions > button { flex: 1 1 auto; } .export-dialog .modal-body, .export-dialog .modal-header { padding-left: 16px; padding-right: 16px; } }
 .mode-btn { white-space: nowrap; }
+#btnExport { min-height: 40px; white-space: nowrap; }
 #exportCardRow { flex-wrap: nowrap; align-items: flex-start; }
 #exportCardRow input { margin-top: 2px; flex: none; }
 @media (max-width: 640px) {
@@ -943,7 +932,7 @@ input, select, textarea { color: inherit; }
 
 /* ---------- Celular: topo organizado em duas linhas ---------- */
 @media (max-width: 640px) {
-  .topbar-actions { flex-wrap: wrap; overflow: visible; gap: 6px; }
+  .topbar-actions { flex-wrap: nowrap; overflow: visible; gap: 6px; }
 }
 
 /* ---------- Acessibilidade ---------- */
@@ -965,7 +954,6 @@ input, select, textarea { color: inherit; }
 .topbar:has(#modeSwitch) { flex-wrap: nowrap; gap: 8px; }
 .topbar:has(#modeSwitch) .brand { min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .topbar:has(#modeSwitch) .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar:has(#modeSwitch) .store-logo { min-width: 0; max-width: min(220px, 100%); }
 .topbar:has(#modeSwitch) .topbar-actions { width: auto; flex: none; flex-wrap: nowrap; overflow: visible; }
 @media (max-width: 380px) {
   .topbar:has(#modeSwitch) .mode-btn { padding-inline: 8px; }

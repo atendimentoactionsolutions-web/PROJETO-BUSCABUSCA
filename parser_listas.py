@@ -7,6 +7,27 @@ import tempfile
 import time
 import unicodedata
 
+
+def _load_local_gemini_key():
+    if os.environ.get("GEMINI_API_KEY", "").strip():
+        return
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    try:
+        with open(env_path, encoding="utf-8") as stream:
+            for raw_line in stream:
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                name, value = line.split("=", 1)
+                if name.strip() == "GEMINI_API_KEY":
+                    os.environ["GEMINI_API_KEY"] = value.strip().strip("\"'")
+                    return
+    except OSError:
+        pass
+
+
+_load_local_gemini_key()
+
 os.environ.setdefault("TZ", "America/Sao_Paulo")
 if hasattr(time, "tzset"):
     time.tzset()

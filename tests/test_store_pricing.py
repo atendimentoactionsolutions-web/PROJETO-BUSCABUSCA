@@ -48,6 +48,14 @@ class StorePricingTests(unittest.TestCase):
         self.assertEqual(renamed["rules"], saved["rules"])
         self.assertEqual(renamed["fees"], saved["fees"])
 
+    def test_public_store_does_not_require_store_name(self):
+        saved = access_control.save_store_settings("joao", {
+            "slug": "loja-simples",
+            "publicEnabled": True,
+        })
+        self.assertTrue(saved["publicEnabled"])
+        self.assertEqual(saved["slug"], "loja-simples")
+
     def test_catalog_limit_is_independent_and_expires(self):
         with patch.object(painel, "_catalog_reads", {}), patch.object(painel.time, "monotonic", return_value=120) as clock:
             for _ in range(60):

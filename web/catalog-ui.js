@@ -126,7 +126,7 @@ function renderSupplierList(group,colorKey) {
   $('supplierList').replaceChildren(...offers.map((offer,index)=>{
     const row=element('div','supplier-row'); row.dataset.price=Number(offer.preco);
     const info=element('div'), name=element('div','supplier-name',offer.fornecedor || 'Fornecedor não identificado');
-    info.append(name,element('div','supplier-details',[offer.modelo,colorLabel(offer.cor),offer.condicao,offer.origem,offer.data,offer.hora].filter(Boolean).join(' · ')));
+    info.append(name,element('div','supplier-details',[offer.data,offer.hora].filter(Boolean).join(' · ')));
     if (index===0) info.append(element('span','best-label','MENOR VALOR DESTA SELEÇÃO'));
     const dfuPrice = serverPriced ? Number(offer.preco) : effectivePrice(offer, group.category);
     const pricing=element('div','supplier-cost');
@@ -164,128 +164,9 @@ function setViewMode(mode) {
     button.setAttribute('aria-pressed', String(active));
   }
   document.body.classList.toggle('showcase-mode', viewMode === 'showcase');
-  updateBrand();
   renderCatalog();
 }
 for (const button of document.querySelectorAll('#modeSwitch .mode-btn')) button.addEventListener('click', () => setViewMode(button.dataset.mode));
-
-// Topo: "O Fornecedor" no custo; logo (ou nome) da loja do usuário na loja física.
-function updateBrand() {
-  const store = viewMode === 'showcase';
-  const logo = $('storeLogo'), name = $('storeBrandName');
-  const hasLogo = Boolean(store && storeSettings?.hasLogo);
-  document.body.classList.toggle('store-brand', store && Boolean(storeSettings?.hasLogo || storeSettings?.storeName));
-  if (logo) {
-    logo.hidden = !hasLogo;
-    if (hasLogo) {
-      const src = `/api/store/logo?v=${encodeURIComponent(storeSettings.logoVersion || '')}`;
-      if (logo.getAttribute('src') !== src) logo.src = src;
-      logo.alt = storeSettings.storeName || 'Logo da loja';
-    }
-  }
-  if (name) {
-    name.textContent = storeSettings?.storeName || '';
-    name.hidden = !(store && !hasLogo && storeSettings?.storeName);
-  }
-}
-
-// Logo: redimensiona, remove fundo liso (a partir das bordas) e recorta, tudo no navegador.
-function loadImage(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Não foi possível ler a imagem.')); };
-    img.src = url;
-  });
-}
-function removeFlatBackground(data, w, h) {
-  const px = data.data;
-  const at = (x, y) => (y * w + x) * 4;
-  const corners = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)];
-  if (corners.some(i => px[i + 3] < 20)) return false; // já tem transparência
-  const ref = [0, 1, 2].map(c => corners.reduce((sum, i) => sum + px[i + c], 0) / 4);
-  const dist = i => Math.abs(px[i] - ref[0]) + Math.abs(px[i + 1] - ref[1]) + Math.abs(px[i + 2] - ref[2]);
-  if (corners.some(i => dist(i) > 60)) return false; // fundo não é liso
-  const seen = new Uint8Array(w * h), stack = [];
-  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
-  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
-  while (stack.length) {
-    const p = stack.pop();
-    if (seen[p]) continue;
-    seen[p] = 1;
-    const i = p * 4;
-    if (px[i + 3] < 20 || dist(i) > 90) continue;
-    px[i + 3] = 0;
-    const x = p % w, y = (p - x) / w;
-    if (x > 0) stack.push(p - 1);
-    if (x < w - 1) stack.push(p + 1);
-    if (y > 0) stack.push(p - w);
-    if (y < h - 1) stack.push(p + w);
-  }
-  return true;
-}
-async function prepareLogo(file, cutBackground) {
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Envie uma imagem PNG, JPG ou WebP.');
-  const img = await loadImage(file);
-  for (const maxW of [800, 600, 420, 300]) {
-    const scale = Math.min(1, maxW / img.naturalWidth, 320 / img.naturalHeight);
-    const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, w, h);
-    const data = ctx.getImageData(0, 0, w, h);
-    if (cutBackground) removeFlatBackground(data, w, h);
-    let minX = w, minY = h, maxX = -1, maxY = -1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if (data.data[(y * w + x) * 4 + 3] > 10) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-    }
-    if (maxX < 0) throw new Error('A imagem ficou vazia. Desmarque “Remover fundo” e tente de novo.');
-    ctx.putImageData(data, 0, 0);
-    const out = document.createElement('canvas');
-    out.width = maxX - minX + 1; out.height = maxY - minY + 1;
-    out.getContext('2d').drawImage(canvas, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
-    const url = out.toDataURL('image/png');
-    if (url.length * 0.75 < 380 * 1024) return url;
-  }
-  throw new Error('Imagem grande demais. Use um logo menor.');
-}
-function renderLogoPreview() {
-  const box = $('logoPreview');
-  if (!box) return;
-  if (storeSettings?.hasLogo) {
-    const img = element('img');
-    img.src = `/api/store/logo?v=${encodeURIComponent(storeSettings.logoVersion || '')}`;
-    img.alt = 'Logo atual';
-    box.replaceChildren(img);
-  } else box.replaceChildren(element('span', '', 'Sem logo'));
-  $('logoRemove').hidden = !storeSettings?.hasLogo;
-}
-async function sendLogo(body, okText) {
-  const status = $('marginsStatus');
-  status.textContent = 'Salvando logo…';
-  const response = await fetch('/api/store/logo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await response.json();
-  if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível salvar o logo.');
-  storeSettings = { ...(storeSettings || {}), ...data.settings };
-  renderLogoPreview();
-  updateBrand();
-  status.textContent = okText;
-}
-if ($('logoFile')) $('logoFile').addEventListener('change', async event => {
-  const file = event.target.files?.[0];
-  event.target.value = '';
-  if (!file) return;
-  try {
-    const image = await prepareLogo(file, $('logoCutBg').checked);
-    await sendLogo({ image }, 'Logo salvo. Ele aparece na loja física.');
-  } catch (error) { $('marginsStatus').textContent = error.message; }
-});
-if ($('logoRemove')) $('logoRemove').addEventListener('click', async () => {
-  try { await sendLogo({ remove: true }, 'Logo removido.'); } catch (error) { $('marginsStatus').textContent = error.message; }
-});
 
 const CATEGORY_LABELS = Object.fromEntries(CATEGORIES);
 function ruleInput(rule, { allowEmpty = false, label = '' } = {}) {
@@ -416,7 +297,6 @@ function openMargins() {
   const settings = storeSettings;
   const rules = sanitizeRules(settings.rules);
   marginEditors = { default: ruleInput(rules.default, { label: 'geral' }), categories: new Map(), models: new Map() };
-  $('storeNameInput').value = settings.storeName || '';
   $('storeSlugInput').value = settings.slug || '';
   $('storePublicInput').checked = Boolean(settings.publicEnabled);
   $('defaultRule').replaceChildren(marginEditors.default);
@@ -439,7 +319,6 @@ function openMargins() {
   };
   $('feeRules').replaceChildren(marginEditors.fees.debit, ...marginEditors.fees.credit);
   updateFeePreview();
-  renderLogoPreview();
   $('marginsStatus').textContent = '';
   updatePublicLink();
   $('marginsDialog').showModal();
@@ -460,7 +339,6 @@ async function loadStoreSettings() {
     $('catalogStatus').textContent = 'Falha ao carregar margens e taxas. Use Atualizar para tentar novamente.';
     return;
   }
-  updateBrand();
   if (viewMode === 'showcase') renderCatalog();
 }
 if ($('btnMargins')) $('btnMargins').addEventListener('click', openMargins);
@@ -513,7 +391,6 @@ if ($('marginsForm')) $('marginsForm').addEventListener('submit', async event =>
     var fees = readFees();
   } catch (error) { status.textContent = error.message; return; }
   const body = {
-    storeName: $('storeNameInput').value.trim(),
     slug: $('storeSlugInput').value.trim(),
     publicEnabled: $('storePublicInput').checked,
     rules,
@@ -527,7 +404,6 @@ if ($('marginsForm')) $('marginsForm').addEventListener('submit', async event =>
     if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível salvar.');
     storeSettings = data.settings;
     $('storeSlugInput').value = storeSettings.slug || '';
-    updateBrand();
     updatePublicLink();
     status.textContent = 'Margens e taxas salvas.';
     renderCatalog();
@@ -688,7 +564,6 @@ async function refresh(force = false) {
   if (refreshing) return;
   if (!force && document.hidden && lastPayload) return;
   refreshing=true;
-  if ($('btnRefresh')) { $('btnRefresh').disabled = true; $('btnRefresh').textContent = 'Atualizando…'; }
   try {
     const headers = {};
     if (!force && lastEtag && (!storeAccess || storeSettings)) headers['If-None-Match'] = lastEtag;
@@ -726,7 +601,6 @@ async function refresh(force = false) {
   } finally {
     refreshing=false;
     $('catalogGrid').setAttribute('aria-busy','false');
-    if ($('btnRefresh')) { $('btnRefresh').disabled = false; $('btnRefresh').textContent = 'Atualizar'; }
   }
 }
 function isEditingDialogOpen() {
@@ -757,7 +631,6 @@ async function checkForUpdates(force = false) {
     if (setChanged) loadStoreSettings();
   } catch (_) {}
 }
-if ($('btnRefresh')) $('btnRefresh').addEventListener('click', () => { refresh(true); loadStoreSettings(); checkForUpdates(true); });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     checkForUpdates(false);

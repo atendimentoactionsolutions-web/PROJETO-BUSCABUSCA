@@ -80,14 +80,6 @@ async function refresh() {
     const data = await response.json();
     if (!response.ok || !data.ok || !Array.isArray(data.groups)) throw new Error(data.error || 'Falha');
     handleAppVersion(data.appVersion);
-    if (data.storeName) { $('storeName').textContent = data.storeName; document.title = data.storeName; }
-    if (data.hasLogo) {
-      const src = `/loja/${encodeURIComponent(slug)}/logo.png?v=${encodeURIComponent(data.logoVersion || '')}`;
-      if ($('storeLogo').getAttribute('src') !== src) $('storeLogo').src = src;
-      $('storeLogo').alt = data.storeName || 'Logo da loja';
-      $('storeLogo').hidden = false;
-      $('storeName').hidden = true;
-    } else { $('storeLogo').hidden = true; $('storeName').hidden = false; }
     fees = data.fees || null;
     const payload = JSON.stringify([data.groups, fees]);
     if (payload !== lastPayload) {

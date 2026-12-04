@@ -52,7 +52,7 @@ Arquivamento, metadados de grupos, canais e buscas de histórico compartilham um
 
 ## Dados históricos de mensagens
 
-Os endpoints, telas e lógica de envio/campanha foram removidos. Arquivos antigos como `config.json`, `historico_envios.json`, `historico_eventos.jsonl` e `respostas_fornecedores.json` não são apagados nem alterados por essa mudança; são dados históricos inativos. A captura de ofertas recebidas, o reconhecimento de fornecedores e a gestão de convites/grupos continuam separados desse histórico. Preserve esses arquivos em deploys se existirem.
+Os endpoints, telas e lógica de envio/campanha foram removidos. Arquivos históricos como `historico_envios.json`, `historico_eventos.jsonl` e `respostas_fornecedores.json` não são apagados nem alterados por essa mudança; são dados históricos inativos. A captura de ofertas recebidas, o reconhecimento de fornecedores e a gestão de convites/grupos continuam separados desse histórico. Preserve esses arquivos em deploys se existirem.
 
 Ofertas retiradas na virada do dia são arquivadas em `catalogo_arquivo/`; todos os robôs periódicos executam a cada 5 minutos.
 
@@ -95,9 +95,9 @@ Arquivos de interface: `web/index.html`, `web/catalog.css`, `web/catalog.js`, `w
 
 ## Margens do lojista e loja física
 
-Cada lojista, no próprio login, abre **Margens** e define a margem geral, por categoria e por modelo, em porcentagem ou em reais. Vale a regra mais específica (modelo, depois categoria, depois geral), sem arredondamento. O botão **Custo | Loja física** alterna entre o custo dos fornecedores e o preço final da loja. A engrenagem ao lado do nome do login abre as margens, as taxas da maquininha, o logo (PNG; fundo liso removido automaticamente) e o link público. Na loja física cada cor mostra só o valor e um ícone de cartão que abre a simulação de pagamento (à vista, débito e crédito 1x a 12x).
+O usuário `admin`, no próprio login, abre **Margens** e define a margem geral, por categoria e por modelo, em porcentagem ou em reais. Vale a regra mais específica (modelo, depois categoria, depois geral), sem arredondamento. O botão **Custo | Loja física** alterna entre o custo dos fornecedores e o preço final da loja. A engrenagem abre as margens, as taxas da maquininha e o link público. A marca permanece a padrão do sistema: maçã e “O Fornecedor”; não há personalização de nome ou logo. Na loja física cada cor mostra só o valor e um ícone de cartão que abre a simulação de pagamento (à vista, débito e crédito 1x a 12x).
 
-A vitrine pública é opcional: o lojista escolhe o nome da loja e o link (`/loja/<link>`) e ativa ou desativa quando quiser. Ela mostra somente o preço final, sem custo, fornecedores, telefones ou textos das listas, e deixa de funcionar se a conta for pausada ou vencer. As regras ficam no banco de contas (`store_settings`) e o cálculo usa o mesmo código do navegador (`web/store-pricing.js`, executado no servidor por `scripts/showcase.mjs`).
+A vitrine pública é opcional: o `admin` escolhe o link (`/loja/<link>`) e ativa ou desativa quando quiser. Ela mantém a marca padrão “O Fornecedor” com a maçã e mostra somente o preço final, sem custo, fornecedores, telefones ou textos das listas; deixa de funcionar se a conta for pausada ou vencer. As regras ficam no banco de contas (`store_settings`) e o cálculo usa o mesmo código do navegador (`web/store-pricing.js`, executado no servidor por `scripts/showcase.mjs`).
 
 Prévia local (sem WhatsApp e sem dados reais): `python3 scripts/preview_loja.py` e abra http://localhost:3055 (login `demo` / `demo123`). Taxas da maquininha: débito e crédito de 1x a 21x, cada um com liga/desliga; desligar mantém a taxa salva.
 

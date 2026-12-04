@@ -122,6 +122,12 @@ export function selectBox(group, variant, selection, row) {
   row.classList.toggle('selected', box.checked);
   box.addEventListener('click', event => event.stopPropagation());
   box.addEventListener('change', () => { selection.toggle(group, variant, box.checked); row.classList.toggle('selected', box.checked); });
+  row.addEventListener('click', event => {
+    if (!selection.active || event.target === box) return;
+    event.stopPropagation();
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   return box;
 }
 
