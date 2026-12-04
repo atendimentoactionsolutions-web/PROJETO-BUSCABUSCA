@@ -156,7 +156,9 @@ function showcaseSource() {
 }
 function setViewMode(mode) {
   viewMode = storeAccess && storeSettings && mode === 'showcase' ? 'showcase' : 'cost';
-  try { localStorage.setItem('ofViewMode', viewMode); } catch (_) {}
+  if (storeAccess && storeSettings) {
+    try { localStorage.setItem('ofViewMode', viewMode); } catch (_) {}
+  }
   for (const button of document.querySelectorAll('#modeSwitch .mode-btn')) {
     const active = button.dataset.mode === viewMode;
     button.classList.toggle('active', active);
@@ -541,10 +543,13 @@ async function updateUserBar(user) {
     const control = $(id);
     if (control) control.disabled = storeAccess && !storeSettings;
   }
-  if ($('storeModeBtn')) $('storeModeBtn').hidden = !storeAccess;
+  $('modeSwitch').hidden = !storeAccess;
   if ($('btnMargins')) $('btnMargins').hidden = !storeAccess;
   if ($('btnQuote')) $('btnQuote').hidden = !storeAccess;
   if ($('exportStorePriceRow')) $('exportStorePriceRow').hidden = !storeAccess || !storeSettings;
+  if (storeAccess && storeSettings) {
+    try { viewMode = localStorage.getItem('ofViewMode') || viewMode; } catch (_) {}
+  }
   setViewMode(viewMode);
   if ($('userBadge')) {
     const exp = user.expires_at ? ` · até ${user.expires_at}` : '';

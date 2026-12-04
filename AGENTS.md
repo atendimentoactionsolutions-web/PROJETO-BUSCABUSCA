@@ -237,3 +237,5 @@ MacBooks no catálogo (04/12/2026): separar as seções por polegadas depois de 
 Na lista de fornecedores do catálogo, cada oferta mostra o nome do fornecedor e apenas a data e o horário da mensagem como detalhes; não repetir modelo, cor, condição ou origem nessa linha.
 
 Interface local de catálogo (04/12/2026): no topo existe somente o botão Exportar e o menu ☰; Custo/Loja física, Atualizar e as opções anteriores de nome/logo não ficam mais no topo ou no menu. No celular, o topo mantém uma única linha: marca à esquerda e Exportar + ☰ juntos no canto direito. A opção Sair fica dentro do menu ☰. A chave Gemini é privada em `.env` local ignorado pelo Git; o deploy não pode receber nem commitar essa chave.
+
+O seletor Custo / Loja física deve existir no catálogo e aparecer para a sessão autorizada do admin. Simplificações do catálogo dos clientes devem preservar esse acesso e carregar as margens e taxas salvas antes da simulação.

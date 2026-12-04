@@ -16,6 +16,10 @@
     </a>
     <div class="topbar-actions">
       <button type="button" class="topbar-btn" id="btnExport" title="Exportar valores (tudo, categoria ou selecionados)">Exportar</button>
+      <div class="mode-switch" id="modeSwitch" role="group" aria-label="Modo de exibição" hidden>
+        <button type="button" class="mode-btn active" data-mode="cost" aria-pressed="true">Custo</button>
+        <button type="button" class="mode-btn" id="storeModeBtn" data-mode="showcase" aria-pressed="false">Loja física</button>
+      </div>
       <details class="catalog-menu" id="catalogMenu">
         <summary aria-label="Menu de ações">☰</summary>
         <div class="catalog-menu-panel">

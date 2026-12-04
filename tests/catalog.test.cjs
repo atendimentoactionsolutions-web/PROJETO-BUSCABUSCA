@@ -668,3 +668,13 @@ test('eye modal lists every supplier with the product from cheapest to most expe
     ['MaisCaro', 6700],
   ]);
 });
+
+test('authenticated catalog includes the initially hidden admin store switch', () => {
+  const { readFileSync } = require('node:fs');
+  const html = readFileSync(require.resolve('../web/index.html'), 'utf8');
+  const group = html.match(/<div\b[^>]*\bid="modeSwitch"[^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(group, 'O catálogo precisa oferecer o seletor da loja ao admin');
+  assert.match(group[0].split('>')[0], /\bhidden\b/);
+  assert.match(group[1], /data-mode="cost"/);
+  assert.match(group[1], /id="storeModeBtn"[^>]*data-mode="showcase"/);
+});
