@@ -91,10 +91,14 @@ def begin_run():
 
 
 def status():
-    with _lock:
-        _load()
-        decisions = _state["log"]
+    """Leitura sem bloquear: a revisão pode estar chamando a IA com o lock preso."""
+    got = _lock.acquire(timeout=0.3)
+    try:
+        if got:
+            _load()
+        decisions = list(_state["log"])
         return {
+            "busy": not got,
             "enabled": AI_ENABLED and bool(os.environ.get("GEMINI_API_KEY", "").strip()),
             "day": _state["day"],
             "callsToday": _state["calls"],
@@ -105,6 +109,9 @@ def status():
             "rejected": sum(1 for d in decisions if d.get("outcome") == "rejeitada"),
             "recent": decisions[-8:],
         }
+    finally:
+        if got:
+            _lock.release()
 
 
 def _key(supplier, context, line):
