@@ -32,6 +32,9 @@ _run = {"calls": 0}
 APPLE_WORDS = re.compile(
     r"\b(?:IPHONE|IPH|IP|IPAD|MACBOOK|MAC|IMAC|MINI|STUDIO|WATCH|AIRPODS?|AIRTAG|APPLE|PENCIL|"
     r"MAGIC|AIR|PRO|MAX|PLUS|ULTRA|SE|M[1-9]|S\d{1,2}|TV|HOMEPOD|VISION)\b", re.I)
+STRICT_APPLE_WORDS = re.compile(
+    r"\b(?:IPHONE|IPH|IP\s?\d+|IPAD|MACBOOK|IMAC|MAC\s?MINI|MAC\s?STUDIO|APPLE|AIRPODS?|AIRTAG|PENCIL|"
+    r"MAGIC\s+(?:KEYBOARD|MOUSE|TRACKPAD)|HOMEPOD|VISION\s?PRO)\b", re.I)
 CONDITION_HEADER = re.compile(
     r"LACRAD|\bNOV[OA]S?\b|SEMI\s?-?NOV|USAD|\bCPO\b|ATIVAD|DESLACR|\bASIS\b|\bHSO\b|OPEN\s?BOX", re.I)
 NOT_NEW_MARK = re.compile(r"SEMI\s?-?NOV|USAD|ATIVAD|DESLACR|\bASIS\b|\bHSO\b|OPEN\s?BOX|\bCPO\b", re.I)
@@ -257,8 +260,8 @@ def read_lines(supplier, phone, group, lines, raw_lines, indices, msg_timestamp,
             entry = {"hora": time.strftime("%H:%M:%S"), "fornecedor": supplier, "linha": _norm(line)[:140],
                      "tipo": kind, "produto": answer.get("produto", "")}
             if kind == "NAO_APPLE":
-                if APPLE_WORDS.search(block_text) or any(
-                        APPLE_WORDS.search(lines[j]) for j in range(max(0, index - 3), index + 1)):
+                if STRICT_APPLE_WORDS.search(block_text) or any(
+                        STRICT_APPLE_WORDS.search(lines[j]) for j in range(max(0, index - 3), index + 1)):
                     entry["outcome"] = "mantida_pendente"
                 else:
                     entry["outcome"] = "nao_apple"
