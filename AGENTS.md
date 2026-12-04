@@ -243,3 +243,5 @@ O seletor Custo / Loja física deve existir no catálogo e aparecer para a sess�
 Clientes têm uma única sessão e tela. Novo login invalida o anterior. A carteira de clientes exclui cledson e admin, isentos das novas restrições. O catálogo do cliente envia preços sem contatos ou evidência bruta; as consultas individuais de contatos são ilimitadas. Contagens de consultas e bloqueios ficam em customer_activity com limpeza de registros anteriores a 30 dias na próxima consulta contabilizada, sem identificar tecnologia usada.
 
 Monitor de segurança de clientes: 3 IPs distintos em 30 min ou 15 fornecedores distintos em 5 min geram aviso, sem bloquear acesso. IP do proxy confiável é pseudonimizado. Deduplicar por conta e motivo por uma hora. A cada 5 min a ponte envia somente avisos estruturados ao único destinatário configurado fora do repositório em OFORNECEDOR_DB_DIR/security-alert-recipient. Sem campanhas ou envio a fornecedores.
+
+Alertas de segurança por WhatsApp identificam login, motivo e horário. Demonstrações solicitadas usam o tipo test, o título TESTE DE ALERTA e o login fictício cliente-exemplo.

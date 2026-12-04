@@ -238,7 +238,12 @@ test('security worker sends only to configured owner and acknowledges after send
   assert.match(sent[0][1].text, /16 fornecedores distintos/);
   assert.ok(!sent[0][1].text.includes('untrusted'));
   assert.deepEqual(acknowledged, [{id:2}]);
+  alerts[0].kind = 'test';
+  await context.deliverSecurityAlerts();
+  assert.match(sent[1][1].text, /TESTE DE ALERTA/);
+  assert.match(sent[1][1].text, /login cliente-exemplo/);
+  assert.match(sent[1][1].text, /3 IPs distintos em 30 minutos/);
   context.waSocket.sendMessage = async () => { throw Error('offline'); };
   await context.deliverSecurityAlerts();
-  assert.equal(acknowledged.length, 1);
+  assert.equal(acknowledged.length, 2);
 });

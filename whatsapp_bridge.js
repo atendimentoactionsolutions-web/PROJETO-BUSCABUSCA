@@ -2331,12 +2331,20 @@ async function deliverSecurityAlerts() {
     const {alerts} = await response.json();
     for (const {id, username, kind, magnitude, observed} of alerts) {
       if (!Number.isSafeInteger(id) || !/^[a-z0-9._-]{2,40}$/.test(username) || !Number.isSafeInteger(magnitude)) continue;
-      const reason = {ips: 'IPs distintos em 30 minutos', contacts: 'fornecedores distintos consultados em 5 minutos'}[kind];
-      if (!reason) continue;
+      const demo = kind === 'test';
+      const login = demo ? 'cliente-exemplo' : username;
+      const reasons = {
+        ips: `O login foi usado em ${magnitude} IPs distintos em 30 minutos.`,
+        contacts: `A conta consultou ${magnitude} fornecedores distintos em 5 minutos.`,
+        test: 'Neste exemplo, o login foi usado em 3 IPs distintos em 30 minutos.'
+      };
+      if (!Object.hasOwn(reasons, kind)) continue;
       const when = new Date(observed * 1000).toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo'});
       const messageId = createHash('sha256').update(`ofornecedor-security:${id}:${observed}`).digest('hex').slice(0,32).toUpperCase();
-      await waSocket.sendMessage(`${phone}@s.whatsapp.net`, {text:
-        `O Fornecedor · Alerta de segurança\nConta: ${username}\n${magnitude} ${reason}\n${when} (Brasília). Acesso mantido.`}, {messageId});
+      const heading = demo ? 'O Fornecedor · TESTE DE ALERTA' : 'O Fornecedor · Alerta de segurança';
+      const notice = demo ? 'Esta é uma demonstração com um login fictício.' : 'O acesso continua ativo.';
+      const text = `${heading}\n\nOlá! Identificamos uma atividade suspeita no login ${login}.\n\nMotivo: ${reasons[kind]}\nHorário: ${when} (Brasília).\n\n${notice}`;
+      await waSocket.sendMessage(`${phone}@s.whatsapp.net`, {text}, {messageId});
       const ack = await fetch(`${base}/security-alert-delivered`, {method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({id}), signal: AbortSignal.timeout(10000)});
       if (!ack.ok) throw new Error(`Confirmação do alerta: HTTP ${ack.status}`);
