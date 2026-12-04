@@ -13,6 +13,7 @@ Regras de negócio:
 """
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -233,6 +234,13 @@ def _create_schema(conn):
         conn.execute("ALTER TABLE store_settings ADD COLUMN logo_png BLOB")
     if "logo_updated_at" not in store_cols:
         conn.execute("ALTER TABLE store_settings ADD COLUMN logo_updated_at TEXT")
+    conn.execute("""CREATE TABLE IF NOT EXISTS customer_risk_signals (
+        username TEXT NOT NULL, kind TEXT NOT NULL, tag TEXT NOT NULL, seen INTEGER NOT NULL,
+        PRIMARY KEY(username,kind,tag))""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS customer_risk_alerts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, kind TEXT NOT NULL,
+        observed INTEGER NOT NULL, magnitude INTEGER NOT NULL, sent INTEGER)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS risk_alert_lookup ON customer_risk_alerts(username,kind,observed)")
     conn.execute("""CREATE TABLE IF NOT EXISTS customer_activity (
         username TEXT NOT NULL, day TEXT NOT NULL, reveals INTEGER DEFAULT 0,
         blocked INTEGER DEFAULT 0, last_block TEXT, last_reason TEXT,
@@ -253,8 +261,19 @@ def is_customer(username):
     return bool(username) and username not in (MASTER_USERNAME, EXCLUSIVE_DFU_USERNAME)
 
 
-def customer_activity(username, event):
-    """Contadores operacionais por cliente, sem armazenar os contatos consultados."""
+def customer_activity(username, event, ip="", supplier_ref=""):
+    if not is_customer(username):
+        return
+    signals = []
+    if ip:
+        try:
+            address = ipaddress.ip_address(ip).compressed
+            tag = hmac.new(_get_session_secret().encode(), ("risk-ip:" + address).encode(), hashlib.sha256).hexdigest()
+            signals.append(("ips", tag, 1800, 3))
+        except ValueError:
+            pass
+    if event == "reveal" and supplier_ref:
+        signals.append(("contacts", supplier_ref, 300, 15))
     with _db_lock:
         conn = _connect()
         try:
@@ -263,24 +282,38 @@ def customer_activity(username, event):
             day = time.strftime("%Y-%m-%d")
             conn.execute("DELETE FROM customer_activity WHERE day < date(?, '-29 days')", (day,))
             conn.execute("INSERT OR IGNORE INTO customer_activity(username,day) VALUES (?,?)", (username, day))
-            row = conn.execute("SELECT * FROM customer_activity WHERE username=? AND day=?", (username, day)).fetchone()
-            minute = now // 60
-            recent = row["minute_count"] if row["minute"] == minute else 0
-            allowed = True
             if event == "reveal":
-                allowed = recent < 8 and row["reveals"] < 40
-                if allowed:
-                    conn.execute("UPDATE customer_activity SET reveals=reveals+1,minute=?,minute_count=? WHERE username=? AND day=?",
-                                 (minute, recent+1, username, day))
-            if not allowed or event == "catalog_limit":
-                reason = "limite_catalogo" if event == "catalog_limit" else (
-                    "limite_diario_contatos" if row["reveals"] >= 40 else "limite_minuto_contatos")
-                conn.execute("UPDATE customer_activity SET blocked=blocked+1,last_block=?,last_reason=? WHERE username=? AND day=?",
-                             (time.strftime("%H:%M:%S"), reason, username, day))
+                conn.execute("UPDATE customer_activity SET reveals=reveals+1 WHERE username=? AND day=?", (username, day))
+            elif event == "catalog_limit":
+                conn.execute("""UPDATE customer_activity SET blocked=blocked+1,last_block=?,last_reason='limite_catalogo'
+                                WHERE username=? AND day=?""", (time.strftime("%H:%M:%S"), username, day))
+            conn.execute("DELETE FROM customer_risk_signals WHERE seen<=?", (now-1800,))
+            conn.execute("DELETE FROM customer_risk_alerts WHERE observed<? AND sent IS NOT NULL", (now-30*86400,))
+            for kind, tag, window, threshold in signals:
+                conn.execute("INSERT OR REPLACE INTO customer_risk_signals VALUES (?,?,?,?)", (username,kind,tag,now))
+                count = conn.execute("SELECT count(*) FROM customer_risk_signals WHERE username=? AND kind=? AND seen>?",
+                                     (username,kind,now-window)).fetchone()[0]
+                if count >= threshold:
+                    conn.execute("""INSERT INTO customer_risk_alerts(username,kind,observed,magnitude)
+                        SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM customer_risk_alerts
+                        WHERE username=? AND kind=? AND (observed>? OR sent IS NULL))""",
+                                 (username,kind,now,count,username,kind,now-3600))
             conn.commit()
-            return allowed
         finally:
             conn.close()
+
+
+def security_alert_batch(sent_id=None):
+    conn = _connect()
+    try:
+        if sent_id is not None:
+            conn.execute("UPDATE customer_risk_alerts SET sent=? WHERE id=? AND sent IS NULL", (int(time.time()), sent_id))
+            conn.commit()
+            return []
+        return [dict(row) for row in conn.execute("""SELECT id,username,kind,observed,magnitude FROM customer_risk_alerts
+                                                     WHERE sent IS NULL ORDER BY id LIMIT 20""")]
+    finally:
+        conn.close()
 
 
 def _log_audit(conn, action, username, details=""):
@@ -586,6 +619,8 @@ def delete_account(username):
                 raise ValueError("Não é possível remover a conta exclusiva com DFU ('admin'). Você pode pausá-la ou alterar a senha.")
             conn.execute("DELETE FROM accounts WHERE username = ?", (u,))
             conn.execute("DELETE FROM store_settings WHERE username = ?", (u,))
+            conn.execute("DELETE FROM customer_risk_signals WHERE username=?", (u,))
+            conn.execute("DELETE FROM customer_risk_alerts WHERE username=?", (u,))
             conn.execute("DELETE FROM customer_activity WHERE username=?", (u,))
             _log_audit(conn, "delete", u)
             conn.commit()

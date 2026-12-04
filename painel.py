@@ -885,6 +885,14 @@ class PanelHandler(BaseHTTPRequestHandler):
             return None
         return access_control.verify_session_token(token)
 
+    def _observe_customer(self, user, event, supplier_ref=""):
+        if user and access_control.is_customer(user["username"]):
+            ip = self.headers.get("X-Real-IP", "") if self.client_address[0] == "127.0.0.1" else self.client_address[0]
+            try:
+                access_control.customer_activity(user["username"], event, ip, supplier_ref)
+            except (sqlite3.Error, OSError) as exc:
+                add_panel_log(f"Monitor de clientes indisponível: {type(exc).__name__}")
+
     def _screen_valid(self, user):
         if not user:
             return False
@@ -1037,8 +1045,6 @@ class PanelHandler(BaseHTTPRequestHandler):
             is_api = parsed.path.startswith("/api/loja/")
             slug = parsed.path.split("/")[3 if is_api else 2] if parsed.path.count("/") >= (3 if is_api else 2) else ""
             if is_api and not allow_catalog_read(("public", self.headers.get("X-Real-IP") or self.client_address[0])):
-                if access_control.is_customer(user["username"]):
-                    access_control.customer_activity(user["username"], "catalog_limit")
                 self._send_json({"error": "Aguarde um minuto para atualizar."}, status=429)
                 return
             settings, owner = access_control.find_public_store(slug)
@@ -1111,6 +1117,13 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_html(ADMIN_HTML)
             return
 
+        if parsed.path == "/api/internal/security-alerts":
+            if not self._is_direct_local_request():
+                self._send_json({"error": "Acesso restrito"}, status=403)
+                return
+            self._send_json({"alerts": access_control.security_alert_batch()})
+            return
+
         if parsed.path == "/api/customer/screen":
             valid = self._screen_valid(self._current_user())
             self._send_json({"ok": valid}, status=200 if valid else 401)
@@ -1126,10 +1139,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "Esta tela foi desconectada."}, status=401)
                 return
             if user and not allow_catalog_read(("account", user["username"])):
-                if access_control.is_customer(user["username"]):
-                    access_control.customer_activity(user["username"], "catalog_limit")
+                self._observe_customer(user, "catalog_limit")
                 self._send_json({"error": "Aguarde um minuto para atualizar."}, status=429)
                 return
+            self._observe_customer(user, "catalog")
             try:
                 etag, raw_bytes, gz_bytes = _get_products_http_payload(user)
             except (subprocess.SubprocessError, ValueError, OSError):
@@ -1277,6 +1290,14 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, status=503)
             return
 
+        if parsed.path == "/api/internal/security-alert-delivered":
+            if not self._is_direct_local_request():
+                self._send_json({"error": "Acesso restrito"}, status=403)
+                return
+            access_control.security_alert_batch(int(self._read_body_json()["id"]))
+            self._send_json({"ok": True})
+            return
+
         if parsed.path == "/api/customer/contact":
             user = self._current_user()
             if not self._screen_valid(user) or not access_control.is_customer(user["username"]):
@@ -1288,9 +1309,8 @@ class PanelHandler(BaseHTTPRequestHandler):
                            if isinstance(ref, str) and _customer_projection.get("version") == _products_cache["version"] else None)
             if not contact:
                 self._send_json({"error": "Atualize o catálogo para consultar."}, status=404)
-            elif not access_control.customer_activity(user["username"], "reveal"):
-                self._send_json({"error": "Limite de consultas de fornecedores atingido."}, status=429)
             else:
+                self._observe_customer(user, "reveal", ref)
                 self._send_json(contact)
             return
 
@@ -1301,6 +1321,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             if not ok or not acc or not token:
                 self._send_json({"ok": False, "error": err or "Credenciais inválidas."}, status=401)
                 return
+            self._observe_customer(acc, "login")
             nxt = str(body.get("next") or "").strip()
             redirect_to = "/admin" if (nxt == "/admin" and acc.get("role") == "master") else "/"
             self._send_json(

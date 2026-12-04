@@ -132,6 +132,17 @@ class AccessControlTests(unittest.TestCase):
         self.assertEqual([x["preco"] for x in p_cledson], [7500, 14500, 8000, 2500])
         self.assertEqual([x["preco"] for x in p_admin_forced], [7600.0, 14700.0, 8200.0, 2500.0])
 
+    def test_security_alerts_deduplicate_and_keep_customer_access(self):
+        access_control.create_account("cliente", "senha")
+        for i in range(15):
+            access_control.customer_activity("cliente", "reveal", f"192.0.2.{i % 3 + 1}", str(i))
+        alerts = access_control.security_alert_batch()
+        self.assertEqual([(a["kind"], a["magnitude"]) for a in alerts], [("ips", 3), ("contacts", 15)])
+        for alert in alerts:
+            access_control.security_alert_batch(alert["id"])
+        access_control.customer_activity("cliente", "reveal", "192.0.2.4", "16")
+        self.assertEqual(access_control.security_alert_batch(), [])
+
     def test_pause_password_change_expiry_and_delete(self):
         access_control.create_account("maria", "senha1", name="Maria", expires_at="2099-12-31")
         ok, _, _, tok1 = access_control.authenticate("maria", "senha1")
@@ -266,11 +277,11 @@ class AccessControlTests(unittest.TestCase):
                 self.assertNotIn('5511999990001', raw_pc)
                 self.assertNotIn('"fornecedor"', raw_pc)
                 ref = json.loads(raw_pc)["groups"][0]["offers"][0]["supplierRef"]
-                for _ in range(8):
+                for _ in range(41):
                     status, _, contact = req("POST", "/api/customer/contact", {"ref":ref}, headers=client_headers)
                     self.assertEqual(status, 200)
                     self.assertEqual(json.loads(contact)["fornecedor"], "F1")
-                self.assertEqual(req("POST", "/api/customer/contact", {"ref":ref}, headers=client_headers)[0], 429)
+                self.assertEqual(access_control.security_alert_batch(), [])
                 st_c_adm, _, _ = req("GET", "/admin", headers=client_headers)
                 self.assertEqual(st_c_adm, 302)
 
