@@ -26,7 +26,7 @@ async function requestJson(url, options = {}) {
 }
 
 function showAccounts(data) {
-  accounts = data.accounts;
+  accounts = data.accounts.filter(account => !['admin', 'cledson'].includes(account.username));
   const counts = { ativo: 0, pausado: 0, vencido: 0 };
   for (const account of accounts) counts[account.status] = (counts[account.status] || 0) + 1;
   $('accountCounts').textContent = `${accounts.length} contas · ${counts.ativo || 0} ativas · ${counts.pausado || 0} pausadas · ${counts.vencido || 0} vencidas`;

@@ -255,6 +255,35 @@ def invalidate_products_cache():
         _products_cache["http_bytes"].clear()
 
 
+_customer_build_lock = threading.Lock()
+_customer_ref_key = secrets.token_bytes(32)
+_customer_projection = {}
+_customer_screens = {}
+_screen_lock = threading.Lock()
+
+
+def customer_catalog(items, version):
+    # Agrupar com a mesma evidência e o mesmo JS usados no catálogo completo.
+    with _customer_build_lock:
+        if _customer_projection.get("items") is items:
+            return _customer_projection["groups"]
+        contacts, refs, rows = {}, {}, []
+        for item in items:
+            contact = (str(item.get("fornecedor") or ""), str(item.get("telefone") or ""))
+            if contact not in refs:
+                ref = hmac.new(_customer_ref_key, json.dumps(contact).encode(), hashlib.sha256).hexdigest()[:32]
+                refs[contact] = ref
+                contacts[ref] = {"fornecedor": contact[0], "telefone": contact[1]}
+            rows.append(dict(item, supplierRef=refs[contact]))
+        proc = subprocess.run([NODE_EXE, SHOWCASE_SCRIPT], input=json.dumps({"customer": True, "products": rows}),
+                              capture_output=True, text=True, timeout=30, check=True)
+        groups = json.loads(proc.stdout)["groups"]
+        with _products_cache_lock:
+            if version == _products_cache["version"] and items is _products_cache["base_list"]:
+                _customer_projection.update(items=items, groups=groups, contacts=contacts, version=version)
+        return groups
+
+
 def _get_products_http_payload(user):
     """Retorna (etag, raw_bytes, gz_bytes) em cache de memória, separado por modo (SEM DFU vs COM DFU)."""
     while True:
@@ -286,7 +315,16 @@ def _get_products_http_payload(user):
             dfu_flag = False
             cache_key = ("local", "", "", None, False)
 
+        customer = user and access_control.is_customer(user["username"])
+        if customer:
+            with _products_cache_lock:
+                source = _products_cache["base_list"]
+            if source is None:
+                continue
+            groups = customer_catalog(source, version)
         with _products_cache_lock:
+            if customer and (version != _products_cache["version"] or source is not _products_cache["base_list"]):
+                continue
             if _products_cache["base_list"] is None:
                 continue
             cached = _products_cache["http_bytes"].get(cache_key)
@@ -295,7 +333,7 @@ def _get_products_http_payload(user):
             items = _products_cache["dfu_list"] if dfu_flag else _products_cache["base_list"]
             if user:
                 payload = {
-                    "products": items,
+                    **({"groups": groups} if customer else {"products": items}),
                     "dfuApplied": True,
                     "appVersion": APP_VERSION,
                     "user": {
@@ -847,6 +885,14 @@ class PanelHandler(BaseHTTPRequestHandler):
             return None
         return access_control.verify_session_token(token)
 
+    def _screen_valid(self, user):
+        if not user:
+            return False
+        if not access_control.is_customer(user["username"]):
+            return True
+        with _screen_lock:
+            return _customer_screens.get(user["username"]) == (user["password_version"], self.headers.get("X-Catalog-Screen"))
+
     def _build_session_cookie(self, token, max_age=None):
         age = access_control.SESSION_MAX_AGE if max_age is None else max_age
         secure = "; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""
@@ -991,6 +1037,8 @@ class PanelHandler(BaseHTTPRequestHandler):
             is_api = parsed.path.startswith("/api/loja/")
             slug = parsed.path.split("/")[3 if is_api else 2] if parsed.path.count("/") >= (3 if is_api else 2) else ""
             if is_api and not allow_catalog_read(("public", self.headers.get("X-Real-IP") or self.client_address[0])):
+                if access_control.is_customer(user["username"]):
+                    access_control.customer_activity(user["username"], "catalog_limit")
                 self._send_json({"error": "Aguarde um minuto para atualizar."}, status=429)
                 return
             settings, owner = access_control.find_public_store(slug)
@@ -1042,7 +1090,13 @@ class PanelHandler(BaseHTTPRequestHandler):
             if not user:
                 self._send_redirect("/login")
                 return
-            self._send_html(BUSCADOR_HTML)
+            html = BUSCADOR_HTML
+            if access_control.is_customer(user["username"]) and self.command == "GET":
+                screen = secrets.token_hex(24)
+                with _screen_lock:
+                    _customer_screens[user["username"]] = (user["password_version"], screen)
+                html = html.replace("<head>", f'<head><meta name="catalog-screen" content="{screen}">', 1)
+            self._send_html(html)
             return
 
         # Painel Administrativo & Gestão de Contas (EXCLUSIVO Master `cledson`)
@@ -1057,16 +1111,30 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_html(ADMIN_HTML)
             return
 
+        if parsed.path == "/api/customer/screen":
+            valid = self._screen_valid(self._current_user())
+            self._send_json({"ok": valid}, status=200 if valid else 401)
+            return
+
         if parsed.path == "/api/products":
             user = self._current_user()
             is_local = self._is_direct_local_request()
             if not user and not is_local:
                 self._send_json({"ok": False, "error": "Faça login para acessar o catálogo."}, status=401)
                 return
+            if user and not self._screen_valid(user):
+                self._send_json({"error": "Esta tela foi desconectada."}, status=401)
+                return
             if user and not allow_catalog_read(("account", user["username"])):
+                if access_control.is_customer(user["username"]):
+                    access_control.customer_activity(user["username"], "catalog_limit")
                 self._send_json({"error": "Aguarde um minuto para atualizar."}, status=429)
                 return
-            etag, raw_bytes, gz_bytes = _get_products_http_payload(user)
+            try:
+                etag, raw_bytes, gz_bytes = _get_products_http_payload(user)
+            except (subprocess.SubprocessError, ValueError, OSError):
+                self._send_json({"error": "Catálogo temporariamente indisponível."}, status=503)
+                return
             inm = (self.headers.get("If-None-Match") or "").strip()
             if inm and inm == etag:
                 self.send_response(304)
@@ -1209,6 +1277,23 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, status=503)
             return
 
+        if parsed.path == "/api/customer/contact":
+            user = self._current_user()
+            if not self._screen_valid(user) or not access_control.is_customer(user["username"]):
+                self._send_json({"error": "Esta tela não tem acesso."}, status=401)
+                return
+            ref = self._read_body_json().get("ref")
+            with _products_cache_lock:
+                contact = (_customer_projection.get("contacts", {}).get(ref)
+                           if isinstance(ref, str) and _customer_projection.get("version") == _products_cache["version"] else None)
+            if not contact:
+                self._send_json({"error": "Atualize o catálogo para consultar."}, status=404)
+            elif not access_control.customer_activity(user["username"], "reveal"):
+                self._send_json({"error": "Limite de consultas de fornecedores atingido."}, status=429)
+            else:
+                self._send_json(contact)
+            return
+
         # Rotas de autenticação (abertas)
         if parsed.path == "/api/auth/login":
             body = self._read_body_json()
@@ -1225,6 +1310,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/auth/logout":
+            access_control.end_customer_session(self._current_user())
             self._send_json({"ok": True}, set_cookie=self._build_session_cookie("", max_age=0))
             return
 

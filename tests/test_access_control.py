@@ -137,8 +137,8 @@ class AccessControlTests(unittest.TestCase):
         ok, _, _, tok1 = access_control.authenticate("maria", "senha1")
         ok2, _, _, tok2 = access_control.authenticate("maria", "senha1")
         self.assertTrue(ok and ok2)
-        # Múltiplas sessões simultâneas funcionam (sem trava de tela)
-        self.assertIsNotNone(access_control.verify_session_token(tok1))
+        # O login mais recente revoga a sessão anterior.
+        self.assertIsNone(access_control.verify_session_token(tok1))
         self.assertIsNotNone(access_control.verify_session_token(tok2))
 
         # Pausar corta sessões imediatamente e impede novo login
@@ -250,19 +250,37 @@ class AccessControlTests(unittest.TestCase):
                 st_lc, hdrs_lc, _ = req("POST", "/api/auth/login", {"username": "lucas", "password": "123"}, headers=ext_headers)
                 self.assertEqual(st_lc, 200)
                 cookie_lucas = hdrs_lc.get("Set-Cookie", "").split(";", 1)[0]
-                st_pc, _, raw_pc = req("GET", "/api/products", headers={**ext_headers, "Cookie": cookie_lucas})
+                client_headers = {**ext_headers, "Cookie": cookie_lucas}
+                self.assertEqual(req("GET", "/api/products", headers=client_headers)[0], 401)
+                import re
+                def open_screen():
+                    page = req("GET", "/", headers=client_headers)[2]
+                    return re.search(r'name="catalog-screen" content="([a-f0-9]+)"', page).group(1)
+                client_headers["X-Catalog-Screen"] = open_screen()
+                old_headers = client_headers.copy()
+                client_headers["X-Catalog-Screen"] = open_screen()
+                self.assertEqual(req("GET", "/api/products", headers=old_headers)[0], 401)
+                st_pc, _, raw_pc = req("GET", "/api/products", headers=client_headers)
                 self.assertEqual(st_pc, 200)
-                self.assertEqual(json.loads(raw_pc)["products"][0]["preco"], 7500)
-                st_c_adm, _, _ = req("GET", "/admin", headers={**ext_headers, "Cookie": cookie_lucas})
+                self.assertEqual(json.loads(raw_pc)["groups"][0]["minimum"], 7500)
+                self.assertNotIn('5511999990001', raw_pc)
+                self.assertNotIn('"fornecedor"', raw_pc)
+                ref = json.loads(raw_pc)["groups"][0]["offers"][0]["supplierRef"]
+                for _ in range(8):
+                    status, _, contact = req("POST", "/api/customer/contact", {"ref":ref}, headers=client_headers)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(json.loads(contact)["fornecedor"], "F1")
+                self.assertEqual(req("POST", "/api/customer/contact", {"ref":ref}, headers=client_headers)[0], 429)
+                st_c_adm, _, _ = req("GET", "/admin", headers=client_headers)
                 self.assertEqual(st_c_adm, 302)
 
                 # 6. Cache ETag (304 Not Modified), Gzip e invalidação instantânea ao atualizar preço
-                st_g, hdrs_g, _ = req("GET", "/api/products", headers={**ext_headers, "Cookie": cookie_lucas, "Accept-Encoding": "gzip"})
+                st_g, hdrs_g, _ = req("GET", "/api/products", headers={**client_headers, "Accept-Encoding": "gzip"})
                 self.assertEqual(st_g, 200)
                 self.assertEqual(hdrs_g.get("Content-Encoding"), "gzip")
                 etag1 = hdrs_g.get("ETag")
                 self.assertTrue(etag1)
-                st_304, _, _ = req("GET", "/api/products", headers={**ext_headers, "Cookie": cookie_lucas, "If-None-Match": etag1})
+                st_304, _, _ = req("GET", "/api/products", headers={**client_headers, "If-None-Match": etag1})
                 self.assertEqual(st_304, 304)
                 # Atualiza preço -> invalida cache na hora para lucas e admin.
                 painel.save_produtos([
@@ -270,10 +288,10 @@ class AccessControlTests(unittest.TestCase):
                          preco=7400, condicao="Novo / Lacrado", fornecedor="F1", telefone="5511999990001",
                          data=today, hora="10:05:00"),
                 ])
-                st_new_l, hdrs_new_l, raw_new_l = req("GET", "/api/products", headers={**ext_headers, "Cookie": cookie_lucas, "If-None-Match": etag1})
+                st_new_l, hdrs_new_l, raw_new_l = req("GET", "/api/products", headers={**client_headers, "If-None-Match": etag1})
                 self.assertEqual(st_new_l, 200)
                 self.assertNotEqual(hdrs_new_l.get("ETag"), etag1)
-                self.assertEqual(json.loads(raw_new_l)["products"][0]["preco"], 7400)
+                self.assertEqual(json.loads(raw_new_l)["groups"][0]["minimum"], 7400)
                 st_new_a, _, raw_new_a = req("GET", "/api/products", headers={**ext_headers, "Cookie": cookie_admin})
                 self.assertEqual(st_new_a, 200)
                 data_new_a = json.loads(raw_new_a)

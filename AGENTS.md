@@ -19,7 +19,7 @@ Este arquivo é carregado automaticamente em **todas as sessões** e auditorias 
 
 - **Master (`/admin`):** usuário `cledson` (`role: master`, **SEM DFU**). Único perfil com acesso ao painel `/admin` para criar, pausar/reativar, alterar senha, definir vencimento e excluir contas de clientes.
 - **DFU exclusivo:** usuário `admin` (`role: user`, **ÚNICO login com DFU**). Bloqueado de acessar `/admin`.
-- **Demais contas (clientes):** todas **SEM DFU**, recebem preço base puro, sem limite de dispositivos simultâneos, bloqueio automático no vencimento, visual limpo (somente buscador).
+- **Demais contas (clientes):** todas **SEM DFU**, recebem preço base puro, com uma sessão e uma tela ativa por vez, bloqueio automático no vencimento, visual limpo (somente buscador).
 - **UI limpa:** **NUNCA** exibir selos, textos ou menções a "DFU" na interface do usuário nem poluir a tela de login.
 - **Compatibilidade local:** chamadas diretas de `127.0.0.1` na VPS (sem `X-Forwarded-For` / `X-Real-IP` do Nginx) continuam recebendo `200` em `/api/products` com preço base para integrações locais.
 
@@ -239,3 +239,5 @@ Na lista de fornecedores do catálogo, cada oferta mostra o nome do fornecedor e
 Interface local de catálogo (04/12/2026): no topo existe somente o botão Exportar e o menu ☰; Custo/Loja física, Atualizar e as opções anteriores de nome/logo não ficam mais no topo ou no menu. No celular, o topo mantém uma única linha: marca à esquerda e Exportar + ☰ juntos no canto direito. A opção Sair fica dentro do menu ☰. A chave Gemini é privada em `.env` local ignorado pelo Git; o deploy não pode receber nem commitar essa chave.
 
 O seletor Custo / Loja física deve existir no catálogo e aparecer para a sessão autorizada do admin. Simplificações do catálogo dos clientes devem preservar esse acesso e carregar as margens e taxas salvas antes da simulação.
+
+Clientes têm uma única sessão e tela. Novo login invalida o anterior. A carteira de clientes exclui cledson e admin, isentos das novas restrições. O catálogo do cliente envia preços sem contatos ou evidência bruta; cada revelação individual tem limite de 8/minuto e 40/dia por conta. Contagens de consultas e bloqueios ficam em customer_activity com limpeza de registros anteriores a 30 dias na próxima consulta contabilizada, sem identificar tecnologia usada.

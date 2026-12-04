@@ -117,21 +117,50 @@ function renderCatalog(error = false) {
     $('catalogGrid').replaceChildren(...fragment);
   }
 }
+const screenToken = document.querySelector('meta[name="catalog-screen"]')?.content;
+const screenHeaders = screenToken ? { 'X-Catalog-Screen': screenToken } : {};
+function endScreen() {
+  if (!screenToken) { location.replace('/login'); return; }
+  const link = element('a', '', 'Acessar novamente');
+  link.href = '/login';
+  document.body.replaceChildren(element('p', '', 'Esta tela foi desconectada.'), link);
+}
 function renderSupplierList(group,colorKey) {
-  const offers=supplierOffers(group.offers,colorKey);
+  const offers = screenToken
+    ? (colorKey === null ? group.offers : group.variants.find(v => v.key === colorKey)?.offers || [])
+    : supplierOffers(group.offers,colorKey);
   $('supplierTitle').textContent=[group.model,group.capacity].filter(Boolean).join(' · ');
   const variant=group.variants.find(item=>item.key===colorKey);
   $('supplierSubtitle').textContent=`${variant?.color || 'Todas as cores'} · ${new Set(offers.map(o=>o.condicao)).size === 1 ? (offers[0]?.condicao || 'Condição não informada') : 'Condição por fornecedor'} · ${offers.length} ${offers.length === 1 ? 'oferta' : 'ofertas'} · menor preço primeiro`;
   $('supplierList').replaceChildren(...offers.map((offer,index)=>{
     const row=element('div','supplier-row'); row.dataset.price=Number(offer.preco);
-    const info=element('div'), name=element('div','supplier-name',offer.fornecedor || 'Fornecedor não identificado');
+    const info=element('div'), name=element('div','supplier-name',offer.fornecedor || (offer.supplierRef ? 'Fornecedor' : 'Fornecedor não identificado'));
     info.append(name,element('div','supplier-details',[offer.data,offer.hora].filter(Boolean).join(' · ')));
     if (index===0) info.append(element('span','best-label','MENOR VALOR DESTA SELEÇÃO'));
     const dfuPrice = serverPriced ? Number(offer.preco) : effectivePrice(offer, group.category);
     const pricing=element('div','supplier-cost');
     pricing.append(element('strong','',money(dfuPrice)));
     const phone=String(offer.telefone||'').replace(/\D/g,'');
-    if (!demo && phone.length>=10 && phone.length<=15) {
+    if (offer.supplierRef && !offer.fornecedor) {
+      const reveal = element('button', 'topbar-btn', 'Ver contato');
+      reveal.addEventListener('click', async () => {
+        reveal.disabled = true;
+        try {
+          const response = await fetch('/api/customer/contact', {method: 'POST',
+            headers: {...screenHeaders, 'Content-Type': 'application/json'}, body: JSON.stringify({ref: offer.supplierRef})});
+          if (response.status === 401) { endScreen(); return; }
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error);
+          offer.fornecedor = data.fornecedor || 'Fornecedor não identificado';
+          offer.telefone = data.telefone;
+          if (selection?.key === group.key && selection.colorKey === colorKey) renderSupplierList(group,colorKey);
+        } catch (error) {
+          reveal.textContent = error.message || 'Falha na consulta';
+          reveal.disabled = false;
+        }
+      });
+      pricing.append(reveal);
+    } else if (!demo && phone.length>=10 && phone.length<=15) {
       const link=element('a','','Consultar fornecedor ↗');
       link.target='_blank'; link.rel='noopener noreferrer';
       const product = [group.model, group.capacity].filter(Boolean).join(' ');
@@ -572,10 +601,10 @@ async function refresh(force = false) {
   if (!force && document.hidden && lastPayload) return;
   refreshing=true;
   try {
-    const headers = {};
+    const headers = {...screenHeaders};
     if (!force && lastEtag && (!storeAccess || storeSettings)) headers['If-None-Match'] = lastEtag;
     const response=await fetch('/api/products',{headers,signal:AbortSignal.timeout(12000),cache:'no-store'});
-    if (response.status === 401) { window.location.href = '/login'; return; }
+    if (response.status === 401) { endScreen(); return; }
     if (response.status === 304) {
       lastFetchedAt = Date.now();
       $('catalogStatus').hidden = true;
@@ -585,15 +614,15 @@ async function refresh(force = false) {
     const etag = response.headers.get('ETag');
     if (etag) lastEtag = etag;
     const data=await response.json();
-    if (!Array.isArray(data.products)) throw new Error('Catálogo inválido');
+    if (!Array.isArray(data.groups) && !Array.isArray(data.products)) throw new Error('Catálogo inválido');
     handleAppVersion(data.appVersion);
     demo=data.demo===true;
     serverPriced=data.dfuApplied===true;
     if (data.user) await updateUserBar(data.user);
     lastFetchedAt = Date.now();
-    const payload=JSON.stringify(data.products);
+    const payload=JSON.stringify(data.groups || data.products);
     if (lastPayload!==payload) {
-      catalog=groupProducts(data.products);lastPayload=payload;renderCategories();renderCatalog();
+      catalog=data.groups || groupProducts(data.products);lastPayload=payload;renderCategories();renderCatalog();
       if ($('supplierDialog').open && selection) {
         const group=catalog.find(item=>item.key===selection.key);
         if (group) renderSupplierList(group,selection.colorKey);
@@ -626,6 +655,10 @@ async function checkForUpdates(force = false) {
   if (!force && now - lastVersionCheckAt < 3000) return;
   lastVersionCheckAt = now;
   try {
+    if (screenToken) {
+      const session = await fetch('/api/customer/screen', {headers: screenHeaders, cache: 'no-store'});
+      if (session.status === 401) { endScreen(); return; }
+    }
     const res = await fetch('/api/ping', { cache: 'no-store', signal: AbortSignal.timeout(6000) });
     if (!res.ok) return;
     const data = await res.json();

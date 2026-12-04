@@ -233,6 +233,11 @@ def _create_schema(conn):
         conn.execute("ALTER TABLE store_settings ADD COLUMN logo_png BLOB")
     if "logo_updated_at" not in store_cols:
         conn.execute("ALTER TABLE store_settings ADD COLUMN logo_updated_at TEXT")
+    conn.execute("""CREATE TABLE IF NOT EXISTS customer_activity (
+        username TEXT NOT NULL, day TEXT NOT NULL, reveals INTEGER DEFAULT 0,
+        blocked INTEGER DEFAULT 0, last_block TEXT, last_reason TEXT,
+        minute INTEGER DEFAULT 0, minute_count INTEGER DEFAULT 0,
+        PRIMARY KEY(username, day))""")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS account_audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -242,6 +247,40 @@ def _create_schema(conn):
             details TEXT
         )
     """)
+
+
+def is_customer(username):
+    return bool(username) and username not in (MASTER_USERNAME, EXCLUSIVE_DFU_USERNAME)
+
+
+def customer_activity(username, event):
+    """Contadores operacionais por cliente, sem armazenar os contatos consultados."""
+    with _db_lock:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            day = time.strftime("%Y-%m-%d")
+            conn.execute("DELETE FROM customer_activity WHERE day < date(?, '-29 days')", (day,))
+            conn.execute("INSERT OR IGNORE INTO customer_activity(username,day) VALUES (?,?)", (username, day))
+            row = conn.execute("SELECT * FROM customer_activity WHERE username=? AND day=?", (username, day)).fetchone()
+            minute = now // 60
+            recent = row["minute_count"] if row["minute"] == minute else 0
+            allowed = True
+            if event == "reveal":
+                allowed = recent < 8 and row["reveals"] < 40
+                if allowed:
+                    conn.execute("UPDATE customer_activity SET reveals=reveals+1,minute=?,minute_count=? WHERE username=? AND day=?",
+                                 (minute, recent+1, username, day))
+            if not allowed or event == "catalog_limit":
+                reason = "limite_catalogo" if event == "catalog_limit" else (
+                    "limite_diario_contatos" if row["reveals"] >= 40 else "limite_minuto_contatos")
+                conn.execute("UPDATE customer_activity SET blocked=blocked+1,last_block=?,last_reason=? WHERE username=? AND day=?",
+                             (time.strftime("%H:%M:%S"), reason, username, day))
+            conn.commit()
+            return allowed
+        finally:
+            conn.close()
 
 
 def _log_audit(conn, action, username, details=""):
@@ -547,6 +586,7 @@ def delete_account(username):
                 raise ValueError("Não é possível remover a conta exclusiva com DFU ('admin'). Você pode pausá-la ou alterar a senha.")
             conn.execute("DELETE FROM accounts WHERE username = ?", (u,))
             conn.execute("DELETE FROM store_settings WHERE username = ?", (u,))
+            conn.execute("DELETE FROM customer_activity WHERE username=?", (u,))
             _log_audit(conn, "delete", u)
             conn.commit()
             _snapshot_backup(conn)
@@ -556,7 +596,10 @@ def delete_account(username):
 
 
 def create_session_token(account):
-    payload = f"{account['username']}|{int(account.get('password_version', 1))}|{int(time.time())}"
+    issued = str(int(time.time()))
+    if is_customer(account["username"]):
+        issued = "c" + issued
+    payload = f"{account['username']}|{int(account.get('password_version', 1))}|{issued}"
     sig = hmac.new(_get_session_secret().encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{payload}|{sig}"
 
@@ -572,6 +615,10 @@ def verify_session_token(token):
     if not hmac.compare_digest(sig, expected):
         return None
     try:
+        if is_customer(username):
+            if not issued_str.startswith("c"):
+                return None
+            issued_str = issued_str[1:]
         issued = int(issued_str)
         pv = int(pv_str)
     except ValueError:
@@ -615,6 +662,10 @@ def authenticate(username, password):
                 return False, "Esta conta está pausada. Fale com o administrador.", None, None
             if is_expired(acc):
                 return False, f"Acesso vencido em {acc.get('expires_at')}. Fale com o administrador para renovar.", None, None
+            if is_customer(u):
+                _log_audit(conn, "customer_login", u)
+                acc["password_version"] = secrets.randbits(60) + 2
+                conn.execute("UPDATE accounts SET password_version=? WHERE username=?", (acc["password_version"], u))
             conn.execute("UPDATE accounts SET last_login_at = ? WHERE username = ?", (now, u))
             conn.commit()
             acc["last_login_at"] = now
@@ -622,6 +673,18 @@ def authenticate(username, password):
             return True, "", acc, token
         finally:
             conn.close()
+
+
+def end_customer_session(account):
+    if account and is_customer(account["username"]):
+        with _db_lock:
+            conn = _connect()
+            try:
+                conn.execute("UPDATE accounts SET password_version=password_version+1 WHERE username=? AND password_version=?",
+                             (account["username"], account["password_version"]))
+                conn.commit()
+            finally:
+                conn.close()
 
 
 def extract_cookie_token(cookie_header):
