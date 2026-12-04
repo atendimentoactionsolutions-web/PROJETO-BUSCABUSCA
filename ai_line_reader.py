@@ -20,7 +20,6 @@ import time
 import parser_listas as parser
 
 AI_ENABLED = os.environ.get("BUSCABUSCA_AI_LINE_READER", "1") != "0"
-MAX_CALLS_PER_DAY = int(os.environ.get("BUSCABUSCA_AI_MAX_CALLS_PER_DAY", "400"))
 MAX_CALLS_PER_RUN = 6
 BATCH_SIZE = 12
 LOG_LIMIT = 300
@@ -105,7 +104,7 @@ def status():
             "enabled": AI_ENABLED and bool(os.environ.get("GEMINI_API_KEY", "").strip()),
             "day": _state["day"],
             "callsToday": _state["calls"],
-            "callLimit": MAX_CALLS_PER_DAY,
+            "callLimit": None,
             "cachedLines": len(_state["cache"]),
             "accepted": sum(1 for d in decisions if d.get("outcome") == "aceita"),
             "ignoredNonApple": sum(1 for d in decisions if d.get("outcome") == "nao_apple"),
@@ -236,7 +235,7 @@ def read_lines(supplier, phone, group, lines, raw_lines, indices, msg_timestamp,
             return 0 if APPLE_WORDS.search(text) or re.search(r"\d\s*(?:GB|G|TB|T)\b", text, re.I) else 1
         pending.sort(key=priority)
         for start in range(0, len(pending), BATCH_SIZE):
-            if _run["calls"] >= MAX_CALLS_PER_RUN or _state["calls"] >= MAX_CALLS_PER_DAY:
+            if _run["calls"] >= MAX_CALLS_PER_RUN:
                 break
             batch = pending[start:start + BATCH_SIZE]
             _run["calls"] += 1

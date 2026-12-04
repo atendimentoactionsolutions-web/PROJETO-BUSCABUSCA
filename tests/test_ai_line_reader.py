@@ -104,7 +104,7 @@ class AiLineReaderTests(unittest.TestCase):
         for row, _ in extras:
             self.assertNotEqual(row["condicao"], "Novo / Lacrado")
 
-    def test_cache_avoids_repeated_calls_and_daily_cap_stops_calls(self):
+    def test_cache_avoids_repeated_calls_and_unread_lines_continue_after_400(self):
         text = "LACRADOS\nCel 15 128 Azul R$ 3.700"
         raw, lines, _ = _prep(text)
         answer = [{"i": 1, "tipo": "NAO_APPLE", "produto": ""}]
@@ -113,10 +113,12 @@ class AiLineReaderTests(unittest.TestCase):
                 ai_line_reader.read_lines("TESTE", "", "", lines, raw, [1], self.ts)
             self.assertEqual(call.call_count, 1)
         ai_line_reader._state["cache"].clear()
-        ai_line_reader._state["calls"] = ai_line_reader.MAX_CALLS_PER_DAY
+        ai_line_reader._state["calls"] = 400
         with patch.object(ai_line_reader, "_call", return_value="[]") as call:
             ai_line_reader.read_lines("TESTE", "", "", lines, raw, [1], self.ts)
-            call.assert_not_called()
+            call.assert_called_once()
+            self.assertEqual(ai_line_reader.status()["callsToday"], 401)
+            self.assertIsNone(ai_line_reader.status()["callLimit"])
 
     def test_disabled_or_no_key_never_calls_ai(self):
         raw, lines, _ = _prep("LACRADOS\nCel 15 128 Azul R$ 3.700")
