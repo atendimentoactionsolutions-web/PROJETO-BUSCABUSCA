@@ -226,3 +226,5 @@ Segurança do domínio (04/12/2026). O Nginx limita o login por IP, sobrescreve 
 HM Company (04/12/2026): reconhecer “WATCH SE 2G 44MM S/L (GPS)” como Apple Watch SE 2 44MM GPS. Manter as validações de faixa de preço e cor após normalizar o modelo.
 
 34. **Loja física exclusiva da conta `admin` (04/12/2026):** somente `admin` pode ver ou usar Loja física, margens, taxas da maquininha, calculadora, link público e configurações da loja. O usuário `cledson` continua exclusivo do painel master e não recebe Loja física. Outros clientes veem apenas **Custo** no catálogo e não recebem opções de margem, taxa, parcela ou preço final. `/api/store/settings` e `/api/store/logo` devolvem `403` fora de `admin`; `find_public_store()` só aceita a conta `admin`. Dados antigos de margens/taxas do `admin` são preservados e nunca removidos por deploy.
+
+No primeiro carregamento do catálogo, aguardar a identificação do login admin e carregar suas margens e taxas antes de liberar os controles de loja. Falha de leitura não pode abrir editor com valores vazios; atualização do catálogo preserva o modo Loja física.

@@ -156,7 +156,7 @@ function showcaseSource() {
   return showcaseGroups(catalog, storeSettings?.rules, { costOf });
 }
 function setViewMode(mode) {
-  viewMode = storeAccess && mode === 'showcase' ? 'showcase' : 'cost';
+  viewMode = storeAccess && storeSettings && mode === 'showcase' ? 'showcase' : 'cost';
   try { localStorage.setItem('ofViewMode', viewMode); } catch (_) {}
   for (const button of document.querySelectorAll('#modeSwitch .mode-btn')) {
     const active = button.dataset.mode === viewMode;
@@ -412,7 +412,8 @@ function patternRuleRow(rule) {
 }
 
 function openMargins() {
-  const settings = storeSettings || { storeName: '', slug: '', publicEnabled: false, rules: sanitizeRules({}) };
+  if (!storeAccess || !storeSettings) return;
+  const settings = storeSettings;
   const rules = sanitizeRules(settings.rules);
   marginEditors = { default: ruleInput(rules.default, { label: 'geral' }), categories: new Map(), models: new Map() };
   $('storeNameInput').value = settings.storeName || '';
@@ -452,8 +453,13 @@ async function loadStoreSettings() {
   try {
     const response = await fetch('/api/store/settings', { cache: 'no-store' });
     const data = await response.json();
-    if (response.ok && data.ok) storeSettings = data.settings;
-  } catch (_) {}
+    if (!response.ok || !data.ok || !data.settings?.rules || !data.settings?.fees) throw new Error();
+    storeSettings = data.settings;
+  } catch (_) {
+    $('catalogStatus').hidden = false;
+    $('catalogStatus').textContent = 'Falha ao carregar margens e taxas. Use Atualizar para tentar novamente.';
+    return;
+  }
   updateBrand();
   if (viewMode === 'showcase') renderCatalog();
 }
@@ -648,18 +654,20 @@ if ($('btnExport')) {
   });
 }
 
-function updateUserBar(user) {
+async function updateUserBar(user) {
   if (!user || !user.username) return;
   storeAccess = user.storeAccess === true;
   if (!storeAccess) {
     viewMode = 'cost';
     storeSettings = null;
   }
+  if (storeAccess && !storeSettings) await loadStoreSettings();
+  for (const id of ['storeModeBtn', 'btnMargins', 'btnQuote']) $(id).disabled = storeAccess && !storeSettings;
   if ($('storeModeBtn')) $('storeModeBtn').hidden = !storeAccess;
   if ($('btnMargins')) $('btnMargins').hidden = !storeAccess;
   if ($('btnQuote')) $('btnQuote').hidden = !storeAccess;
-  if ($('exportStorePriceRow')) $('exportStorePriceRow').hidden = !storeAccess;
-  setViewMode('cost');
+  if ($('exportStorePriceRow')) $('exportStorePriceRow').hidden = !storeAccess || !storeSettings;
+  setViewMode(viewMode);
   if ($('userBadge')) {
     const exp = user.expires_at ? ` · até ${user.expires_at}` : '';
     $('userBadge').textContent = `${user.name || user.username}${exp}`;
@@ -683,7 +691,7 @@ async function refresh(force = false) {
   if ($('btnRefresh')) { $('btnRefresh').disabled = true; $('btnRefresh').textContent = 'Atualizando…'; }
   try {
     const headers = {};
-    if (!force && lastEtag) headers['If-None-Match'] = lastEtag;
+    if (!force && lastEtag && (!storeAccess || storeSettings)) headers['If-None-Match'] = lastEtag;
     const response=await fetch('/api/products',{headers,signal:AbortSignal.timeout(12000),cache:'no-store'});
     if (response.status === 401) { window.location.href = '/login'; return; }
     if (response.status === 304) {
@@ -699,7 +707,7 @@ async function refresh(force = false) {
     handleAppVersion(data.appVersion);
     demo=data.demo===true;
     serverPriced=data.dfuApplied===true;
-    if (data.user) updateUserBar(data.user);
+    if (data.user) await updateUserBar(data.user);
     lastFetchedAt = Date.now();
     const payload=JSON.stringify(data.products);
     if (lastPayload!==payload) {
@@ -710,7 +718,7 @@ async function refresh(force = false) {
         else $('supplierDialog').close();
       }
     }
-    $('catalogStatus').hidden = true;
+    $('catalogStatus').hidden = !storeAccess || Boolean(storeSettings);
   } catch(error) {
     $('catalogStatus').hidden = false;
     $('catalogStatus').textContent='Sem atualização no momento · tentando novamente';
@@ -766,7 +774,7 @@ for(const dialog of document.querySelectorAll('dialog')){
   dialog.addEventListener('close',()=>{ if (pendingAppReload && !isEditingDialogOpen()) window.location.reload(); });
 }
 $('loadMore').addEventListener('click',()=>{limit+=PAGE_SIZE;renderCatalog();});
-setViewMode(viewMode);renderCategories();refresh(true);loadStoreSettings();checkForUpdates(true);
+renderCategories();refresh(true);checkForUpdates(true);
 setInterval(() => refresh(false), AUTO_REFRESH_MS);
 setInterval(() => checkForUpdates(false), VERSION_CHECK_MS);
 
