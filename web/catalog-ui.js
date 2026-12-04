@@ -10,7 +10,7 @@ const eyePaths = ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z','M15 12a3 3
 const PAGE_SIZE = 60;
 let catalog = [], selectedCategory = 'iphone', limit = PAGE_SIZE, refreshing = false, demo = false, serverPriced = false;
 let lastPayload = null, lastEtag = null, lastFetchedAt = 0, selection = null;
-let viewMode = 'cost', storeSettings = null;
+let viewMode = 'cost', storeSettings = null, storeAccess = false;
 // Seleção para exportar: guarda "grupo::cor" e vale para custo e loja física.
 const picks = {
   active: false,
@@ -156,7 +156,7 @@ function showcaseSource() {
   return showcaseGroups(catalog, storeSettings?.rules, { costOf });
 }
 function setViewMode(mode) {
-  viewMode = mode === 'showcase' ? 'showcase' : 'cost';
+  viewMode = storeAccess && mode === 'showcase' ? 'showcase' : 'cost';
   try { localStorage.setItem('ofViewMode', viewMode); } catch (_) {}
   for (const button of document.querySelectorAll('#modeSwitch .mode-btn')) {
     const active = button.dataset.mode === viewMode;
@@ -444,6 +444,11 @@ function openMargins() {
   $('marginsDialog').showModal();
 }
 async function loadStoreSettings() {
+  if (!storeAccess) {
+    storeSettings = null;
+    setViewMode('cost');
+    return;
+  }
   try {
     const response = await fetch('/api/store/settings', { cache: 'no-store' });
     const data = await response.json();
@@ -570,7 +575,7 @@ function setSelecting(on) {
   renderCatalog();
 }
 function exportGroups(priceMode) {
-  if (priceMode === 'showcase') return showcaseSource();
+  if (storeAccess && priceMode === 'showcase') return showcaseSource();
   return catalog.map(group => ({ ...group, variants: group.variants.map(v => ({ ...v, minimum: costOf(group, v) })) }));
 }
 function exportState() {
@@ -612,7 +617,7 @@ function openExport(defaultScope) {
   if (counts.get(selectedCategory)) $('exportCategory').value = selectedCategory;
   const scope = initialExportScope(defaultScope, selectedCategory);
   document.querySelector(`input[name=exportScope][value=${scope}]`).checked = true;
-  document.querySelector(`input[name=exportPrice][value=${viewMode === 'showcase' ? 'showcase' : 'cost'}]`).checked = true;
+  document.querySelector(`input[name=exportPrice][value=${storeAccess && viewMode === 'showcase' ? 'showcase' : 'cost'}]`).checked = true;
   refreshExportPreview();
   $('exportDialog').showModal();
 }
@@ -645,6 +650,16 @@ if ($('btnExport')) {
 
 function updateUserBar(user) {
   if (!user || !user.username) return;
+  storeAccess = user.storeAccess === true;
+  if (!storeAccess) {
+    viewMode = 'cost';
+    storeSettings = null;
+  }
+  if ($('storeModeBtn')) $('storeModeBtn').hidden = !storeAccess;
+  if ($('btnMargins')) $('btnMargins').hidden = !storeAccess;
+  if ($('btnQuote')) $('btnQuote').hidden = !storeAccess;
+  if ($('exportStorePriceRow')) $('exportStorePriceRow').hidden = !storeAccess;
+  setViewMode('cost');
   if ($('userBadge')) {
     const exp = user.expires_at ? ` · até ${user.expires_at}` : '';
     $('userBadge').textContent = `${user.name || user.username}${exp}`;

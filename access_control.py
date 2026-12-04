@@ -813,6 +813,11 @@ def get_store_settings(username):
             conn.close()
 
 
+def can_use_store_features(username):
+    """Somente a conta exclusiva `admin` pode usar Loja física, margens e taxas."""
+    return normalize_username(username) == EXCLUSIVE_DFU_USERNAME
+
+
 def save_store_settings(username, data):
     """Grava margens/vitrine do lojista. Nunca toca na tabela de contas."""
     u = normalize_username(username)
@@ -885,6 +890,8 @@ def find_public_store(slug):
         finally:
             conn.close()
     if not acc.get("active", True) or is_expired(acc):
+        return None, None
+    if not can_use_store_features(row["username"]):
         return None, None
     return settings, acc
 

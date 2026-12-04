@@ -153,13 +153,21 @@ class StorePricingTests(unittest.TestCase):
         self.assertTrue(any(item.get("logo_png") for item in data["stores"]))
         self.assertFalse(access_control.delete_store_logo("joao")["hasLogo"])
 
+    def test_store_features_are_admin_only(self):
+        self.assertTrue(access_control.can_use_store_features("admin"))
+        self.assertFalse(access_control.can_use_store_features("cledson"))
+        self.assertFalse(access_control.can_use_store_features("joao"))
+        self.assertFalse(access_control.can_use_store_features("maria"))
+
     def test_public_store_only_for_enabled_active_accounts(self):
         access_control.save_store_settings("joao", {"storeName": "João", "slug": "joao", "publicEnabled": False})
         self.assertEqual(access_control.find_public_store("joao"), (None, None))
         access_control.save_store_settings("joao", {"storeName": "João", "slug": "joao", "publicEnabled": True})
-        self.assertIsNotNone(access_control.find_public_store("joao")[0])
-        access_control.set_account_active("joao", False)
         self.assertEqual(access_control.find_public_store("joao"), (None, None))
+        access_control.save_store_settings("admin", {"storeName": "Admin", "slug": "admin", "publicEnabled": True})
+        self.assertIsNotNone(access_control.find_public_store("admin")[0])
+        access_control.set_account_active("admin", False)
+        self.assertEqual(access_control.find_public_store("admin"), (None, None))
 
     @unittest.skipUnless(shutil.which("node") or os.path.exists(str(painel.NODE_EXE)), "Node.js necessário")
     def test_admin_iphone_18_pro_max_black_uses_captured_cost_plus_margin(self):
@@ -200,8 +208,8 @@ class StorePricingTests(unittest.TestCase):
             dict(base, modelo="IPHONE 17 PRO MAX", cor="LARANJA", preco=7800, fornecedor="F2"),
             dict(base, modelo="IPHONE 17", cor="PRETO", preco=5000),
         ])
-        access_control.save_store_settings("joao", {
-            "storeName": "Loja do João", "slug": "joao", "publicEnabled": True,
+        access_control.save_store_settings("admin", {
+            "storeName": "Loja do João", "slug": "admin", "publicEnabled": True,
             "rules": {"default": {"type": "percent", "value": 10},
                       "categories": {"iphone": {"type": "fixed", "value": 300}},
                       "models": {"IPHONE 17 PRO MAX": {"type": "percent", "value": 5}}},
@@ -221,21 +229,21 @@ class StorePricingTests(unittest.TestCase):
             return resp.status, body
 
         try:
-            status, html = get("/loja/joao")
+            status, html = get("/loja/admin")
             self.assertEqual(status, 200)
             self.assertIn("/loja.js", html)
-            status, raw = get("/api/loja/joao")
+            status, raw = get("/api/loja/admin")
             self.assertEqual(status, 200, raw)
             data = json.loads(raw)
             prices = {g["model"]: [v["minimum"] for v in g["variants"]] for g in data["groups"]}
-            self.assertEqual(prices["iPhone 17 Pro Max"], [7875.0])   # modelo: +5% sobre o menor custo (7500)
-            self.assertEqual(prices["iPhone 17"], [5300.0])              # categoria iPhone: +R$ 300
+            self.assertEqual(prices["iPhone 17 Pro Max"], [7980.0])   # custo admin já inclui DFU (+R$ 100) + margem modelo de 5%
+            self.assertEqual(prices["iPhone 17"], [5400.0])              # custo admin já inclui DFU (+R$ 100) + margem iPhone de R$ 300
             self.assertEqual(data["storeName"], "Loja do João")
             cards = {g["model"]: g["variants"][0]["card"] for g in data["groups"]}
-            self.assertEqual(cards["iPhone 17"], {"n": 10, "each": 588.89, "total": 5888.89})  # 5300 / 0,90
+            self.assertEqual(cards["iPhone 17"], {"n": 10, "each": 600.0, "total": 6000.0})  # 5400 / taxa ativa 90%: 6000 total
             self.assertEqual(data["fees"], {"debit": None, "credit": {"10": {"rate": 10.0, "on": True}}})
             self.assertFalse(data["hasLogo"])
-            self.assertEqual(get("/loja/joao/logo.png")[0], 404)
+            self.assertEqual(get("/loja/admin/logo.png")[0], 404)
             for word in SENSITIVE:
                 self.assertNotIn(word, raw)
             self.assertEqual(get("/api/loja/nao-existe")[0], 404)

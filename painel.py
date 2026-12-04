@@ -303,6 +303,7 @@ def _get_products_http_payload(user):
                         "name": user.get("name"),
                         "role": user.get("role"),
                         "expires_at": user.get("expires_at"),
+                        "storeAccess": access_control.can_use_store_features(user.get("username")),
                     },
                     "whatsappStatus": _products_cache["wa_status"],
                     "communitiesCount": _products_cache["comm_count"],
@@ -1018,6 +1019,9 @@ class PanelHandler(BaseHTTPRequestHandler):
             if not user:
                 self._send_json({"ok": False, "error": "Faça login."}, status=401)
                 return
+            if not access_control.can_use_store_features(user.get("username")):
+                self._send_json({"ok": False, "error": "Loja física disponível somente para a conta admin."}, status=403)
+                return
             self._send_json({"ok": True, "settings": access_control.get_store_settings(user["username"])})
             return
 
@@ -1025,6 +1029,9 @@ class PanelHandler(BaseHTTPRequestHandler):
             user = self._current_user()
             if not user:
                 self._send_json({"ok": False, "error": "Faça login."}, status=401)
+                return
+            if not access_control.can_use_store_features(user.get("username")):
+                self._send_json({"ok": False, "error": "Loja física disponível somente para a conta admin."}, status=403)
                 return
             self._send_png(access_control.get_store_logo(user["username"]))
             return
@@ -1226,6 +1233,9 @@ class PanelHandler(BaseHTTPRequestHandler):
             if not user:
                 self._send_json({"ok": False, "error": "Faça login."}, status=401)
                 return
+            if not access_control.can_use_store_features(user.get("username")):
+                self._send_json({"ok": False, "error": "Loja física disponível somente para a conta admin."}, status=403)
+                return
             body = self._read_body_json()
             try:
                 settings = access_control.save_store_settings(user["username"], body)
@@ -1241,6 +1251,9 @@ class PanelHandler(BaseHTTPRequestHandler):
             user = self._current_user()
             if not user:
                 self._send_json({"ok": False, "error": "Faça login."}, status=401)
+                return
+            if not access_control.can_use_store_features(user.get("username")):
+                self._send_json({"ok": False, "error": "Loja física disponível somente para a conta admin."}, status=403)
                 return
             body = self._read_body_json()
             try:
