@@ -8,6 +8,19 @@ class ReviewTests(unittest.TestCase):
         with patch.object(parser.time, 'localtime', return_value=parser.time.struct_time((2026,11,13,12,0,0,4,317,0))):
             return parser.parse_supplier_message(text, 'Fornecedor', '5511000000000', **kw)
 
+    def test_explicit_and_unmarked_high_prices_are_not_capped_or_misread(self):
+        for line, expected in (
+            ("R$ 100.000", 100000),
+            ("R$ 1.000.000", 1000000),
+            ("R$ 1.234.567,89", 1234567.89),
+            ("R$ 21.900.00", 21900),
+            ("100000", 100000),
+            ("1234567", 1234567),
+            ("100.000", 100000),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(parser.extract_price_from_line(line), expected)
+
     def test_android_phone_offers_are_not_captured(self):
         for text in (
                 "SAMSUNG GALAXY S25 ULTRA 256GB PRETO R$ 5.000",

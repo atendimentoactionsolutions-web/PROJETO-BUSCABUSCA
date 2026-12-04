@@ -1015,7 +1015,7 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
             return _reject(f"MODELO_DESCONTINUADO_NOVO: {raw_model}", "SEMINOVO_BLOQUEADO")
 
     # 3. Faixa global razoável
-    if not math.isfinite(raw_price) or raw_price <= 50 or raw_price > 45000:
+    if not math.isfinite(raw_price) or raw_price <= 50:
         return _reject(f"PRECO_FORA_DA_FAIXA_GLOBAL: R$ {raw_price}", f"PRECO_INVALIDO: R$ {raw_price}")
 
     # 4. Faixa por modelo (rejeita réplicas/1ª linha/erros absurdos e reclassifica seminovos sem rótulo)
@@ -1037,7 +1037,7 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
     else:
         matched_bound = new_bound
 
-    if matched_bound and not (matched_bound[0] <= raw_price <= matched_bound[1]):
+    if matched_bound and raw_price < matched_bound[0]:
         raw_cond_low = str(product.get("condicao") or "").strip().lower()
         # Se for iPhone (não Duo) sem condição declarada abaixo do piso de Novo mas dentro do piso de Seminovo, move para Seminovo
         if (
@@ -1056,7 +1056,7 @@ def validate_product(product, existing_day_products=None, log_anomalies=True, al
             product["condicao"] = "Seminovo"
         else:
             return _reject(
-                f"PRECO_FORA_DA_FAIXA_DO_MODELO: R$ {raw_price} (esperado R$ {matched_bound[0]} - R$ {matched_bound[1]})"
+                f"PRECO_FORA_DA_FAIXA_DO_MODELO: R$ {raw_price} (mínimo esperado R$ {matched_bound[0]})"
             )
 
     sanitized = dict(product)

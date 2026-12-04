@@ -561,9 +561,8 @@ def verify_candidate_launch(model_name, sample_offer=None, newsroom_items=None, 
         "reason": "nao_confirmado_em_fontes_oficiais",
         "url": "",
         "summary": "",
+        "transient": bool(use_ai),
     }
-
-
 def _seed_colors_if_available(model_name, official_colors, source):
     if not official_colors:
         return []
@@ -665,7 +664,9 @@ def run_apple_launch_audit(
             })
         else:
             prev = state["checkedCandidates"].get(key)
-            if not prev or now - float(prev.get("checkedAt") or 0) >= CANDIDATE_RECHECK_TTL_SECONDS:
+            if verdict.get("transient"):
+                pass
+            elif not prev or now - float(prev.get("checkedAt") or 0) >= CANDIDATE_RECHECK_TTL_SECONDS:
                 state["checkedCandidates"][key] = {
                     "model": model,
                     "confirmed": False,

@@ -268,16 +268,19 @@ async function refreshPanel() {
   refreshing = true;
   $('refreshButton').disabled = true;
   try {
-    const [state] = await Promise.all([
+    const [stateResult, accountsResult] = await Promise.allSettled([
       requestJson('/api/panel-state'),
       loadAccounts()
     ]);
+    if (stateResult.status === 'rejected') throw stateResult.reason;
+    const state = stateResult.value;
     handleAppVersion(state.appVersion);
     showGroups(state);
     showRobots(state.robots);
     showWeeklyObservation(state.weeklyObservation);
     showDailyReview(state.dailyReview);
-    const monitorError = state.groupsError || state.whatsappError || '';
+    const accountsError = accountsResult.status === 'rejected' ? (accountsResult.reason?.message || 'Falha ao carregar as contas.') : '';
+    const monitorError = state.groupsError || state.whatsappError || accountsError;
     setFeedback($('monitorError'), monitorError, Boolean(monitorError));
   } catch (error) {
     setFeedback($('monitorError'), error.message || 'Falha ao atualizar o painel.', true);
@@ -385,7 +388,8 @@ $('logoutButton').addEventListener('click', async () => {
   window.location.href = '/login';
 });
 refreshPanel();
-setInterval(refreshPanel, 15000);
+setInterval(() => { if (!document.hidden) refreshPanel(); }, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPanel(); });
 
 let macReport = { rows: [] };
 let macLimit = 50;

@@ -468,6 +468,7 @@ def _load_learned_cache():
 
 
 def _save_learned_cache(cache):
+    global _learned_cache
     target = _color_cache_file()
     with _cache_lock:
         try:

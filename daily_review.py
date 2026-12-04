@@ -435,6 +435,8 @@ def load_capture_outcomes(root, day):
 def save_message(root, msg):
     with closing(database(root)) as db, db:
         identity = insert(db, msg, live=True)
+        if identity is None:
+            return None
         origin = message_origin(msg)
         if origin and latest_message_keys(db, identity[0], origin).get(origin) != identity[1]:
             return None

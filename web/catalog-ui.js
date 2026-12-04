@@ -640,7 +640,7 @@ async function refresh(force = false) {
   }
 }
 function isEditingDialogOpen() {
-  return Boolean($('marginsDialog')?.open || $('quoteDialog')?.open || $('exportDialog')?.open);
+  return Boolean(document.querySelector('dialog[open]'));
 }
 function handleAppVersion(ver) {
   if (!ver) return;
@@ -687,6 +687,7 @@ for(const dialog of document.querySelectorAll('dialog')){
   dialog.addEventListener('close',()=>{ if (pendingAppReload && !isEditingDialogOpen()) window.location.reload(); });
 }
 $('loadMore').addEventListener('click',()=>{limit+=PAGE_SIZE;renderCatalog();});
+document.addEventListener('close',()=>{ if (pendingAppReload && !isEditingDialogOpen()) window.location.reload(); },true);
 renderCategories();refresh(true);checkForUpdates(true);
 setInterval(() => refresh(false), AUTO_REFRESH_MS);
 setInterval(() => checkForUpdates(false), VERSION_CHECK_MS);

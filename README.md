@@ -32,7 +32,7 @@ node --check web/admin.js
 
 Destino exclusivo: `/opt/disparador-fornecedores`, serviço `disparador-pxt`, portas 3050 e 3051. O sistema da porta 80 é independente e não integra este projeto.
 
-O `scripts/deploy-vps.sh` cria um backup restrito do código fora do diretório da aplicação e um snapshot online do banco SQLite de contas. Copia código, `web/` e as units do timer; preserva JSONs de operação, fornecedores, configurações, histórico e `auth_session/`. Instala dependências com `npm ci --omit=dev`, valida sintaxe e reinicia apenas `disparador-pxt`. Verifica catálogo, `/api/products`, status interno WhatsApp e o timer da revisão. O backup contém dados privados e deve permanecer restrito ao administrador.
+O `scripts/deploy-vps.sh` cria um backup restrito do código fora do diretório da aplicação e um snapshot online do banco SQLite de contas. Copia código, recursos de `web/` incluindo a fonte Geist, e as units do timer; preserva JSONs de operação, fornecedores, configurações, histórico e `auth_session/`. Instala dependências com `npm ci --omit=dev`, valida sintaxe e reinicia apenas `disparador-pxt`. Verifica catálogo, `/api/products`, status interno WhatsApp e o timer da revisão. O backup contém dados privados e deve permanecer restrito ao administrador.
 
 `ofornecedor-daily-review.timer` executa `scripts/daily_audit.py` todos os dias às 18h15 BRT. A auditoria somente lê estado operacional e bancos em modo somente leitura, executa as suítes em uma cópia temporária do código e apresenta no `/admin` apenas estados e contagens agregadas. Ela não altera a sessão WhatsApp, contas, preços ou catálogo nem envia mensagens; falhas e pendências ficam visíveis para revisão humana.
 

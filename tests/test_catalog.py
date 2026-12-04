@@ -116,6 +116,11 @@ class CatalogTests(unittest.TestCase):
             with patch('price_guardian.log_anomaly'):
                 self.assertFalse(validate_product({**self.product(), 'preco': price})[0])
 
+    def test_expensive_products_have_no_price_ceiling(self):
+        expensive = {**self.product(), 'modelo': 'IPHONE 16 PRO MAX', 'capacidade': '256GB', 'cor': 'PRETO TITÂNIO', 'preco': 90000}
+        with patch('price_guardian.log_anomaly'):
+            self.assertTrue(validate_product(expensive)[0])
+
     def test_catalog_clear_archives_products(self):
         painel.save_produtos([self.product()])
         painel.save_produtos([])

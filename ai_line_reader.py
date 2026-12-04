@@ -347,14 +347,16 @@ def read_categories(supplier, phone, group, lines, raw_lines, msg_timestamp, mes
         for category in categories:
             key = _category_key(message_id, supplier, category, raw_lines)
             cached = _state["cache"].get(key)
+            if cached is not None and "error" in cached and time.time() - float(cached.get("at") or 0) >= 600:
+                cached = None
             if cached is None:
                 _state["calls"] += 1
                 try:
                     reply = _call(_category_prompt(category, raw_lines))
                     items = _parse_category_answer(reply)
-                    cached = {"items": items} if items is not None else {"error": "resposta_json_invalida"}
+                    cached = {"items": items} if items is not None else {"error": "resposta_json_invalida", "at": time.time()}
                 except Exception as exc:
-                    cached = {"error": "erro_api_" + type(exc).__name__}
+                    cached = {"error": "erro_api_" + type(exc).__name__, "at": time.time()}
                 _state["cache"][key] = cached
 
             if "error" in cached:

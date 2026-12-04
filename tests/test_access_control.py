@@ -79,6 +79,12 @@ class AccessControlTests(unittest.TestCase):
         self.assertEqual(updated["rules"]["models"]['macbook pro m5 pro proled 14"']["value"], 4000.0)
         self.assertEqual(updated["rules"]["models"]['macbook pro m5 max proled 16"']["value"], 4500.0)
 
+    def test_store_settings_without_slug_keeps_public_link(self):
+        access_control.save_store_settings("admin", {"slug": "minha-loja", "publicEnabled": True})
+        kept = access_control.save_store_settings("admin", {"fees": {"debit": {"rate": 1.5, "on": True}}})
+        self.assertEqual(kept["slug"], "minha-loja")
+        self.assertTrue(kept["publicEnabled"])
+
     def test_sqlite_persistence_survives_restart_and_never_overwrites_passwords(self):
         access_control.init_db()
         access_control.create_account("cliente1", "abc123", name="Cliente Um", expires_at="2099-05-01")

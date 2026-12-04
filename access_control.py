@@ -45,8 +45,10 @@ def resolve_db_dir():
     env_dir = os.environ.get("OFORNECEDOR_DB_DIR", "").strip()
     if env_dir:
         return env_dir
-    if os.path.isdir(VPS_DEFAULT_DB_DIR) and os.access(VPS_DEFAULT_DB_DIR, os.W_OK):
-        return VPS_DEFAULT_DB_DIR
+    if os.path.isdir(VPS_DEFAULT_DB_DIR):
+        if os.access(VPS_DEFAULT_DB_DIR, os.W_OK):
+            return VPS_DEFAULT_DB_DIR
+        raise RuntimeError(f"Pasta do banco de contas sem permissão de escrita: {VPS_DEFAULT_DB_DIR}")
     return os.path.join(BASE_DIR, "data_contas")
 
 
@@ -177,9 +179,13 @@ def _connect():
     _ensure_db_dir()
     db_path = get_db_path()
     conn = sqlite3.connect(db_path, timeout=15.0)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=FULL")
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=FULL")
+    except sqlite3.Error:
+        conn.close()
+        raise
     return conn
 
 
@@ -922,13 +928,13 @@ def save_store_settings(username, data):
     data = data if isinstance(data, dict) else {}
     store_name_given = "storeName" in data
     store_name = re.sub(r"\s+", " ", str(data.get("storeName") or "")).strip()[:80] if store_name_given else None
+    slug_given = "slug" in data
     slug_raw = str(data.get("slug") or "").strip()
     slug = normalize_store_slug(slug_raw) if slug_raw else ""
+    public_given = "publicEnabled" in data
     public_enabled = bool(data.get("publicEnabled"))
     if slug and not STORE_SLUG_RE.match(slug):
         raise ValueError("O link da loja precisa ter de 3 a 40 letras, números ou hífens.")
-    if public_enabled and not slug:
-        raise ValueError("Defina o link da loja antes de ativar a vitrine pública.")
     for field in ("rules", "fees"):
         if field in data and not isinstance(data[field], dict):
             raise ValueError("Formato inválido de margens ou taxas.")
@@ -942,11 +948,17 @@ def save_store_settings(username, data):
         try:
             if not conn.execute("SELECT 1 FROM accounts WHERE username = ?", (u,)).fetchone():
                 raise ValueError("Conta não encontrada.")
+            existing = conn.execute(
+                "SELECT store_name, slug, public_enabled FROM store_settings WHERE username = ?", (u,)
+            ).fetchone()
             if not store_name_given:
-                existing = conn.execute(
-                    "SELECT store_name FROM store_settings WHERE username = ?", (u,)
-                ).fetchone()
                 store_name = existing["store_name"] if existing else ""
+            if not slug_given:
+                slug = (existing["slug"] or "") if existing else ""
+            if not public_given:
+                public_enabled = bool(existing["public_enabled"]) if existing else False
+            if public_enabled and not slug:
+                raise ValueError("Defina o link da loja antes de ativar a vitrine pública.")
             if slug:
                 other = conn.execute(
                     "SELECT username FROM store_settings WHERE slug = ? AND username <> ?", (slug, u)

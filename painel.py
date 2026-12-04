@@ -996,6 +996,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             "/export.js": "text/javascript; charset=utf-8",
             "/messages.js": "text/javascript; charset=utf-8",
             "/simulator.js": "text/javascript; charset=utf-8",
+            "/fonts/geist-latin-wght.woff2": "font/woff2",
         }
         if parsed.path in assets:
             etag = f'"{APP_VERSION}"'
@@ -1263,7 +1264,7 @@ class PanelHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             self._handle_post()
-        except (ValueError, TypeError, json.JSONDecodeError):
+        except (ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
             self._send_json({"ok": False, "error": "Dados inválidos na solicitação."}, status=400)
         except (urllib.error.URLError, TimeoutError):
             self._send_json({"ok": False, "error": "WhatsApp indisponível. Verifique a conexão no painel."}, status=503)
@@ -1808,7 +1809,7 @@ def weekly_observation_worker():
             if summary["status"] == "CONCLUÍDA":
                 add_panel_log("[OBSERVAÇÃO SEMANAL] Período de 7 dias concluído; dados preservados para revisão.")
                 return
-        except (OSError, ValueError, TimeoutError, sqlite3.Error, TypeError, KeyError) as exc:
+        except Exception as exc:
             add_panel_log(f"[OBSERVAÇÃO SEMANAL] Falha ao registrar amostra: {type(exc).__name__}: {exc}")
         time.sleep(ROBOT_INTERVAL_SECONDS["coverage"])
 
@@ -2053,7 +2054,7 @@ def capture_monitor_worker():
             atomic_json_write(os.path.join(BASE_DIR, "monitor_capturas_interno.json"), report)
             if report["issues"]:
                 add_panel_log(f"[MONITOR DE CAPTURA] ⚠️ {' | '.join(report['issues'])}")
-        except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as exc:
+        except Exception as exc:
             record_robot_health("capture", error=exc)
             print(f"[MONITOR DE CAPTURA] Erro na conferência: {type(exc).__name__}: {exc}", flush=True)
         time.sleep(ROBOT_INTERVAL_SECONDS["capture"])

@@ -569,7 +569,7 @@ def clean_line(line):
 
 
 # O limite final impede que "4.999,90" seja aceito parcialmente como "4.999".
-MONEY_NUMBER = r"(?:\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:[.,]\d{2})?)(?!\d|[.,]\d)"
+MONEY_NUMBER = r"(?:\d{1,3}(?:\.\d{3})+(?:[.,]\d{2})?|\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:[.,]\d{2})?)(?!\d|[.,]\d)"
 CURRENCY_PRICE = re.compile(r"\$\.?\s*(" + MONEY_NUMBER + r")")
 PROMOTION = re.compile(r"\bde\s*(?:R?\$\s*)?(" + MONEY_NUMBER +
                        r")\s*[,;–-]?\s*por\s*(?:R?\$\s*)?(" + MONEY_NUMBER + r")", re.I)
@@ -589,36 +589,36 @@ def extract_price_from_line(line, has_emoji_color=False):
     amounts = CURRENCY_PRICE.findall(scrubbed)
     if promotion or amounts:
         val = parse_num_br(promotion[2] if promotion else amounts[-1])
-        return val if 50 <= val <= 45000 else None
+        return val if 50 <= val else None
 
-    m_mil = re.findall(r"(?:\b|\()(\d{1,2}[\.,]\d{3}(?:,\d{2})?)(?:\b|\))", scrubbed)
+    m_mil = re.findall(r"(?:\b|\()(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?)(?!\d|[.,]\d)", scrubbed)
     if m_mil:
         val = parse_num_br(m_mil[-1])
-        if 100 <= val <= 45000:
+        if 100 <= val:
             return val
 
-    m_end = re.search(r"(?:[\-\:\=\(]|(?:\s))(\d{3,5}(?:,\d{2})?)\)?\s*\$?\s*$", scrubbed)
+    m_end = re.search(r"(?:[\-\:\=\(]|(?:\s))(\d{3,}(?:,\d{2})?)\)?\s*\$?\s*$", scrubbed)
     if m_end:
         val = parse_num_br(m_end.group(1))
-        if val not in (64, 128, 256, 512, 1024, 2023, 2024, 2025, 2026, 2027) and 120 <= val <= 45000:
+        if val not in (64, 128, 256, 512, 1024, 2023, 2024, 2025, 2026, 2027) and 120 <= val:
             return val
 
-    m_bare = re.fullmatch(r"\s*(\d{3,5}(?:,\d{2})?)\s*\$?\s*", scrubbed)
+    m_bare = re.fullmatch(r"\s*(\d{3,}(?:,\d{2})?)\s*\$?\s*", scrubbed)
     if m_bare:
         val = parse_num_br(m_bare.group(1))
         floor = 150 if has_emoji_color else 400
-        if val not in (64, 128, 256, 512, 1024, 2023, 2024, 2025, 2026, 2027) and floor <= val <= 45000:
+        if val not in (64, 128, 256, 512, 1024, 2023, 2024, 2025, 2026, 2027) and floor <= val:
             return val
 
-    color_price = re.fullmatch(r"(\d{4,5})\s+([A-ZÀ-Ú ]+)", upper)
+    color_price = re.fullmatch(r"(\d{4,})\s+([A-ZÀ-Ú ]+)", upper)
     if color_price and color_price[2].strip() in COLOR_ALIASES:
         return extract_price_from_line(color_price[1])
 
     if has_emoji_color:
-        m_emoji_start = re.match(r"^\s*(\d{3,5}(?:,\d{2})?)\b", scrubbed)
+        m_emoji_start = re.match(r"^\s*(\d{3,}(?:,\d{2})?)\b", scrubbed)
         if m_emoji_start:
             val = parse_num_br(m_emoji_start.group(1))
-            if val not in (64, 128, 256, 512, 1024, 2023, 2024, 2025, 2026, 2027) and 400 <= val <= 45000:
+            if val not in (64, 128, 256, 512, 1024, 2023, 2024, 2025, 2026, 2027) and 400 <= val:
                 return val
 
     return None
@@ -626,7 +626,12 @@ def extract_price_from_line(line, has_emoji_color=False):
 
 def parse_num_br(s):
     s = str(s).strip()
-    if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d{2})?", s):
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:[.,]\d{2})?", s):
+        if re.search(r"[.,]\d{2}$", s):
+            s = s[:-3].replace(".", "") + "." + s[-2:]
+        else:
+            s = s.replace(".", "")
+    elif re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d{2})?", s):
         s = s.replace(",", "")
     elif "," in s:
         s = s.replace(".", "").replace(",", ".")

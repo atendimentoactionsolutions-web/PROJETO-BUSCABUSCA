@@ -74,7 +74,11 @@ export class CaptureQueue {
   prune() {
     for (const [id, item] of this.items) {
       if (item.status === 'DONE' && item.updatedAt < this.now() - 48 * 3600000) {
-        fs.unlinkSync(path.join(this.directory, `${id}.json`));
+        try {
+          fs.unlinkSync(path.join(this.directory, `${id}.json`));
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
         this.items.delete(id);
       }
     }

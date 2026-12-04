@@ -23,11 +23,27 @@ const {
 } = baileysModule;
 
 process.env.TZ ||= 'America/Sao_Paulo';
-const app = express();
-app.use(express.json({ limit: '10mb' }));
-
 const PORT = Number(process.env.BRIDGE_PORT || 3051);
 const PANEL_PORT = Number(process.env.PORT || 3050);
+const app = express();
+
+function protectBridgeFromBrowser(req, res, next) {
+  const allowedHosts = [`127.0.0.1:${PORT}`, `localhost:${PORT}`];
+  if (!allowedHosts.includes(req.headers.host) ||
+      req.headers.origin !== undefined ||
+      req.headers.referer !== undefined ||
+      Object.keys(req.headers).some(header => header.startsWith('sec-fetch-'))) {
+    return res.status(403).json({ ok: false, error: 'Acesso à ponte restrito a chamadas locais.' });
+  }
+  if (req.method === 'POST' && !req.is('application/json')) {
+    return res.status(415).json({ ok: false, error: 'A ponte exige solicitações JSON.' });
+  }
+  next();
+}
+
+app.use(protectBridgeFromBrowser);
+app.use(express.json({ limit: '10mb' }));
+
 const AUTOMATION_PAUSED = process.env.BUSCABUSCA_PAUSED === '1';
 const AUTOMATIC_INVITES_ENABLED = process.env.BUSCABUSCA_AUTO_JOIN === '1';
 const PANEL_INGEST_URL = `http://127.0.0.1:${PANEL_PORT}/api/internal/ingest-message`;
@@ -1636,7 +1652,12 @@ async function startWhatsApp() {
           connectedUser = null;
           await saveCredentials;
           // Keep a recoverable copy instead of deleting authentication files.
-          if (fs.existsSync(authFolder)) fs.renameSync(authFolder, `${authFolder}.expired-${Date.now()}`);
+          try {
+            if (fs.existsSync(authFolder)) fs.renameSync(authFolder, `${authFolder}.expired-${Date.now()}`);
+          } catch (renameError) {
+            addLog(`[ERRO] Não foi possível arquivar a sessão expirada: ${renameError.message}`);
+            return;
+          }
           addLog('Vínculo revogado pelo WhatsApp. Escaneie o novo QR Code no painel.');
           scheduleReconnect(1500);
         } else if (statusCode === DisconnectReason.connectionReplaced) {
@@ -2136,19 +2157,24 @@ app.post('/api/join-pending-invites', async (req, res) => {
     return res.status(503).json({ ok: false, error: 'WhatsApp não conectado' });
   }
   const queueFile = path.join(__dirname, 'fila_convites.json');
-  const queueItems = fs.existsSync(queueFile) ? readJsonSafe(queueFile) : [];
   const results = [];
-  if (Array.isArray(queueItems)) {
-    for (const item of queueItems) {
-      if (!item || !item.code) continue;
-      const existing = joinedCommunitiesMap.get(item.code);
-      if (existing && ['ENTROU', 'ENTROU_E_ARQUIVOU', 'AGUARDANDO_APROVACAO', 'FORA_ESCOPO', 'SAIU_FORA_ESCOPO'].includes(existing.status)) {
-        continue;
+  try {
+    const queueItems = fs.existsSync(queueFile) ? readJsonSafe(queueFile) : [];
+    if (Array.isArray(queueItems)) {
+      for (const item of queueItems) {
+        if (!item || !item.code) continue;
+        const existing = joinedCommunitiesMap.get(item.code);
+        if (existing && ['ENTROU', 'ENTROU_E_ARQUIVOU', 'AGUARDANDO_APROVACAO', 'FORA_ESCOPO', 'SAIU_FORA_ESCOPO'].includes(existing.status)) {
+          continue;
+        }
+        const record = await processInviteCode(item.code, item.senderJid || 'Desconhecido', item.senderName || '');
+        if (record) results.push(record);
+        await new Promise(r => setTimeout(r, 1200));
       }
-      const record = await processInviteCode(item.code, item.senderJid || 'Desconhecido', item.senderName || '');
-      if (record) results.push(record);
-      await new Promise(r => setTimeout(r, 1200));
     }
+  } catch (error) {
+    addLog(`[ERRO] Fila de convites: ${error.message}`);
+    return res.status(500).json({ ok: false, error: 'Falha ao processar a fila de convites', processed: results.length });
   }
   res.json({ ok: true, processed: results.length, results });
 });
@@ -2377,7 +2403,6 @@ async function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
-
 if (acquireSingleInstanceLock()) {
   app.listen(PORT, '127.0.0.1', () => {
     addLog(`Motor interno WhatsApp + Monitor de Contatos Arquivados rodando em 127.0.0.1:${PORT}`);

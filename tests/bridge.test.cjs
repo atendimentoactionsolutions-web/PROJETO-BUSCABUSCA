@@ -2,9 +2,48 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
+const http=require('node:http');
+const express=require('express');
 const source=fs.readFileSync('whatsapp_bridge.js','utf8');
 let projectInviteDecision;
 test.before(async()=>{({projectInviteDecision}=await import('../invite_policy.js'));});
+test('bridge rejects browser and DNS-rebinding requests while accepting local JSON calls', async () => {
+  const app = express();
+  const guard = source.slice(source.indexOf('function protectBridgeFromBrowser'), source.indexOf('\napp.use(protectBridgeFromBrowser)'));
+  const context = { PORT: 0 };
+  vm.createContext(context);
+  vm.runInContext(guard, context);
+  app.use(context.protectBridgeFromBrowser);
+  let processed = 0;
+  app.post('/api/join-pending-invites', (_req, res) => { processed++; res.json({ ok: true }); });
+  app.get('/api/status', (_req, res) => res.json({ ok: true }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  context.PORT = server.address().port;
+  const request = (method, path, headers = {}) => new Promise((resolve, reject) => {
+    const req = http.request({ hostname: '127.0.0.1', port: context.PORT, method, path, headers }, res => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end(method === 'POST' ? '{}' : undefined);
+  });
+  try {
+    const post = headers => request('POST', '/api/join-pending-invites', headers);
+    assert.equal(await post({ 'Content-Type': 'application/json' }), 200);
+    assert.equal(await post({ 'Content-Type': 'text/plain', Origin: 'https://malicioso.example' }), 403);
+    assert.equal(await post({ 'Content-Type': 'text/plain', Origin: 'null' }), 403);
+    assert.equal(await post({ 'Content-Type': 'text/plain' }), 415);
+    assert.equal(await post({ 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' }), 403);
+    assert.equal(await request('GET', '/api/status', { Referer: 'https://malicioso.example/' }), 403);
+    assert.equal(await request('GET', '/api/status', { Host: `malicioso.example:${context.PORT}` }), 403);
+    assert.equal(await request('GET', '/api/status'), 200);
+    assert.equal(processed, 1);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
 const archiveSource=source.slice(source.indexOf('async function archiveChatJid'),source.indexOf('// Solicita ao WhatsApp'));
 function setup(message){
   const calls=[];
