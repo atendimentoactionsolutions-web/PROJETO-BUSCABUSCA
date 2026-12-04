@@ -3,7 +3,7 @@ import os
 import tempfile
 import time
 import unittest
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 from unittest.mock import patch
 
@@ -36,7 +36,6 @@ class AiLineReaderTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         ai_line_reader._state["loaded"] = False
-        ai_line_reader.begin_run()
         self.ts = time.mktime((2026, 12, 4, 9, 0, 0, 0, 0, -1))
 
     def read(self, text, answer, indices=None):
@@ -119,6 +118,119 @@ class AiLineReaderTests(unittest.TestCase):
             call.assert_called_once()
             self.assertEqual(ai_line_reader.status()["callsToday"], 401)
             self.assertIsNone(ai_line_reader.status()["callLimit"])
+
+    def test_reads_every_offer_in_each_detected_category_and_caches_message_version(self):
+        text = (
+            "LACRADOS\n"
+            "IPHONE 16 128GB AZUL R$ 5.000\n"
+            "IPHONE 16 128GB PRETO R$ 5.100\n"
+            "IPAD AIR M4 13º 128GB SPACE GRAY R$ 6.400\n"
+            "IPAD AIR M4 13º 128GB STARLIGHT R$ 6.500"
+        )
+        raw, lines, positions = _prep(text)
+        responses = {
+            "iPhones": {"items": [
+                {"price_line": 1, "evidence_lines": [1], "product": "IPHONE 16 128GB AZUL"},
+                {"price_line": 2, "evidence_lines": [2], "product": "IPHONE 16 128GB PRETO"},
+            ]},
+            "iPad Pro": {"items": [
+                {"price_line": 3, "evidence_lines": [3], "product": 'IPAD AIR M4 13" 128GB SPACE GRAY'},
+                {"price_line": 4, "evidence_lines": [4], "product": 'IPAD AIR M4 13" 128GB STARLIGHT'},
+            ]},
+        }
+
+        def category_reply(prompt):
+            self.assertIn("LISTA COMPLETA", prompt)
+            self.assertIn(raw[-1], prompt)
+            label = next(name for name in responses if f"CATEGORIA: {name}" in prompt)
+            return json.dumps(responses[label])
+
+        with patch.object(ai_line_reader, "_call", side_effect=category_reply) as call:
+            extras, failures = ai_line_reader.read_categories(
+                "FONIX", "5511", "", lines, raw, self.ts, "message-version-1")
+            self.assertEqual(len(extras), 4)
+            self.assertEqual(failures, set())
+            ai_line_reader.read_categories(
+                "FONIX", "5511", "", lines, raw, self.ts, "message-version-1")
+            self.assertEqual(call.call_count, 2)
+
+        self.assertEqual(
+            {(row["modelo"], row["cor"], row["preco"]) for row, _ in extras},
+            {
+                ("IPHONE 16", "AZUL", 5000),
+                ("IPHONE 16", "PRETO", 5100),
+                ('IPAD AIR M4 13" WI-FI', "CINZA ESPACIAL", 6400),
+                ('IPAD AIR M4 13" WI-FI', "ESTELAR", 6500),
+            },
+        )
+        for row, price_line in extras:
+            self.assertEqual(daily_review.evidence_block(row, positions, lines, raw), price_line)
+            self.assertEqual(row["linhaOriginal"], raw[price_line])
+            valid, reason, _ = validate_product(dict(row), allow_seminovo=True, log_anomalies=False)
+            self.assertTrue(valid, reason)
+
+    def test_category_reader_is_used_by_the_live_message_review(self):
+        text = "LACRADOS\nCel 16 128 Azul R$ 5.000"
+        msg = {
+            "timestamp": self.ts, "text": text, "supplierName": "FONIX",
+            "supplierPhone": "5511", "groupName": "FONIX",
+        }
+        response = {"items": [
+            {"price_line": 1, "evidence_lines": [1], "product": "IPHONE 16 128GB AZUL"}
+        ]}
+        offer_key = lambda row: json.dumps([
+            row.get("modelo"), row.get("capacidade"), row.get("cor"), row.get("preco"), row.get("condicao")
+        ])
+
+        with patch.object(ai_line_reader, "_call", return_value=json.dumps(response)) as call:
+            offers = daily_review.review_message(
+                None, "2026-12-04", "live-message-version", msg, offer_key,
+                Counter(), [], blocked_suppliers=(set(), set()),
+            )
+
+        self.assertEqual(call.call_count, 1)
+        self.assertEqual(len(offers), 1)
+        row = next(iter(offers.values()))
+        self.assertEqual((row["modelo"], row["capacidade"], row["cor"], row["preco"]),
+                         ("IPHONE 16", "128GB", "AZUL", 5000))
+        self.assertEqual(row["linhaOriginal"], "Cel 16 128 Azul R$ 5.000")
+
+    def test_category_reader_does_not_stop_after_six_categories(self):
+        text = (
+            "IPHONE 16 128GB AZUL R$ 5.000\n"
+            "IPAD AIR M4 13º 128GB SPACE GRAY R$ 6.400\n"
+            "MACBOOK AIR M5 13º.16/512GB ESTELAR R$ 7.900\n"
+            "MAC MINI M4 16GB/256GB PRATA R$ 5.900\n"
+            'IMAC M4 24" 16GB/256GB PRATA R$ 9.500\n'
+            "MAC STUDIO M5 MAX 64GB/1TB PRATA R$ 18.000\n"
+            "APPLE WATCH S12 46MM GPS PRETO R$ 3.200\n"
+            "AIRPODS 4 ANC BRANCO R$ 1.100\n"
+            "AIRTAG 4 PACK R$ 700"
+        )
+        raw, lines, _ = _prep(text)
+
+        with patch.object(ai_line_reader, "_call", return_value='{"items":[]}') as call:
+            extras, failures = ai_line_reader.read_categories(
+                "FONIX", "5511", "", lines, raw, self.ts, "all-categories-version")
+
+        self.assertEqual(extras, [])
+        self.assertEqual(failures, set())
+        self.assertEqual(call.call_count, len(ai_line_reader.CATEGORY_HINTS))
+        self.assertTrue(all(raw[-1] in call.args[0] for call in call.call_args_list))
+
+    def test_line_reader_processes_every_batch_without_a_per_review_call_cap(self):
+        raw = [f"PRODUCT {index} R$ {1500 + index}" for index in range(85)]
+        lines = [parser.clean_line(line) for line in raw]
+
+        def uncertain_reply(prompt):
+            items = json.loads(prompt.split("ITENS:\n", 1)[1])
+            return json.dumps([{"i": item["i"], "tipo": "INCERTO", "produto": ""} for item in items])
+
+        with patch.object(ai_line_reader, "_call", side_effect=uncertain_reply) as call:
+            ai_line_reader.read_lines(
+                "TESTE", "", "", lines, raw, list(range(len(lines))), self.ts)
+
+        self.assertEqual(call.call_count, 8)
 
     def test_disabled_or_no_key_never_calls_ai(self):
         raw, lines, _ = _prep("LACRADOS\nCel 15 128 Azul R$ 3.700")

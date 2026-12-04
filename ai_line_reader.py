@@ -1,14 +1,16 @@
-"""Leitor de linhas por IA (Gemini) — só para linhas com preço que o parser não leu.
+"""Leitura de listas de fornecedores por categoria e recuperação de linhas via Gemini.
 
 Princípios (AGENTS.md, "na dúvida descarta"):
-- A IA nunca decide preço, condição nem evidência. Ela só diz se a linha é um produto
-  Apple e, se for, devolve "modelo capacidade cor" em uma linha.
+- Uma análise por categoria detectada recebe a lista inteira, sem truncar a quantidade de produtos.
+- A IA nunca decide preço, condição nem evidência. Ela só identifica os índices de evidência
+  original e devolve "modelo capacidade cor" em uma linha.
 - Quem monta a oferta é o parser normal (mesmos nomes canônicos e validações).
 - O preço vem SEMPRE da linha original; modelo, capacidade, variante e cor precisam
   aparecer no texto original do fornecedor, e a evidência gravada é o texto original.
 - Linhas sem nenhuma palavra Apple que a IA marque como não-Apple deixam de poluir a
   lista de pendências ("não lida"), mas ficam registradas no log para auditoria.
-- Cache por dia, teto de chamadas e lote por chamada evitam custo e lentidão.
+- Cache por versão da mensagem evita chamadas duplicadas; lotes do leitor de linhas não têm
+  teto de chamadas por revisão.
 """
 import hashlib
 import json
@@ -20,13 +22,11 @@ import time
 import parser_listas as parser
 
 AI_ENABLED = os.environ.get("BUSCABUSCA_AI_LINE_READER", "1") != "0"
-MAX_CALLS_PER_RUN = 6
 BATCH_SIZE = 12
 LOG_LIMIT = 300
 
 _lock = threading.Lock()
 _state = {"day": "", "dir": "", "cache": {}, "calls": 0, "log": [], "loaded": False}
-_run = {"calls": 0}
 
 APPLE_WORDS = re.compile(
     r"\b(?:IPHONE|IPH|IP|IPAD|MACBOOK|MAC|IMAC|MINI|STUDIO|WATCH|AIRPODS?|AIRTAG|APPLE|PENCIL|"
@@ -38,6 +38,21 @@ CONDITION_HEADER = re.compile(
     r"LACRAD|\bNOV[OA]S?\b|SEMI\s?-?NOV|USAD|\bCPO\b|ATIVAD|DESLACR|\bASIS\b|\bHSO\b|OPEN\s?BOX", re.I)
 NOT_NEW_MARK = re.compile(r"SEMI\s?-?NOV|USAD|ATIVAD|DESLACR|\bASIS\b|\bHSO\b|OPEN\s?BOX|\bCPO\b", re.I)
 VARIANT_WORDS = ("PRO", "MAX", "PLUS", "AIR", "MINI", "ULTRA", "SE")
+CATEGORY_HINTS = (
+    ("iphone", re.compile(r"\b(?:IPHONE|IPH\s*\d|IP\s*\d|CEL(?:ULAR)?\s+\d{1,2}|DUO)\b", re.I)),
+    ("ipad", re.compile(r"\bIPAD\b", re.I)),
+    ("macbook", re.compile(r"\b(?:MAC\s*BOOK|MAC\s+(?:AIR|PRO|NEO))\b", re.I)),
+    ("mac_mini", re.compile(r"\bMAC\s*MINI\b", re.I)),
+    ("imac", re.compile(r"\bIMAC\b", re.I)),
+    ("mac_studio", re.compile(r"\bMAC\s*STUDIO\b", re.I)),
+    ("watch", re.compile(r"\b(?:APPLE\s+)?WATCH\b|\b(?:S\d{1,2}|SE\s*[1-9]|ULTRA\s*[1-9])\s*\d{2}\s*MM\b", re.I)),
+    ("airpods", re.compile(r"\bAIR\s*PODS?|EARPODS\b", re.I)),
+    ("accessories", re.compile(
+        r"\b(?:AIRTAG|AIR\s*TAG|APPLE\s+PENCIL|PENCIL\s+(?:PRO|USB)|"
+        r"MAGIC\s+(?:KEYBOARD|MOUSE|TRACKPAD)|SMART\s+KEYBOARD|APPLE\s+TV|"
+        r"CABO\s+(?:USB|LIGHTNING|ORIGINAL)|FONTE\s+APPLE)\b", re.I)),
+)
+CATEGORY_EVIDENCE = dict(CATEGORY_HINTS)
 
 
 def _folder():
@@ -88,10 +103,6 @@ def _save():
             pass
 
 
-def begin_run():
-    _run["calls"] = 0
-
-
 def status():
     """Leitura sem bloquear: a revisão pode estar chamando a IA com o lock preso."""
     got = _lock.acquire(timeout=0.3)
@@ -106,6 +117,8 @@ def status():
             "callsToday": _state["calls"],
             "callLimit": None,
             "cachedLines": len(_state["cache"]),
+            "categoryAnalyses": sum(1 for d in decisions if d.get("kind") == "category"),
+            "categoryFailures": sum(1 for d in decisions if d.get("kind") == "category" and d.get("outcome") == "falha"),
             "accepted": sum(1 for d in decisions if d.get("outcome") == "aceita"),
             "ignoredNonApple": sum(1 for d in decisions if d.get("outcome") == "nao_apple"),
             "rejected": sum(1 for d in decisions if d.get("outcome") == "rejeitada"),
@@ -136,6 +149,91 @@ def _prompt(batch):
         "são NAO_APPLE. Na dúvida use INCERTO.\n"
         "ITENS:\n" + json.dumps(items, ensure_ascii=False)
     )
+
+
+def _category_prompt(category, raw_lines):
+    labels = {
+        "iphone": "iPhones, incluindo variantes e condição Novo/CPO/Seminovo",
+        "ipad": "iPad Pro, Air, mini e modelos base",
+        "macbook": "MacBook Air, Pro e Neo",
+        "mac_mini": "Mac mini",
+        "imac": "iMac",
+        "mac_studio": "Mac Studio",
+        "watch": "Apple Watch, incluindo SE e Ultra",
+        "airpods": "AirPods e EarPods",
+        "accessories": "acessórios Apple, como AirTag, Pencil, teclados, mouse, Apple TV, cabos e fontes Apple",
+    }
+    source_lines = [{"i": index, "text": line} for index, line in enumerate(raw_lines)]
+    return (
+        "Você extrai ofertas de uma lista de fornecedor brasileiro de produtos Apple.\n"
+        f"CATEGORIA: {labels[category]}.\n"
+        "Leia a lista completa abaixo e retorne TODAS as ofertas desta categoria, sem resumir, "
+        "sem limitar a quantidade de produtos e sem misturar outras categorias.\n"
+        "Cada variante/cor/preço deve ser uma oferta separada. Quando houver preço compartilhado, "
+        "use o índice da linha de preço e cite também a linha da variante.\n"
+        "Não invente modelo, configuração, cor ou preço. Use como evidência somente índices de linhas "
+        "existentes no texto recebido. O preço e a condição serão lidos e validados pelo sistema, "
+        "não os inclua no campo produto.\n"
+        "Responda APENAS JSON no formato "
+        "{\"items\":[{\"price_line\":0,\"evidence_lines\":[0,1],\"product\":\"MODELO CONFIGURAÇÃO COR\"}]}. "
+        "Se não houver ofertas legíveis desta categoria, responda {\"items\":[]}.\n"
+        "LISTA COMPLETA (índices começam em zero):\n"
+        + json.dumps(source_lines, ensure_ascii=False)
+    )
+
+
+def _parse_category_answer(raw):
+    start = (raw or "").find("{")
+    if start < 0:
+        return None
+    try:
+        data, _ = json.JSONDecoder().raw_decode(raw[start:])
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return None
+    items = []
+    for item in data["items"]:
+        if (not isinstance(item, dict) or type(item.get("price_line")) is not int
+                or not isinstance(item.get("evidence_lines"), list)
+                or not isinstance(item.get("product"), str) or not item["product"].strip()
+                or any(type(index) is not int for index in item["evidence_lines"])):
+            return None
+        items.append({
+            "price_line": item["price_line"],
+            "evidence_lines": item["evidence_lines"],
+            "product": item["product"].strip(),
+        })
+    return items
+
+
+def _category_key(message_id, supplier, category, raw_lines):
+    identity = [message_id, supplier, category] if message_id else [supplier, category, raw_lines]
+    raw = json.dumps(identity, ensure_ascii=False)
+    return "category:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _detected_categories(lines):
+    if not any(parser.extract_price_from_line(line) is not None for line in lines):
+        return []
+    text = "\n".join(lines)
+    return [category for category, pattern in CATEGORY_HINTS if pattern.search(text)]
+
+
+def _valid_category_evidence(category, item, lines):
+    price_index = item["price_line"]
+    indices = sorted(set(item["evidence_lines"]))
+    if (price_index < 0 or price_index >= len(lines) or price_index not in indices
+            or any(index < 0 or index >= len(lines) for index in indices)):
+        return None
+    if parser.extract_price_from_line(lines[price_index]) is None:
+        return None
+    if any(index != price_index and parser.extract_price_from_line(lines[index]) is not None for index in indices):
+        return None
+    block_text = "\n".join(lines[index] for index in indices)
+    if not CATEGORY_EVIDENCE[category].search(block_text):
+        return None
+    return indices, block_text
 
 
 def _parse_answer(raw):
@@ -212,6 +310,99 @@ def _verified(row, block_text):
     return True
 
 
+def _is_category_model(row, category):
+    model = str(row.get("modelo") or "").upper()
+    if category == "iphone":
+        return "IPHONE" in model
+    if category == "ipad":
+        return "IPAD" in model
+    if category == "macbook":
+        return model.startswith("MACBOOK")
+    if category == "mac_mini":
+        return model.startswith("MAC MINI")
+    if category == "imac":
+        return model.startswith("IMAC")
+    if category == "mac_studio":
+        return model.startswith("MAC STUDIO")
+    if category == "watch":
+        return "WATCH" in model
+    if category == "airpods":
+        return model.startswith(("AIRPODS", "EARPODS"))
+    return row.get("categoria") == "Acessórios Apple"
+
+
+def read_categories(supplier, phone, group, lines, raw_lines, msg_timestamp, message_id=""):
+    """Analisa a lista completa uma vez por categoria detectada; ofertas continuam ancoradas no original."""
+    extras, failures = [], set()
+    if not AI_ENABLED or not os.environ.get("GEMINI_API_KEY", "").strip():
+        return extras, failures
+
+    categories = _detected_categories(raw_lines)
+    if not categories:
+        return extras, failures
+
+    seen_offers = set()
+    with _lock:
+        _load()
+        for category in categories:
+            key = _category_key(message_id, supplier, category, raw_lines)
+            cached = _state["cache"].get(key)
+            if cached is None:
+                _state["calls"] += 1
+                try:
+                    reply = _call(_category_prompt(category, raw_lines))
+                    items = _parse_category_answer(reply)
+                    cached = {"items": items} if items is not None else {"error": "resposta_json_invalida"}
+                except Exception as exc:
+                    cached = {"error": "erro_api_" + type(exc).__name__}
+                _state["cache"][key] = cached
+
+            if "error" in cached:
+                failures.add(category)
+                if not any(d.get("kind") == "category" and d.get("key") == key for d in _state["log"]):
+                    _state["log"].append({
+                        "kind": "category", "key": key, "hora": time.strftime("%H:%M:%S"),
+                        "fornecedor": supplier, "categoria": category, "outcome": "falha",
+                        "error": cached["error"],
+                    })
+                _save()
+                continue
+
+            accepted = rejected = 0
+            for item in cached["items"]:
+                evidence = _valid_category_evidence(category, item, lines)
+                if evidence is None:
+                    rejected += 1
+                    continue
+                indices, block_text = evidence
+                price_index = item["price_line"]
+                row = _build_row(
+                    supplier, phone, group, lines, price_index, indices, block_text,
+                    item["product"], msg_timestamp, raw_lines=raw_lines,
+                )
+                if not row or not _is_category_model(row, category):
+                    rejected += 1
+                    continue
+                identity = (
+                    row.get("modelo"), row.get("capacidade"), row.get("cor"),
+                    row.get("condicao"), row.get("preco"),
+                )
+                if identity in seen_offers:
+                    continue
+                seen_offers.add(identity)
+                extras.append((row, price_index))
+                accepted += 1
+
+            if not any(d.get("kind") == "category" and d.get("key") == key for d in _state["log"]):
+                _state["log"].append({
+                    "kind": "category", "key": key, "hora": time.strftime("%H:%M:%S"),
+                    "fornecedor": supplier, "categoria": category,
+                    "outcome": "analisada", "offers": accepted, "rejected": rejected,
+                })
+            _save()
+    return extras, failures
+
+
 def read_lines(supplier, phone, group, lines, raw_lines, indices, msg_timestamp, covered=()):
     """Retorna (linhas_extras, ignoradas): linhas_extras = [(row, índice)], ignoradas = {índices}."""
     extras, ignored = [], set()
@@ -235,10 +426,7 @@ def read_lines(supplier, phone, group, lines, raw_lines, indices, msg_timestamp,
             return 0 if APPLE_WORDS.search(text) or re.search(r"\d\s*(?:GB|G|TB|T)\b", text, re.I) else 1
         pending.sort(key=priority)
         for start in range(0, len(pending), BATCH_SIZE):
-            if _run["calls"] >= MAX_CALLS_PER_RUN:
-                break
             batch = pending[start:start + BATCH_SIZE]
-            _run["calls"] += 1
             _state["calls"] += 1
             reply = _call(_prompt(batch))
             parsed = _parse_answer(reply)
@@ -267,7 +455,7 @@ def read_lines(supplier, phone, group, lines, raw_lines, indices, msg_timestamp,
                     ignored.add(index)
             elif kind == "APPLE" and answer.get("produto"):
                 row = _build_row(supplier, phone, group, lines, index, block_idx, block_text,
-                                 answer["produto"], msg_timestamp)
+                                 answer["produto"], msg_timestamp, raw_lines=raw_lines)
                 if row:
                     entry["outcome"] = "aceita"
                     extras.append((row, index))
@@ -286,7 +474,7 @@ def _call(prompt):
     return parser.call_gemini_api(prompt)
 
 
-def _build_row(supplier, phone, group, lines, index, block_idx, block_text, product, msg_timestamp):
+def _build_row(supplier, phone, group, lines, index, block_idx, block_text, product, msg_timestamp, raw_lines=None):
     from price_guardian import NON_ORIGINAL_RE
 
     if parser.NON_ORIGINAL.search(block_text) or NON_ORIGINAL_RE.search(block_text):
@@ -311,7 +499,11 @@ def _build_row(supplier, phone, group, lines, index, block_idx, block_text, prod
         return None
     # A evidência gravada é o texto original do fornecedor, nunca o texto da IA.
     original = [lines[j] for j in block_idx]
+    source = [
+        raw_lines[j] if raw_lines is not None and j < len(raw_lines) else lines[j]
+        for j in block_idx
+    ]
     row["contextoOriginal"] = "\n".join([row.get("condicao") or "Condição não informada"] + original)
-    row["linhaOriginal"] = "\n".join(original)
+    row["linhaOriginal"] = "\n".join(source)
     row["lidoPorIA"] = True
     return row

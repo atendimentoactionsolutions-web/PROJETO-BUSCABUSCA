@@ -650,6 +650,20 @@ def review_message(db, day, message_id, msg, offer_key, stats, pending, blocked_
 
         for row in attach_message_source(rows, msg):
             handle_row(row)
+        category_rows, category_failures = ai_line_reader.read_categories(
+            msg["supplierName"], msg["supplierPhone"], msg.get("groupName") or msg.get("pushName", ""),
+            lines, raw_lines, msg["timestamp"], message_id,
+        )
+        for row, _line_index in category_rows:
+            attached = attach_message_source([row], msg)
+            for category_row in attached:
+                key = offer_key(category_row)
+                previous = offers.get(key)
+                if previous and previous["preco"] == category_row["preco"]:
+                    continue
+                handle_row(category_row)
+                stats["ia_categorias_ofertas"] += 1
+        stats["ia_categorias_falhas"] += len(category_failures)
         ai_ignored = set()
         unread = unread_priced_lines(lines, covered)
         candidates = ai_candidate_lines(lines, covered, unread)
@@ -727,7 +741,6 @@ def media_offers(root, identity, msg, offer_key):
 
 
 def run(root, offer_key, apply, *, live=False, pace=0):
-    ai_line_reader.begin_run()
     day = time.strftime("%Y-%m-%d")
     stats = Counter()
     latest = {}

@@ -33,7 +33,7 @@ backup="/opt/backups/buscabusca-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$backup"
 chmod 700 /opt/backups "$backup"
 backup_candidates=(
-  painel.py android_catalog.py daily_review.py color_guardian.py category_guardians.py coverage_guardian.py access_control.py
+  painel.py android_catalog.py daily_review.py ai_line_reader.py color_guardian.py category_guardians.py coverage_guardian.py access_control.py
   whatsapp_bridge.js capture_queue.js invite_queue.js invite_policy.js parser_listas.py
   price_guardian.py apple_reference.py apple_launch_guardian.py apple_reference_seed.json package.json package-lock.json
   README.md .gitignore INICIAR_DISPARADOR.bat web tests scripts systemd
@@ -56,6 +56,10 @@ PY
 fi
 systemd_backup="$backup/systemd"
 mkdir -p "$systemd_backup"
+ai_line_reader_was_present=0
+if [ -f "$app/ai_line_reader.py" ]; then
+  ai_line_reader_was_present=1
+fi
 timer_was_active=0
 timer_was_enabled=0
 if systemctl is-active --quiet ofornecedor-daily-review.timer; then
@@ -75,7 +79,7 @@ systemctl cat disparador-pxt > "$backup/service.txt"
 cd "$release"
 npm ci --omit=dev --no-audit --no-fund
 npm test
-python3 -m py_compile painel.py parser_listas.py price_guardian.py scripts/daily_audit.py scripts/configurar_admin_loja.py scripts/apply_admin_margins.py
+python3 -m py_compile painel.py ai_line_reader.py parser_listas.py price_guardian.py scripts/daily_audit.py scripts/configurar_admin_loja.py scripts/apply_admin_margins.py
 node --check whatsapp_bridge.js
 node --check web/admin.js
 restore() {
@@ -83,6 +87,9 @@ restore() {
   systemctl stop ofornecedor-daily-review.service || true
   systemctl stop disparador-pxt || true
   tar -xzf "$backup/application.tar.gz" -C "$app"
+  if (( ! ai_line_reader_was_present )); then
+    rm -f "$app/ai_line_reader.py"
+  fi
   if test -d "$backup/node_modules"; then
     rm -rf "$app/node_modules"
     mv "$backup/node_modules" "$app/node_modules"
@@ -114,7 +121,7 @@ systemctl stop disparador-pxt
 mv "$app/node_modules" "$backup/node_modules"
 mv "$release/node_modules" "$app/node_modules"
 mkdir -p "$app/web" "$app/tests" "$app/scripts" "$app/systemd"
-for file in painel.py daily_review.py color_guardian.py category_guardians.py coverage_guardian.py access_control.py whatsapp_bridge.js capture_queue.js invite_queue.js invite_policy.js parser_listas.py price_guardian.py apple_reference.py apple_launch_guardian.py apple_reference_seed.json package.json package-lock.json README.md .gitignore INICIAR_DISPARADOR.bat; do
+for file in painel.py daily_review.py ai_line_reader.py color_guardian.py category_guardians.py coverage_guardian.py access_control.py whatsapp_bridge.js capture_queue.js invite_queue.js invite_policy.js parser_listas.py price_guardian.py apple_reference.py apple_launch_guardian.py apple_reference_seed.json package.json package-lock.json README.md .gitignore INICIAR_DISPARADOR.bat; do
   cp "$release/$file" "$app/$file"
 done
 cp "$release/web/"*.html "$release/web/"*.css "$release/web/"*.js "$app/web/"

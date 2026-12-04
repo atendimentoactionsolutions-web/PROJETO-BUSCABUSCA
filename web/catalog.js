@@ -966,7 +966,11 @@ export function sortCatalogForDisplay(groups) {
 export function catalogSections(groups) {
   const families = new Map();
   for (const group of groups) {
-    const family = modelFamilyLabel(group);
+    const baseFamily = modelFamilyLabel(group);
+    const screen = /^MacBook\b/i.test(String(group?.model || ''))
+      ? String(group.model).match(/\b(\d{2}(?:\.\d+)?)"/)?.[1]
+      : null;
+    const family = screen ? `${baseFamily} ${screen}"` : baseFamily;
     if (!families.has(family)) families.set(family, {family, items: []});
     families.get(family).items.push(group);
   }

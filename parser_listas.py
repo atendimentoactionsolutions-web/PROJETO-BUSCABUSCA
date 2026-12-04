@@ -589,6 +589,10 @@ def extract_price_from_line(line, has_emoji_color=False):
         if val not in (64, 128, 256, 512, 1024, 2023, 2024, 2025, 2026, 2027) and floor <= val <= 45000:
             return val
 
+    color_price = re.fullmatch(r"(\d{4,5})\s+([A-ZÀ-Ú ]+)", upper)
+    if color_price and color_price[2].strip() in COLOR_ALIASES:
+        return extract_price_from_line(color_price[1])
+
     if has_emoji_color:
         m_emoji_start = re.match(r"^\s*(\d{3,5}(?:,\d{2})?)\b", scrubbed)
         if m_emoji_start:
@@ -1041,11 +1045,14 @@ def canonicalize_apple_model(model_name, full_line=""):
         clean_for_inch = re.sub(r"\b(?:128|256|512|1024|1T|2T|4T|[124]TB)\s*/\s*\d+\b", " ", clean_for_inch)
         clean_for_inch = re.sub(r"\b(?:8|16|18|24|32|36|48|64)\s*(?:GB|G)?[\s-]*RAM\b|\b\d+\s*(?:GB|G)\b|/\s*(?:8|16|18|24|32|36|48|64)\b", " ", clean_for_inch)
         allowed = ("13", "15") if line_name == "MACBOOK AIR" else ("13", "14", "15", "16")
+        ordinal_inch = r"\b(" + "|".join(allowed) + r")O\b"
+        clean_for_inch = re.sub(ordinal_inch, r"\1 ", clean_for_inch)
         inch_m = re.search(r"(?:^|\s|T|/|\()(" + "|".join(allowed) + r")(?:\s*(?:-?INCH|POLEGADAS?|POL\b|\"|\)|\s|$|/))", clean_for_inch)
         if not inch_m and full_line:
             fl = re.sub(r"\b\d+\s*/\s*(?:128|256|512|1024|1T|2T|[124]TB)(?:GB)?\b", " ", full_line.upper())
             fl = re.sub(r"\b(?:128|256|512|1024|1T|2T|[124]TB)\s*/\s*\d+\b", " ", fl)
             fl = re.sub(r"\b\d+\s*(?:GB|G)?[\s-]*RAM\b|\bRAM\s*\d+\s*(?:GB|G)?\b|\b\d+\s*(?:GB|G)\b", " ", fl)
+            fl = re.sub(ordinal_inch, r"\1 ", fl)
             inch_m = re.search(r"(?:^|\s|T|/|\()(" + "|".join(allowed) + r")(?:\s*(?:-?INCH|POLEGADAS?|POL\b|\"|\)|\s|$))", fl)
         inch = f'{inch_m.group(1)}"' if inch_m else ""
         proled_tag = "PROLED" if is_proled else ""
@@ -1109,9 +1116,9 @@ def canonicalize_apple_model(model_name, full_line=""):
         p = re.sub(r"\s+", " ", p).strip()
 
         def _extract_ipad_inch(text):
-            tm = re.search(r"\bT(11|13)\b", text)
+            tm = re.search(r"\bT(11|13)\b|\b(11|13)O\b", text)
             if tm:
-                return tm.group(1)
+                return tm.group(1) or tm.group(2)
             em = re.search(r'\b(8\.3|10\.9|11|12\.9|13)(?:\s*-?\s*INCH\b|")', text)
             if em:
                 return em.group(1)

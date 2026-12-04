@@ -71,6 +71,36 @@ class ReviewTests(unittest.TestCase):
                                    ('IPAD PRO M4 13" WI-FI + CELLULAR', '256GB', 8550),
                                    ('MACBOOK PRO M5 MAX 16"', '36/2TB', 28150)])
 
+    def test_degree_notation_is_recognized_as_screen_inches(self):
+        macbook = (
+            "MacBook Air M5 13º.16/512 GB\n"
+            "Estelar R$ 7.900\n"
+            "Meia-noite R$ 8.100"
+        )
+        ipad = (
+            "iPad Air M4 128GB 13º\n"
+            "Space Gray R$ 6.400\n"
+            "Starlight R$ 6.400"
+        )
+
+        mac_rows = self.parse(macbook, include_non_new=True)
+        ipad_rows = self.parse(ipad, include_non_new=True)
+
+        self.assertEqual(
+            [(r["modelo"], r["capacidade"], r["cor"], r["preco"]) for r in mac_rows],
+            [
+                ('MACBOOK AIR M5 13"', "16/512GB", "ESTELAR", 7900),
+                ('MACBOOK AIR M5 13"', "16/512GB", "MEIA-NOITE", 8100),
+            ],
+        )
+        self.assertEqual(
+            [(r["modelo"], r["capacidade"], r["cor"], r["preco"]) for r in ipad_rows],
+            [
+                ('IPAD AIR M4 13" WI-FI', "128GB", "CINZA ESPACIAL", 6400),
+                ('IPAD AIR M4 13" WI-FI', "128GB", "ESTELAR", 6400),
+            ],
+        )
+
     def test_fixed_finish_offers(self):
         from price_guardian import validate_product
         cases = [

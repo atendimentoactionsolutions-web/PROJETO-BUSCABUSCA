@@ -634,6 +634,22 @@ test('MacBook Pro PROLED models stay distinct from standard Liquid Retina XDR mo
   assert.equal(modelFamilyLabel(groups[4]), 'MacBook Pro M5 Pro');
 });
 
+test('MacBook catalog sections separate screen sizes within the same model family', async () => {
+  const { groupProducts, sortCatalogForDisplay, catalogSections } = await import('../web/catalog.js');
+  const sections = catalogSections(sortCatalogForDisplay(groupProducts([
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK PRO M5 PRO 14"', capacidade: '24/1TB', cor: 'PRATA', preco: 18200 },
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK PRO M5 PRO 16"', capacidade: '24/1TB', cor: 'PRATA', preco: 20100 },
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK PRO M5 PRO 16"', capacidade: '48/1TB', cor: 'PRATA', preco: 25900 },
+    { ...base, categoria: 'Mac', modelo: 'MACBOOK AIR M5 13"', capacidade: '16/512GB', cor: 'AZUL', preco: 7800 },
+  ])));
+  assert.deepEqual(sections.map(section => section.family), [
+    'MacBook Pro M5 Pro 16"',
+    'MacBook Pro M5 Pro 14"',
+    'MacBook Air M5 13"',
+  ]);
+  assert.deepEqual(sections[0].items.map(item => item.capacity), ['48GB RAM · 1TB', '24GB RAM · 1TB']);
+});
+
 test('eye modal lists every supplier with the product from cheapest to most expensive across all categories', async () => {
   const { groupProducts, supplierOffers } = await import('../web/catalog.js');
   const offers = [
