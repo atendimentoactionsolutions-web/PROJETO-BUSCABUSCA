@@ -18,7 +18,6 @@ const picks = {
   has(group, variant) { return this.ids.has(variantId(group, variant)); },
   toggle(group, variant, on) { const id = variantId(group, variant); if (on) this.ids.add(id); else this.ids.delete(id); updateSelectionBar(); },
 };
-try { if (localStorage.getItem('ofViewMode') === 'showcase') viewMode = 'showcase'; } catch (_) {}
 const AUTO_REFRESH_MS = 120000; // 2 minutos (leve para o servidor, sempre atualizado)
 const VERSION_CHECK_MS = 25000; // Checagem leve de versão do sistema/catálogo em /api/ping
 let knownAppVersion = null, knownCatalogVersion = null, knownSettingsVersion = null;
@@ -538,7 +537,10 @@ async function updateUserBar(user) {
     storeSettings = null;
   }
   if (storeAccess && !storeSettings) await loadStoreSettings();
-  for (const id of ['storeModeBtn', 'btnMargins', 'btnQuote']) $(id).disabled = storeAccess && !storeSettings;
+  for (const id of ['storeModeBtn', 'btnMargins', 'btnQuote']) {
+    const control = $(id);
+    if (control) control.disabled = storeAccess && !storeSettings;
+  }
   if ($('storeModeBtn')) $('storeModeBtn').hidden = !storeAccess;
   if ($('btnMargins')) $('btnMargins').hidden = !storeAccess;
   if ($('btnQuote')) $('btnQuote').hidden = !storeAccess;
