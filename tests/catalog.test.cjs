@@ -682,7 +682,7 @@ test('authenticated catalog includes the initially hidden admin store switch', (
 test('supplier consultation checks the screen and opens the original WhatsApp message', async () => {
   const { consultSupplier } = await import('../web/supplier-contact.js');
   const group = { model: 'iPhone Duo', capacity: '2 TB' };
-  const offer = { supplierRef: 'ref', cor: 'NIGHT SKY', preco: 23400 };
+  const offer = { supplierRef: 'ref', fornecedor: 'Exemplo', cor: 'NIGHT SKY', preco: 23400 };
   let url, request;
   const popup = { opener: {}, location: { replace(value) { url = value; } }, close() { assert.fail('não deve fechar'); } };
   const result = await consultSupplier(group, offer, { 'X-Catalog-Screen': 'screen' }, {

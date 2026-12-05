@@ -36,7 +36,7 @@ class AiLineReaderTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         ai_line_reader._state["loaded"] = False
-        self.ts = time.mktime((2026, 12, 4, 9, 0, 0, 0, 0, -1))
+        self.ts = datetime.now().replace(hour=9, minute=0, second=0, microsecond=0).timestamp()
 
     def read(self, text, answer, indices=None):
         raw, lines, positions = _prep(text)
@@ -184,7 +184,7 @@ class AiLineReaderTests(unittest.TestCase):
 
         with patch.object(ai_line_reader, "_call", return_value=json.dumps(response)) as call:
             offers = daily_review.review_message(
-                None, "2026-12-04", "live-message-version", msg, offer_key,
+                None, time.strftime("%Y-%m-%d", time.localtime(self.ts)), "live-message-version", msg, offer_key,
                 Counter(), [], blocked_suppliers=(set(), set()),
             )
 

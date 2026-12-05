@@ -11,7 +11,7 @@ process.stdin.on('end', () => {
     const input = JSON.parse(raw || '{}');
     const catalog = groupProducts(input.products || []);
     if (input.customer) {
-      const compact = offer => Object.fromEntries(['supplierRef', 'cor', 'preco', 'condicao', 'data', 'hora'].map(key => [key, offer[key]]));
+      const compact = offer => Object.fromEntries(['supplierRef', 'fornecedor', 'cor', 'preco', 'condicao', 'data', 'hora'].map(key => [key, offer[key]]));
       const groups = catalog.map(({key, category, model, capacity, condition, minimum, median, offers, variants}) => ({
         key, category, model, capacity, condition, minimum, median,
         offers: supplierOffers(offers, null).map(compact),

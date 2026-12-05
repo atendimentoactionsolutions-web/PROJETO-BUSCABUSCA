@@ -141,7 +141,7 @@ function renderSupplierList(group,colorKey) {
     const dfuPrice = serverPriced ? Number(offer.preco) : effectivePrice(offer, group.category);
     const pricing=element('div','supplier-cost');
     pricing.append(element('strong','',money(dfuPrice)));
-    if (offer.supplierRef && !offer.fornecedor) {
+    if (offer.supplierRef && !offer.contactResolved) {
       const reveal = element('button', 'supplier-contact', 'Consultar fornecedor ↗');
       reveal.type = 'button';
       const status = element('small', 'supplier-contact-status');
@@ -152,7 +152,7 @@ function renderSupplierList(group,colorKey) {
         try {
           const result = await consultSupplier(group, offer, screenHeaders);
           if (result.expired) { endScreen(); return; }
-          Object.assign(offer, result.contact);
+          Object.assign(offer, result.contact, { contactResolved: true });
           if (selection?.key === group.key && selection.colorKey === colorKey) {
             renderSupplierList(group,colorKey);
             if (result.popupBlocked && result.url) {

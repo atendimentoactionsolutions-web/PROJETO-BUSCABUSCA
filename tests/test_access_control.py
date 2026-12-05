@@ -279,10 +279,14 @@ class AccessControlTests(unittest.TestCase):
                 self.assertEqual(req("GET", "/api/products", headers=old_headers)[0], 401)
                 st_pc, _, raw_pc = req("GET", "/api/products", headers=client_headers)
                 self.assertEqual(st_pc, 200)
-                self.assertEqual(json.loads(raw_pc)["groups"][0]["minimum"], 7500)
+                customer_group = json.loads(raw_pc)["groups"][0]
+                self.assertEqual(customer_group["minimum"], 7500)
+                self.assertEqual(customer_group["offers"][0]["fornecedor"], "F1")
+                self.assertEqual(customer_group["variants"][0]["offers"][0]["fornecedor"], "F1")
                 self.assertNotIn('5511999990001', raw_pc)
-                self.assertNotIn('"fornecedor"', raw_pc)
-                ref = json.loads(raw_pc)["groups"][0]["offers"][0]["supplierRef"]
+                self.assertNotIn('"telefone"', raw_pc)
+                self.assertNotIn('"linhaOriginal"', raw_pc)
+                ref = customer_group["offers"][0]["supplierRef"]
                 for _ in range(41):
                     status, _, contact = req("POST", "/api/customer/contact", {"ref":ref}, headers=client_headers)
                     self.assertEqual(status, 200)
