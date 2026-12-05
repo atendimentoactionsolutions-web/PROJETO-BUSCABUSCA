@@ -47,16 +47,6 @@ function renderCategories() {
     return button;
   }));
 }
-function supplierButton(group) {
-  const button=element('button','view-button');
-  button.type='button';
-  button.append(icon());
-  const description=[group.model,group.capacity].filter(Boolean).join(' · ');
-  button.setAttribute('aria-label',`Ver fornecedores de ${description}`);
-  button.title='Ver todos os fornecedores deste modelo';
-  button.addEventListener('click',()=>openSuppliers(group,null));
-  return button;
-}
 function card(group) {
   const article=element('article','product-card showcase-card cost-card');
   const header=element('div','card-head');
@@ -67,7 +57,7 @@ function card(group) {
   const titles = element('div', 'showcase-titles');
   titles.append(title);
   if (group.capacity) titles.append(cap);
-  header.append(titles, supplierButton(group));
+  header.append(titles);
   article.append(header);
   const knownVariants = group.variants.filter(v => v.key !== 'cor nao informada');
   const displayVariants = knownVariants.length ? knownVariants : group.variants;
