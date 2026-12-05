@@ -255,3 +255,5 @@ Segurança da ponte WhatsApp (04/12/2026): restringir a ponte ao loopback e reje
 Consulta de fornecedor no celular (04/12/2026): exibir “Consultar fornecedor” sem sobrepor preço ou informações. Para clientes, consultar o contato pela API protegida antes de abrir o WhatsApp, preservando a sessão e o registro de consultas.
 
 Navegação da Central (04/12/2026): a barra de seções não pode ficar atrás do cabeçalho durante a rolagem em celular ou computador; avisos e estados devem manter contraste legível.
+
+Suspeitas de login (05/12/2026): a Central master exibe alertas de cinco falhas para a mesma conta e IP em dez minutos, ou acesso bem-sucedido da mesma conta por dois IPs em cinco minutos. IPs são guardados somente como HMAC no banco de contas, tentativas antigas são limpas e alertas são deduplicados por uma hora. Inclui `cledson` e `admin`, preservando os alertas existentes de três IPs em trinta minutos e consultas de fornecedores.

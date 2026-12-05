@@ -156,6 +156,18 @@ class AccessControlTests(unittest.TestCase):
         self.assertEqual(len(alerts), 4)
         self.assertEqual(sum(a["observed"] == now for a in alerts), 2)
 
+    def test_login_alerts_for_failed_attempts_and_rapid_ip_change(self):
+        access_control.create_account("cliente", "senha")
+        now = int(time.time())
+        with patch.object(access_control.time, "time", return_value=now):
+            for _ in range(5):
+                access_control.record_failed_login("cliente", "192.0.2.10")
+            access_control.customer_activity("cliente", "login", "192.0.2.10")
+            access_control.customer_activity("cliente", "login", "192.0.2.11")
+        alerts = access_control.list_customer_risk_alerts()
+        self.assertEqual({(a["kind"], a["magnitude"]) for a in alerts},
+                         {("failed_login", 5), ("rapid_ip", 2)})
+
     def test_security_alert_list_is_limited_and_excludes_test_events(self):
         access_control.init_db()
         conn = access_control._connect()

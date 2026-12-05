@@ -107,7 +107,9 @@ async function loadSecurityAlerts() {
     const row = document.createElement('tr');
     const reasons = {
       ips: `${alert.magnitude} IPs distintos em 30 minutos`,
+      rapid_ip: `${alert.magnitude} IPs distintos em 5 minutos`,
       contacts: `${alert.magnitude} fornecedores distintos em 5 minutos`,
+      failed_login: `${alert.magnitude} tentativas de login sem sucesso em 10 minutos`,
     };
     const date = new Date(Number(alert.observed) * 1000);
     const when = Number.isNaN(date.getTime()) ? 'Horário indisponível' : date.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });

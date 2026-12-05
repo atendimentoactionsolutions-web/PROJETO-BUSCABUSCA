@@ -886,7 +886,7 @@ class PanelHandler(BaseHTTPRequestHandler):
         return access_control.verify_session_token(token)
 
     def _observe_customer(self, user, event, supplier_ref=""):
-        if user and access_control.is_customer(user["username"]):
+        if user and (event == "login" or access_control.is_customer(user["username"])):
             ip = self.headers.get("X-Real-IP", "") if self.client_address[0] == "127.0.0.1" else self.client_address[0]
             try:
                 access_control.customer_activity(user["username"], event, ip, supplier_ref)
@@ -1317,6 +1317,11 @@ class PanelHandler(BaseHTTPRequestHandler):
             body = self._read_body_json()
             ok, err, acc, token = access_control.authenticate(body.get("username", ""), body.get("password", ""))
             if not ok or not acc or not token:
+                ip = self.headers.get("X-Real-IP", "") if self.client_address[0] == "127.0.0.1" else self.client_address[0]
+                try:
+                    access_control.record_failed_login(body.get("username", ""), ip)
+                except (sqlite3.Error, OSError) as exc:
+                    add_panel_log(f"Monitor de login indisponível: {type(exc).__name__}")
                 self._send_json({"ok": False, "error": err or "Credenciais inválidas."}, status=401)
                 return
             self._observe_customer(acc, "login")

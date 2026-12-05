@@ -247,6 +247,9 @@ def _create_schema(conn):
         id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, kind TEXT NOT NULL,
         observed INTEGER NOT NULL, magnitude INTEGER NOT NULL, sent INTEGER)""")
     conn.execute("CREATE INDEX IF NOT EXISTS risk_alert_lookup ON customer_risk_alerts(username,kind,observed)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS login_failures (
+        username TEXT NOT NULL, ip_tag TEXT NOT NULL, observed INTEGER NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS login_failures_lookup ON login_failures(username,ip_tag,observed)")
     conn.execute("""CREATE TABLE IF NOT EXISTS customer_activity (
         username TEXT NOT NULL, day TEXT NOT NULL, reveals INTEGER DEFAULT 0,
         blocked INTEGER DEFAULT 0, last_block TEXT, last_reason TEXT,
@@ -268,7 +271,7 @@ def is_customer(username):
 
 
 def customer_activity(username, event, ip="", supplier_ref=""):
-    if not is_customer(username):
+    if not is_customer(username) and event != "login":
         return
     signals = []
     if ip:
@@ -276,6 +279,8 @@ def customer_activity(username, event, ip="", supplier_ref=""):
             address = ipaddress.ip_address(ip).compressed
             tag = hmac.new(_get_session_secret().encode(), ("risk-ip:" + address).encode(), hashlib.sha256).hexdigest()
             signals.append(("ips", tag, 1800, 3))
+            if event == "login":
+                signals.append(("rapid_ip", tag, 300, 2))
         except ValueError:
             pass
     if event == "reveal" and supplier_ref:
@@ -313,9 +318,35 @@ def list_customer_risk_alerts():
     conn = _connect()
     try:
         return [dict(row) for row in conn.execute("""SELECT username,kind,observed,magnitude FROM customer_risk_alerts
-            WHERE kind IN ('ips','contacts') ORDER BY observed DESC,id DESC LIMIT 100""")]
+            WHERE kind IN ('ips','rapid_ip','contacts','failed_login') ORDER BY observed DESC,id DESC LIMIT 100""")]
     finally:
         conn.close()
+
+
+def record_failed_login(username, ip):
+    username = normalize_username(username)[:80] or "(sem usuário)"
+    try:
+        address = ipaddress.ip_address(ip).compressed
+    except ValueError:
+        return
+    tag = hmac.new(_get_session_secret().encode(), ("risk-ip:" + address).encode(), hashlib.sha256).hexdigest()
+    with _db_lock:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            conn.execute("DELETE FROM login_failures WHERE observed<?", (now - 600,))
+            conn.execute("INSERT INTO login_failures VALUES (?,?,?)", (username, tag, now))
+            count = conn.execute("SELECT count(*) FROM login_failures WHERE username=? AND ip_tag=? AND observed>?",
+                                 (username, tag, now - 600)).fetchone()[0]
+            if count >= 5:
+                conn.execute("""INSERT INTO customer_risk_alerts(username,kind,observed,magnitude)
+                    SELECT ?, 'failed_login', ?, ? WHERE NOT EXISTS (SELECT 1 FROM customer_risk_alerts
+                    WHERE username=? AND kind='failed_login' AND observed>?)""",
+                             (username, now, count, username, now - 3600))
+            conn.commit()
+        finally:
+            conn.close()
 
 
 def _log_audit(conn, action, username, details=""):
