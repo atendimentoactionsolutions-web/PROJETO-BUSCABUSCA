@@ -106,8 +106,9 @@ test('a recent persisted deep scan prevents reconnect scans, but a new day remai
 });
 test('outbound supplier messaging routes and acknowledgments are absent',()=>{
   assert.equal(source.includes("app.post('/api/send'"),false);
-  const withoutSecurityAlerts = source.replace(/async function deliverSecurityAlerts\(\)[\s\S]*?const securityAlertsTimer/, '');
-  assert.equal(withoutSecurityAlerts.includes('waSocket.sendMessage('),false);
+  assert.equal(source.includes('waSocket.sendMessage('),false);
+  assert.equal(source.includes('security-alert-recipient'),false);
+  assert.equal(source.includes('/api/internal/security-alert'),false);
   assert.equal(source.includes('/api/internal/message-ack'),false);
   assert.match(source,/app\.post\('\/api\/join-community'/);
 });
@@ -253,36 +254,4 @@ test('busca avança até a mensagem mais antiga de cada conversa e reinicia na v
   assert.equal(vm.runInContext("historyPages.get('group@g.us').key.id",ctx),'120');
   ctx.resetHistorySearchDay('2026-12-03');
   assert.equal(vm.runInContext('historyPages.size',ctx),0);
-});
-
-test('security worker sends only to configured owner and acknowledges after sending', async () => {
-  const alerts = [{id: 2, username: 'cliente', kind: 'contacts', observed: 1796408061, magnitude: 16,
-    phone: 'untrusted', text: 'untrusted'}];
-  const sent = [], acknowledged = [];
-  const context = {
-    stopping:false, AUTOMATION_PAUSED:false, connectionStatus:'CONNECTED', PANEL_PORT:3050,
-    waSocket:{sendMessage:async (...args) => sent.push(args)}, process:{env:{}},
-    fs:{existsSync:()=>true,readFileSync:()=>'5511000000000'}, path:require('node:path'),
-    createHash:require('node:crypto').createHash, AbortSignal, addLog:()=>{},
-    fetch:async (url, options) => {
-      if (url.endsWith('/security-alerts')) return {ok:true,json:async()=>({alerts})};
-      acknowledged.push(JSON.parse(options.body)); return {ok:true};
-    },
-  };
-  vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('let securityAlertsBusy'), source.indexOf('const securityAlertsTimer')), context);
-  await context.deliverSecurityAlerts();
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0][0], '5511000000000@s.whatsapp.net');
-  assert.match(sent[0][1].text, /16 fornecedores distintos/);
-  assert.ok(!sent[0][1].text.includes('untrusted'));
-  assert.deepEqual(acknowledged, [{id:2}]);
-  alerts[0].kind = 'test';
-  await context.deliverSecurityAlerts();
-  assert.match(sent[1][1].text, /TESTE DE ALERTA/);
-  assert.match(sent[1][1].text, /login cliente-exemplo/);
-  assert.match(sent[1][1].text, /3 IPs distintos em 30 minutos/);
-  context.waSocket.sendMessage = async () => { throw Error('offline'); };
-  await context.deliverSecurityAlerts();
-  assert.equal(acknowledged.length, 2);
 });

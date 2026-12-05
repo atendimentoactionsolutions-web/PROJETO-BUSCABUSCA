@@ -2341,53 +2341,9 @@ async function runWindowMaintenance() {
 const windowMaintenanceTimer = setInterval(() => void runWindowMaintenance().catch(error => addLog(`[JANELA] ${error.message}`)), 60000);
 if (typeof windowMaintenanceTimer.unref === 'function') windowMaintenanceTimer.unref();
 
-// Destinatário privado configurado na VPS. Alertas aceitam apenas eventos estruturados do painel local.
-let securityAlertsBusy = false;
-async function deliverSecurityAlerts() {
-  if (securityAlertsBusy || stopping || AUTOMATION_PAUSED || connectionStatus !== 'CONNECTED' || !waSocket) return;
-  securityAlertsBusy = true;
-  try {
-    const config = path.join(process.env.OFORNECEDOR_DB_DIR || '/var/lib/ofornecedor-db', 'security-alert-recipient');
-    if (!fs.existsSync(config)) return;
-    const phone = fs.readFileSync(config, 'utf8').trim();
-    if (!/^[1-9]\d{9,14}$/.test(phone)) throw new Error('Destinatário de segurança inválido');
-    const base = `http://127.0.0.1:${PANEL_PORT}/api/internal`;
-    const response = await fetch(`${base}/security-alerts`, {signal: AbortSignal.timeout(10000)});
-    if (!response.ok) throw new Error(`Consulta de alertas: HTTP ${response.status}`);
-    const {alerts} = await response.json();
-    for (const {id, username, kind, magnitude, observed} of alerts) {
-      if (!Number.isSafeInteger(id) || !/^[a-z0-9._-]{2,40}$/.test(username) || !Number.isSafeInteger(magnitude)) continue;
-      const demo = kind === 'test';
-      const login = demo ? 'cliente-exemplo' : username;
-      const reasons = {
-        ips: `O login foi usado em ${magnitude} IPs distintos em 30 minutos.`,
-        contacts: `A conta consultou ${magnitude} fornecedores distintos em 5 minutos.`,
-        test: 'Neste exemplo, o login foi usado em 3 IPs distintos em 30 minutos.'
-      };
-      if (!Object.hasOwn(reasons, kind)) continue;
-      const when = new Date(observed * 1000).toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo'});
-      const messageId = createHash('sha256').update(`ofornecedor-security:${id}:${observed}`).digest('hex').slice(0,32).toUpperCase();
-      const heading = demo ? 'O Fornecedor · TESTE DE ALERTA' : 'O Fornecedor · Alerta de segurança';
-      const notice = demo ? 'Esta é uma demonstração com um login fictício.' : 'O acesso continua ativo.';
-      const text = `${heading}\n\nOlá! Identificamos uma atividade suspeita no login ${login}.\n\nMotivo: ${reasons[kind]}\nHorário: ${when} (Brasília).\n\n${notice}`;
-      await waSocket.sendMessage(`${phone}@s.whatsapp.net`, {text}, {messageId});
-      const ack = await fetch(`${base}/security-alert-delivered`, {method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({id}), signal: AbortSignal.timeout(10000)});
-      if (!ack.ok) throw new Error(`Confirmação do alerta: HTTP ${ack.status}`);
-    }
-  } catch (error) {
-    addLog(`[SEGURANÇA] Falha no envio de alertas: ${error.message}`);
-  } finally {
-    securityAlertsBusy = false;
-  }
-}
-const securityAlertsTimer = setInterval(deliverSecurityAlerts, 300000);
-securityAlertsTimer.unref();
-
 async function shutdown() {
   stopping = true;
   saveRealMessageAnchors(true);
-  clearInterval(securityAlertsTimer);
   clearInterval(connectionWatchdog);
   clearInterval(windowMaintenanceTimer);
   inviteQueue.stop();

@@ -1119,13 +1119,6 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_html(ADMIN_HTML)
             return
 
-        if parsed.path == "/api/internal/security-alerts":
-            if not self._is_direct_local_request():
-                self._send_json({"error": "Acesso restrito"}, status=403)
-                return
-            self._send_json({"alerts": access_control.security_alert_batch()})
-            return
-
         if parsed.path == "/api/customer/screen":
             valid = self._screen_valid(self._current_user())
             self._send_json({"ok": valid}, status=200 if valid else 401)
@@ -1181,6 +1174,17 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "Acesso restrito ao usuário master."}, status=403)
                 return
             self._send_json({"ok": True, "accounts": access_control.list_accounts(), "db": access_control.db_info()})
+            return
+
+        if parsed.path == "/api/admin/security-alerts":
+            user = self._current_user()
+            if not user or user.get("role") != "master":
+                self._send_json({"error": "Acesso restrito ao master."}, status=403)
+                return
+            try:
+                self._send_json({"alerts": access_control.list_customer_risk_alerts()})
+            except sqlite3.Error:
+                self._send_json({"error": "Não foi possível consultar os alertas de segurança."}, status=503)
             return
 
         if parsed.path in ("/api/v1/feed", "/api/v1/suppliers", "/api/v1/status"):
@@ -1290,14 +1294,6 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json(mac_evidence(body.get("message"), body.get("line")))
             except (OSError, sqlite3.Error, RuntimeError) as exc:
                 self._send_json({"error": str(exc)}, status=503)
-            return
-
-        if parsed.path == "/api/internal/security-alert-delivered":
-            if not self._is_direct_local_request():
-                self._send_json({"error": "Acesso restrito"}, status=403)
-                return
-            access_control.security_alert_batch(int(self._read_body_json()["id"]))
-            self._send_json({"ok": True})
             return
 
         if parsed.path == "/api/customer/contact":

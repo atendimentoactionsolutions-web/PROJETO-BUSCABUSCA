@@ -242,9 +242,9 @@ O seletor Custo / Loja física deve existir no catálogo e aparecer para a sess�
 
 Clientes têm uma única sessão e tela. Novo login invalida o anterior. A carteira de clientes exclui cledson e admin, isentos das novas restrições. O catálogo autenticado mostra o nome do fornecedor a todos os usuários, mas não envia telefones ou evidência bruta; as consultas individuais de contatos são ilimitadas e passam pela API protegida. A vitrine pública continua sem nomes ou contatos de fornecedores. Contagens de consultas e bloqueios ficam em customer_activity com limpeza de registros anteriores a 30 dias na próxima consulta contabilizada, sem identificar tecnologia usada.
 
-Monitor de segurança de clientes: 3 IPs distintos em 30 min ou 15 fornecedores distintos em 5 min geram aviso, sem bloquear acesso. IP do proxy confiável é pseudonimizado. Deduplicar por conta e motivo por uma hora. A cada 5 min a ponte envia somente avisos estruturados ao único destinatário configurado fora do repositório em OFORNECEDOR_DB_DIR/security-alert-recipient. Sem campanhas ou envio a fornecedores.
+Monitor de segurança de clientes: 3 IPs distintos em 30 min ou 15 fornecedores distintos em 5 min geram aviso, sem bloquear acesso. IP do proxy confiável é pseudonimizado. Deduplicar por conta e motivo por uma hora. Exibir os últimos 100 avisos no painel exclusivo do master, com login, motivo e horário; não enviar alertas por WhatsApp.
 
-Alertas de segurança por WhatsApp identificam login, motivo e horário. Demonstrações solicitadas usam o tipo test, o título TESTE DE ALERTA e o login fictício cliente-exemplo.
+Avisos históricos de demonstração não são exibidos como logins suspeitos.
 
 Sem teto de preço (04/12/2026, a pedido do usuário). Produto caro precisa entrar: nenhuma camada (parser, `validate_product`, faixa por modelo) rejeita por preço alto. Permanecem apenas pisos (preço mínimo global e por modelo) contra réplicas e erros de digitação. O limite superior de Seminovo só decide reclassificação, nunca rejeita. O consenso de preços continua retendo apenas desvios abaixo da mediana.
 

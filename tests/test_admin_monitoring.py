@@ -1,6 +1,7 @@
 import http.client
 import json
 import os
+import sqlite3
 import tempfile
 import threading
 import time
@@ -71,11 +72,32 @@ class AdminMonitoringTests(unittest.TestCase):
             "/api/supplier-messaging",
             "/api/internal/message-ack",
             "/api/internal/supplier-reply",
+            "/api/internal/security-alert-delivered",
         )
         for endpoint in removed:
             with self.subTest(endpoint=endpoint):
                 status, _ = self.request("POST", endpoint, {})
                 self.assertEqual(status, 404)
+        status, _ = self.request("GET", "/api/internal/security-alerts")
+        self.assertEqual(status, 404)
+
+    def test_security_alerts_require_master_and_report_database_failure(self):
+        alerts = [{"username": "cliente", "kind": "ips", "observed": 1000, "magnitude": 3}]
+        with patch.object(painel.access_control, "list_customer_risk_alerts", return_value=alerts) as query:
+            for user in (None, {"role": "user", "username": "admin"}, {"role": "user", "username": "cliente"}):
+                with self.subTest(user=user), patch.object(painel.PanelHandler, "_current_user", return_value=user):
+                    status, _ = self.request("GET", "/api/admin/security-alerts")
+                    self.assertEqual(status, 403)
+            query.assert_not_called()
+            with patch.object(painel.PanelHandler, "_current_user", return_value={"role": "master"}):
+                status, body = self.request("GET", "/api/admin/security-alerts")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), {"alerts": alerts})
+        with patch.object(painel.PanelHandler, "_current_user", return_value={"role": "master"}), \
+                patch.object(painel.access_control, "list_customer_risk_alerts", side_effect=sqlite3.OperationalError("offline")):
+            status, body = self.request("GET", "/api/admin/security-alerts")
+        self.assertEqual(status, 503)
+        self.assertIn("error", json.loads(body))
 
     def test_admin_page_and_assets_are_served(self):
         with patch.object(painel.PanelHandler, "_current_user", return_value={"role": "master"}):
@@ -84,6 +106,7 @@ class AdminMonitoringTests(unittest.TestCase):
         self.assertIn('href="/admin.css"', html)
         self.assertIn('src="/admin.js"', html)
         self.assertIn('href="#weekly-observation"', html)
+        self.assertIn('href="#security"', html)
         self.assertIn('id="weeklyObservationDays"', html)
         for asset in ("/admin.css", "/admin.js"):
             with self.subTest(asset=asset):

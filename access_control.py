@@ -302,22 +302,18 @@ def customer_activity(username, event, ip="", supplier_ref=""):
                 if count >= threshold:
                     conn.execute("""INSERT INTO customer_risk_alerts(username,kind,observed,magnitude)
                         SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM customer_risk_alerts
-                        WHERE username=? AND kind=? AND (observed>? OR sent IS NULL))""",
+                        WHERE username=? AND kind=? AND observed>?)""",
                                  (username,kind,now,count,username,kind,now-3600))
             conn.commit()
         finally:
             conn.close()
 
 
-def security_alert_batch(sent_id=None):
+def list_customer_risk_alerts():
     conn = _connect()
     try:
-        if sent_id is not None:
-            conn.execute("UPDATE customer_risk_alerts SET sent=? WHERE id=? AND sent IS NULL", (int(time.time()), sent_id))
-            conn.commit()
-            return []
-        return [dict(row) for row in conn.execute("""SELECT id,username,kind,observed,magnitude FROM customer_risk_alerts
-                                                     WHERE sent IS NULL ORDER BY id LIMIT 20""")]
+        return [dict(row) for row in conn.execute("""SELECT username,kind,observed,magnitude FROM customer_risk_alerts
+            WHERE kind IN ('ips','contacts') ORDER BY observed DESC,id DESC LIMIT 100""")]
     finally:
         conn.close()
 

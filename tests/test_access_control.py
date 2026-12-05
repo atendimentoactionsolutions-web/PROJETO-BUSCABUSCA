@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
@@ -140,14 +141,36 @@ class AccessControlTests(unittest.TestCase):
 
     def test_security_alerts_deduplicate_and_keep_customer_access(self):
         access_control.create_account("cliente", "senha")
-        for i in range(15):
-            access_control.customer_activity("cliente", "reveal", f"192.0.2.{i % 3 + 1}", str(i))
-        alerts = access_control.security_alert_batch()
-        self.assertEqual([(a["kind"], a["magnitude"]) for a in alerts], [("ips", 3), ("contacts", 15)])
-        for alert in alerts:
-            access_control.security_alert_batch(alert["id"])
-        access_control.customer_activity("cliente", "reveal", "192.0.2.4", "16")
-        self.assertEqual(access_control.security_alert_batch(), [])
+        now = int(time.time())
+        with patch.object(access_control.time, "time", return_value=now):
+            for i in range(16):
+                access_control.customer_activity("cliente", "reveal", f"192.0.2.{i % 3 + 1}", str(i))
+        alerts = access_control.list_customer_risk_alerts()
+        self.assertEqual({(a["kind"], a["magnitude"]) for a in alerts}, {("ips", 3), ("contacts", 15)})
+        self.assertTrue(all(set(a) == {"username", "kind", "observed", "magnitude"} for a in alerts))
+
+        with patch.object(access_control.time, "time", return_value=now + 3601):
+            for i in range(15):
+                access_control.customer_activity("cliente", "reveal", f"192.0.2.{i % 3 + 1}", str(i))
+        alerts = access_control.list_customer_risk_alerts()
+        self.assertEqual(len(alerts), 4)
+        self.assertEqual(sum(a["observed"] == now for a in alerts), 2)
+
+    def test_security_alert_list_is_limited_and_excludes_test_events(self):
+        access_control.init_db()
+        conn = access_control._connect()
+        try:
+            conn.executemany("INSERT INTO customer_risk_alerts(username,kind,observed,magnitude,sent) VALUES (?,?,?,?,?)",
+                             [("cliente", "ips", i, 3, 10 if i == 102 else None) for i in range(103)])
+            conn.execute("INSERT INTO customer_risk_alerts(username,kind,observed,magnitude) VALUES (?,?,?,?)",
+                         ("cliente-exemplo", "test", 1000, 3))
+            conn.commit()
+        finally:
+            conn.close()
+        alerts = access_control.list_customer_risk_alerts()
+        self.assertEqual(len(alerts), 100)
+        self.assertEqual([a["observed"] for a in alerts], list(range(102, 2, -1)))
+        self.assertTrue(all(a["kind"] == "ips" for a in alerts))
 
     def test_pause_password_change_expiry_and_delete(self):
         access_control.create_account("maria", "senha1", name="Maria", expires_at="2099-12-31")
@@ -291,7 +314,7 @@ class AccessControlTests(unittest.TestCase):
                     status, _, contact = req("POST", "/api/customer/contact", {"ref":ref}, headers=client_headers)
                     self.assertEqual(status, 200)
                     self.assertEqual(json.loads(contact)["fornecedor"], "F1")
-                self.assertEqual(access_control.security_alert_batch(), [])
+                self.assertEqual(access_control.list_customer_risk_alerts(), [])
                 st_c_adm, _, _ = req("GET", "/admin", headers=client_headers)
                 self.assertEqual(st_c_adm, 302)
 

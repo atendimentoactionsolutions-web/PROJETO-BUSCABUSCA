@@ -95,6 +95,31 @@ async function loadAccounts() {
   showAccounts(result);
 }
 
+async function loadSecurityAlerts() {
+  const result = await requestJson('/api/admin/security-alerts');
+  if (!Array.isArray(result.alerts)) throw new Error('Resposta de segurança inválida.');
+  const body = $('securityAlertsBody');
+  if (!result.alerts.length) {
+    body.innerHTML = '<tr><td colspan="3">Nenhuma atividade suspeita registrada.</td></tr>';
+    return;
+  }
+  body.replaceChildren(...result.alerts.map(alert => {
+    const row = document.createElement('tr');
+    const reasons = {
+      ips: `${alert.magnitude} IPs distintos em 30 minutos`,
+      contacts: `${alert.magnitude} fornecedores distintos em 5 minutos`,
+    };
+    const date = new Date(Number(alert.observed) * 1000);
+    const when = Number.isNaN(date.getTime()) ? 'Horário indisponível' : date.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    for (const value of [alert.username, reasons[alert.kind] || 'Motivo indisponível', when]) {
+      const cell = document.createElement('td');
+      cell.textContent = safeText(value);
+      row.append(cell);
+    }
+    return row;
+  }));
+}
+
 function statusPill(status, isError = false) {
   const pill = document.createElement('span');
   const tone = isError || ['ERRO', 'CRITICO', 'ATRASADO'].includes(status)
@@ -276,10 +301,14 @@ async function refreshPanel() {
   refreshing = true;
   $('refreshButton').disabled = true;
   try {
-    const [stateResult, accountsResult] = await Promise.allSettled([
+    const [stateResult, accountsResult, securityResult] = await Promise.allSettled([
       requestJson('/api/panel-state'),
-      loadAccounts()
+      loadAccounts(),
+      loadSecurityAlerts()
     ]);
+    const securityError = securityResult.status === 'rejected' ? (securityResult.reason?.message || 'Falha ao carregar os avisos.') : '';
+    setFeedback($('securityError'), securityError, Boolean(securityError));
+    if (securityError) $('securityAlertsBody').innerHTML = '<tr><td colspan="3">Não foi possível carregar os avisos.</td></tr>';
     if (stateResult.status === 'rejected') throw stateResult.reason;
     const state = stateResult.value;
     handleAppVersion(state.appVersion);
